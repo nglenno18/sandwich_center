@@ -39,6 +39,11 @@ In the Cloudflare dashboard: Workers & Pages → Create → Pages → Connect to
 
 Every other branch gets a preview URL automatically.
 
+If your dashboard only offers **Workers** (newer accounts): Create → Import a repository → pick this repo, then set
+Root directory `web`, Build command `npm ci && npm run build`, Deploy command `npx wrangler deploy`, and add the
+build variables `NODE_VERSION=22`, `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`. `web/wrangler.jsonc` serves `dist/` as a
+single-page app.
+
 ## Google Sheet + Apps Script (one-time setup)
 
 1. Create a new Google Sheet in your account, e.g. "Sandwich Log".
