@@ -5,6 +5,7 @@ export default defineConfig({
   use: { baseURL: 'http://localhost:4173', trace: 'off' },
   webServer: {
     command: 'npm run build && npm run preview',
+    env: { VITE_API_URL: 'https://api.test/exec' },
     url: 'http://localhost:4173',
     reuseExistingServer: !process.env.CI,
   },
