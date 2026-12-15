@@ -22,6 +22,22 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --trace off
 
+  apps-script:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps-script
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps-script/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
   secrets:
     runs-on: ubuntu-latest
     steps:
