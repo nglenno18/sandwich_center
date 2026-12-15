@@ -53,7 +53,7 @@ flowchart LR
 |---|---|---|
 | Web app | `web/` | UI, filtering/grouping/sorting/stats (pure TS in `web/src/domain/`), cache, sign-in, photo resize. |
 | Apps Script | `apps-script/` (TS, deployed with `clasp`) | `doGet` returns all data as JSON; `doPost` does authenticated `upsertVisit`, `upsertShop`, `uploadPhoto`, `geocode`, `confirm`. Core logic in plain TS modules with thin GAS wrappers so it can be unit-tested. |
-| Importer | `import/` (Python) | Parse docx → entries, attach photos, apply curated shop data, estimate dates, draft scores, wishlist, compare links → `bundle.json`. |
+| Importer | `import/` (Python) | Parse docx → entries, attach photos, apply curated shop data, photo dates, draft scores, wishlist, compare links → `bundle.json`. |
 | Curated data | `import/curated/shops.yaml`, `import/curated/scores.yaml` | Researched addresses/lat-long/neighborhood/chain flag and draft scores/tags per entry, reviewed by Nolan. |
 
 **Data flow**
@@ -112,7 +112,7 @@ Sheet tabs (row 1 = headers; IDs are stable slugs so imports upsert).
 | notes | string | verbatim from doc for imports |
 | price | number | optional (R22) |
 | photo_id | string | Drive file ID |
-| source_order | int | position in the doc (import only, for date estimates) |
+| source_order | int | position in the doc (import only, keeps doc order for undated entries) |
 
 **Lists**: columns `bread`, `meat` holding dropdown values; the form can append new ones (R12).
 
