@@ -1,0 +1,53 @@
+# Researched shop data (Dec 2026). lat/lng are filled by the Apps Script geocoder at import
+# when blank. confirmed: false = several locations or unsure; Nolan confirms in the review queue.
+# chain: 3+ locations = chain (R8).
+baguetteaboudit: {name: "Baguetteaboudit", address: "2863 N Clark St, Chicago, IL 60657", geography: Lakeview, area: chicago, chain: local, confirmed: false}
+north-buena-deli: {name: "North Buena Deli & Wine", address: "4200 N Broadway, Chicago, IL 60613", geography: Uptown, area: chicago, chain: local}
+nonnas: {name: "Nonna's Sandwiches & Sundries", address: "925 W Randolph St, Chicago, IL 60607", geography: West Loop, area: chicago, chain: local}
+humboldt-haus: {name: "Humboldt Haus", address: "2956 W North Ave, Chicago, IL 60647", geography: Humboldt Park, area: chicago, chain: local}
+lucias: {name: "Lucia's", address: "1825 W North Ave, Chicago, IL 60622", geography: Wicker Park, area: chicago, chain: local}
+l-and-m-fine-foods: {name: "L&M Fine Foods", address: "4363 N Lincoln Ave, Chicago, IL 60618", geography: Lincoln Square, area: chicago, chain: local}
+red-star: {name: "Red Star Liquor & Deli", address: "2725 N Milwaukee Ave, Chicago, IL 60647", geography: Logan Square, area: chicago, chain: local, confirmed: false}
+fontanos: {name: "Fontano's Subs", address: "", geocode_query: "Fontano's Subs 75th St, Illinois", geography: "", area: suburb, chain: chain, confirmed: false}
+bodega-bay: {name: "Bodega Bay", address: "2007 W North Ave, Chicago, IL 60647", geography: Bucktown, area: chicago, chain: local}
+goddess-and-the-baker: {name: "Goddess and the Baker", address: "33 S Wabash Ave, Chicago, IL 60603", geography: Loop, area: chicago, chain: chain, confirmed: false}
+wyler-road: {name: "Wyler Road", address: "3581 W Belden Ave, Chicago, IL 60647", geography: Logan Square, area: chicago, chain: local}
+cheba-hut: {name: "Cheba Hut", address: "3412 N Sheffield Ave, Chicago, IL 60657", geography: Wrigleyville, area: chicago, chain: chain, confirmed: false}
+falcons: {name: "Falcon's Handcrafted Sandwiches", address: "1968 W Lawrence Ave, Chicago, IL 60640", geography: Ravenswood, area: chicago, chain: local}
+rosies-sidekick: {name: "Rosie's Sidekick Sandwich Shop", address: "2610 N California Ave, Chicago, IL 60647", geography: Logan Square, area: chicago, chain: local, confirmed: false}
+tempesta-market: {name: "Tempesta Market", address: "1372 W Grand Ave, Chicago, IL 60642", geography: West Town, area: chicago, chain: local}
+bob-o-rinos: {name: "Bob-O-Rino's", address: "3435 N Central Ave, Chicago, IL 60634", geography: Portage Park, area: chicago, chain: local}
+bourgeois-pig: {name: "The Bourgeois Pig Cafe", address: "738 W Fullerton Ave, Chicago, IL 60614", geography: Lincoln Park, area: chicago, chain: local}
+la-boulangerie: {name: "La Boulangerie", address: "1945 W Wilson Ave, Chicago, IL 60640", geography: Lincoln Square, area: chicago, chain: chain, confirmed: false}
+cafecito: {name: "Cafecito", address: "401 W Fullerton Pkwy, Chicago, IL 60614", geography: Lincoln Park, area: chicago, chain: local, confirmed: false}
+publican-quality-meats: {name: "Publican Quality Meats", address: "825 W Fulton Market, Chicago, IL 60607", geography: West Loop, area: chicago, chain: local}
+sottomarino: {name: "Sottomarino Sandwich and Cafe", address: "3219 W Montrose Ave, Chicago, IL 60618", geography: Albany Park, area: chicago, chain: local}
+sopraffina: {name: "Sopraffina Marketcaffe", address: "222 W Adams St, Chicago, IL 60606", geography: Loop, area: chicago, chain: chain, confirmed: false}
+bertos: {name: "Berto's Deli & Pasta Shoppe", address: "5004 Main St, Downers Grove, IL 60515", geography: Downers Grove, area: suburb, chain: local}
+brankos: {name: "Branko's Sandwich Shop", address: "1118 W Fullerton Ave, Chicago, IL 60614", geography: Lincoln Park, area: chicago, chain: local, note: "Listed as closed"}
+milk-and-honey: {name: "Milk & Honey Cafe", address: "1920 W Division St, Chicago, IL 60622", geography: Wicker Park, area: chicago, chain: local}
+doms: {name: "Dom's Kitchen & Market", address: "2730 N Halsted St, Chicago, IL 60614", geography: Lincoln Park, area: chicago, chain: local, confirmed: false}
+angelos-foods: {name: "Angelo's Foods", address: "2230 Maple Ave, Downers Grove, IL 60515", geography: Downers Grove, area: suburb, chain: local}
+lappetito: {name: "L'Appetito", address: "1258 W Jackson Blvd, Chicago, IL 60607", geography: West Loop, area: chicago, chain: local, confirmed: false}
+gaslight: {name: "Gaslight Coffee Roasters", address: "2385 N Milwaukee Ave, Chicago, IL 60647", geography: Logan Square, area: chicago, chain: local, confirmed: false}
+evettes: {name: "Evette's", address: "350 W Armitage Ave, Chicago, IL 60614", geography: Lincoln Park, area: chicago, chain: local}
+shannons-deli: {name: "Shannon's Deli", address: "11 S Park Ave, Lombard, IL 60148", geography: Lombard, area: suburb, chain: local}
+pronto: {name: "Pronto Italian Sandwiches", address: "114 S Washington St, Hinsdale, IL 60521", geography: Hinsdale, area: suburb, chain: local, confirmed: false}
+rye-deli: {name: "Rye Deli + Drink", address: "25 S Halsted St, Chicago, IL 60661", geography: Greektown, area: chicago, chain: local}
+damatos: {name: "D'Amato's Bakery", address: "1124 W Grand Ave, Chicago, IL 60642", geography: West Town, area: chicago, chain: local}
+dialtone: {name: "Dialtone Coffee + Wine Bar", address: "", geocode_query: "Dialtone Coffee & Wine Bar, Old Town, Chicago, IL", geography: Old Town, area: chicago, chain: local, confirmed: false}
+all-too-well: {name: "All Too Well", address: "352 W Armitage Ave, Chicago, IL 60614", geography: Lincoln Park, area: chicago, chain: local}
+panes: {name: "Panes Bread Cafe", address: "3002 N Sheffield Ave, Chicago, IL 60657", geography: Lakeview, area: chicago, chain: local}
+cured-and-crafted: {name: "Cured & Crafted", address: "", geocode_query: "Cured & Crafted, Milwaukee Ave, Gladstone Park, Chicago, IL", geography: Gladstone Park, area: chicago, chain: local, confirmed: false}
+lizzano: {name: "Lizzano Focacceria & Spritzeria", address: "", geocode_query: "Lizzano Focacceria, River North, Chicago, IL", geography: River North, area: chicago, chain: chain, confirmed: false}
+sociale-cafe: {name: "Sociale Café", address: "1001 75th St, Woodridge, IL 60517", geography: Woodridge, area: suburb, chain: local}
+lunch-heroes: {name: "Lunch Heroes", address: "2273 N Lincoln Ave, Chicago, IL 60614", geography: Lincoln Park, area: chicago, chain: local}
+padrinos: {name: "Padrino's Pizza & Sandwiches", address: "7532 S Cass Ave, Darien, IL 60561", geography: Darien, area: suburb, chain: local}
+scudieros: {name: "Scudiero's Italian Bakery & Deli", address: "2113 W Lake St, Melrose Park, IL 60160", geography: Melrose Park, area: suburb, chain: local}
+# From the TODO list only (no log entries yet)
+jp-graziano: {name: "J.P. Graziano Grocery", address: "901 W Randolph St, Chicago, IL 60607", geography: West Loop, area: chicago, chain: local}
+lardon: {name: "Lardon", address: "2200 N California Ave, Chicago, IL 60647", geography: Logan Square, area: chicago, chain: local}
+vinnies-sub-shop: {name: "Vinnie's Sub Shop", address: "1204 W Grand Ave, Chicago, IL 60642", geography: West Town, area: chicago, chain: local, confirmed: false}
+nohea-cafe: {name: "Nohea Cafe", address: "1312 W Madison St, Chicago, IL 60607", geography: West Loop, area: chicago, chain: local}
+bari-foods: {name: "Bari Foods", address: "1120 W Grand Ave, Chicago, IL 60642", geography: West Town, area: chicago, chain: local}
+publican-quality-bread: {name: "Publican Quality Bread", address: "1759 W Grand Ave, Chicago, IL 60622", geography: West Town, area: chicago, chain: local}

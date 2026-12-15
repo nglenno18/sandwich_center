@@ -3,6 +3,7 @@
  * this file only touches SpreadsheetApp, ContentService and friends.
  */
 import { handleGet } from './api';
+import { runImport } from './importer';
 import { TABS, TEXT_COLUMNS, type TabName } from './schema';
 import type { Cell } from './rows';
 import { ensureHeaders, type Table, type Tables } from './store';
@@ -84,4 +85,68 @@ export function setupSheet() {
   }
   const extra = ss.getSheetByName('Sheet1');
   if (extra && extra.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(extra);
+}
+
+const IMPORT_FOLDER = 'sandwich-import';
+const PHOTOS_FOLDER = 'Sandwich Log Photos';
+
+function onlyFolder(name: string, parent?: GoogleAppsScript.Drive.Folder): GoogleAppsScript.Drive.Folder | null {
+  const it = parent ? parent.getFoldersByName(name) : DriveApp.getFoldersByName(name);
+  return it.hasNext() ? it.next() : null;
+}
+
+/** The Drive folder that holds every sandwich photo, created on first use. Its ID is kept in Script Properties. */
+export function photosFolder(): GoogleAppsScript.Drive.Folder {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('PHOTOS_FOLDER_ID');
+  if (id) return DriveApp.getFolderById(id);
+  const folder = onlyFolder(PHOTOS_FOLDER) ?? DriveApp.createFolder(PHOTOS_FOLDER);
+  props.setProperty('PHOTOS_FOLDER_ID', folder.getId());
+  return folder;
+}
+
+export function shareByLink(file: GoogleAppsScript.Drive.File) {
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+}
+
+export function geocodeQuery(query: string): { lat: number; lng: number } | null {
+  const res = Maps.newGeocoder().setRegion('us').geocode(query) as { status: string; results: { geometry: { location: { lat: number; lng: number } } }[] };
+  if (res.status !== 'OK' || !res.results.length) return null;
+  const { lat, lng } = res.results[0].geometry.location;
+  return { lat, lng };
+}
+
+/**
+ * Run from the editor after uploading the `sandwich-import` folder (bundle.json + photos/) to Drive.
+ * Safe to run again: nothing is duplicated and edits made in the Sheet are kept.
+ */
+export function importFromDrive() {
+  const root = onlyFolder(IMPORT_FOLDER);
+  if (!root) throw new Error(`Upload the "${IMPORT_FOLDER}" folder to the top of your Drive first.`);
+  const bundleFile = root.getFilesByName('bundle.json');
+  if (!bundleFile.hasNext()) throw new Error('bundle.json not found in the import folder');
+  const bundle = JSON.parse(bundleFile.next().getBlob().getDataAsString('UTF-8'));
+  const source = onlyFolder('photos', root);
+  const target = photosFolder();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const result = runImport(bundle, tables(), {
+      storePhoto: (name) => {
+        const existing = target.getFilesByName(name);
+        if (existing.hasNext()) return existing.next().getId();
+        const src = source?.getFilesByName(name);
+        if (!src || !src.hasNext()) throw new Error(`Photo ${name} missing from ${IMPORT_FOLDER}/photos`);
+        const copy = src.next().makeCopy(name, target);
+        shareByLink(copy);
+        return copy.getId();
+      },
+      geocode: geocodeQuery,
+      log: (m) => console.log(m),
+    });
+    console.log(`Import finished: ${JSON.stringify(result, null, 1)}`);
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
 }

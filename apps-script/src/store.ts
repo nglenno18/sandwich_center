@@ -34,9 +34,15 @@ export function readDataset(t: Tables): Dataset {
 
 /**
  * Insert or update records by ID. Existing rows keep their position; columns not present
- * in a record are left untouched. Returns counts.
+ * in a record are left untouched. In 'fill' mode existing non-blank cells are never changed.
  */
-export function upsert(table: Table, tab: Exclude<TabName, 'Lists'>, records: Record<string, unknown>[]) {
+export function upsert(
+  table: Table,
+  tab: Exclude<TabName, 'Lists'>,
+  records: Record<string, unknown>[],
+  opts: { mode?: 'overwrite' | 'fill' } = {},
+) {
+  const fill = opts.mode === 'fill';
   const headers = ensureHeaders(table, tab);
   const values = table.read();
   const idCol = headers.indexOf(ID_COLUMN[tab]);
@@ -53,7 +59,12 @@ export function upsert(table: Table, tab: Exclude<TabName, 'Lists'>, records: Re
     const fresh = objectToRow(headers, rec);
     const at = index.get(id);
     if (at != null) {
-      values[at] = headers.map((h, i) => (h in rec ? fresh[i] : values[at][i] ?? ''));
+      values[at] = headers.map((h, i) => {
+        const old = values[at][i] ?? '';
+        if (!(h in rec)) return old;
+        // Fill mode (re-imports): only write into blank cells, so edits made in the Sheet win.
+        return fill && old !== '' && old != null ? old : fresh[i];
+      });
       updated++;
     } else {
       values.push(fresh);

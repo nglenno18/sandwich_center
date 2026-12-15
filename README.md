@@ -11,7 +11,7 @@ A phone-friendly map and log of sandwiches, backed by a Google Sheet.
 |---|---|
 | `web/` | Static web app (Vite + TypeScript + Preact), deployed to Cloudflare Pages |
 | `apps-script/` | Google Apps Script API for the Sheet and Drive |
-| `import/` | One-time importer for the original Google Doc (from M4) |
+| `import/` | Importer for the original Google Doc (Python) |
 
 ## Develop
 
@@ -53,3 +53,20 @@ Every other branch gets a preview URL automatically.
 
 Check it: `curl -L "<exec URL>?action=ping"` should print `{"ok":true,"version":1}`.
 The Sheet itself stays private; the script only exposes the data the app shows.
+
+## Importing the original Google Doc
+
+1. Download the doc as .docx. Build the bundle:
+   ```sh
+   cd import && pip install -r requirements.txt
+   python -m sandwich_import "Official Chicagoland Sandwich Log.docx" --out out/sandwich-import
+   ```
+   Optional: `--originals <folder>` with original photos exported from Google Photos. Matching photos give
+   those sandwiches real dates. Everything else stays undated.
+2. Read `out/sandwich-import/report.md`: locations to confirm, missing tags, unscored entries.
+3. Upload the whole `sandwich-import` folder to the top level of Google Drive.
+4. In the Apps Script editor, run `importFromDrive`. It copies photos into a "Sandwich Log Photos" folder
+   (shared by link so the app can show them), looks up coordinates, and fills the Sheet.
+
+Re-running is safe: rows are matched by ID and only blank cells are filled, so edits made in the Sheet or
+the app are kept. Shop addresses, tags and draft scores live in `import/curated/*.yaml`.

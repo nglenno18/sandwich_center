@@ -1,0 +1,59 @@
+# One block per doc entry, keyed by the slug of its heading (see parse.py).
+# desc: bullet number (1-based, first visit) that is the menu description; it moves to `description`.
+# mods: bullet numbers that are Nolan's changes; they move to `mods`. All other bullets stay verbatim in notes.
+# scores: one row per visit: [overall 1-10, bread 1-5, fillings 1-5, value 1-5]; null = not enough info.
+#   These are DRAFT scores read from the notes. Nolan confirms them in the app.
+# Tags left blank ("") were not clear from the notes.
+baguettaboutit: {shop: baguetteaboudit, name: "Sandwich", shape: Sub / roll, prep: Cold, bread: Baguette, meat: "", scores: [[4, 2, 2, null]]}
+north-bueno-deli-and-wine: {shop: north-buena-deli, name: "Turkey Swiss", shape: Sub / roll, prep: Cold, bread: Baguette, meat: Turkey, scores: [[5, 2, 3, null]]}
+nonnas-sandwich-and-sundries-roasted-turkey-sandwich: {shop: nonnas, name: "Roasted Turkey Sandwich", shape: Sub / roll, prep: Cold, bread: Baguette, meat: Turkey, desc: 1, mods: [2], scores: [[6, 2, 4, null]]}
+nonnas-sandwich-and-sundries-cold-cut: {shop: nonnas, name: "Cold Cut", shape: Sub / roll, prep: Cold, bread: Baguette, meat: Turkey, desc: 1, mods: [2], compare_text: "Portillo's (bread)", scores: [[5, 2, 3, null]]}
+humboldt-haus: {shop: humboldt-haus, name: "Sandwich", shape: Sub / roll, prep: Cold, bread: "", meat: "", scores: [[6, 4, 3, null]]}
+lucias-famous-deli-sams-sandwich: {shop: lucias, name: "Sam's Sandwich", shape: Focaccia / flatbread square, prep: Cold, bread: Focaccia, meat: "", scores: [[null, null, null, null]]}
+lucias-famous-deli-turkey-club: {shop: lucias, name: "Turkey Club", shape: Sub / roll, prep: Hot / melted, bread: French roll/loaf, meat: Turkey, mods: [2], scores: [[7, 4, 3, null]]}
+l-and-m-fine-foods: {shop: l-and-m-fine-foods, name: "Turkey Sandwich", shape: Sub / roll, prep: Toasted, bread: French roll/loaf, meat: Turkey, desc: 1, mods: [2, 3, 4], scores: [[9, 5, 5, null]]}
+red-star-deli: {shop: red-star, name: "Sandwich", shape: Sub / roll, prep: Cold, bread: French roll/loaf, meat: "", compare_text: "Jimmy John's", scores: [[7, 5, 3, null]]}
+fontinos-fontanos-on-75th: {shop: fontanos, name: "Sandwich", shape: Sub / roll, prep: Cold, bread: "", meat: "", scores: [[7, 4, 4, null]]}
+bodega-bay: {shop: bodega-bay, name: "Turkey Sandwich", shape: Sub / roll, prep: Cold, bread: "", meat: Turkey, desc: 1, compare_to: [bodega-bay-turkey-panini], scores: [[7, 5, 3, null], [6, 4, 3, null]]}
+bodega-bay-turkey-panini: {shop: bodega-bay, name: "Turkey Panini", shape: Sub / roll, prep: Pressed (panini), bread: "", meat: Turkey, desc: 1, scores: [[8, 5, 4, null]]}
+goddess-and-the-baker: {shop: goddess-and-the-baker, name: "Sandwich", shape: Sub / roll, prep: Cold, bread: "", meat: "", mods: [4], scores: [[6, 4, 3, null]]}
+wyler-road-turkette-club: {shop: wyler-road, name: "Turkette Club", shape: Sliced bread, prep: Toasted, bread: Sourdough, meat: Turkey, desc: 1, mods: [2], scores: [[7, 3, 4, null], [6, null, null, null]]}
+cheba-hut-the-kind: {shop: cheba-hut, name: "The Kind", shape: Sub / roll, prep: Toasted, bread: Hoagie, meat: Turkey, desc: 1, mods: [2], scores: [[5, null, 3, null]]}
+falcons-turkey-on-sour-panini: {shop: falcons, name: "Turkey on Sour Panini", shape: Sliced bread, prep: Pressed (panini), bread: Sourdough, meat: Ham, desc: 3, scores: [[6, 4, 3, null]]}
+rosies-sidekick-sandwich-shop-turkey-cold: {shop: rosies-sidekick, name: "Turkey Cold", shape: Sub / roll, prep: Cold, bread: Baguette, meat: Turkey, desc: 1, mods: [2], compare_to: [red-star-deli], scores: [[5, 3, 2, null]]}
+tempesta-market-13-the-franklin: {shop: tempesta-market, name: "#13 The Franklin", shape: Sliced bread, prep: Toasted, bread: Sourdough, meat: Turkey, desc: 1, mods: [2], scores: [[8, 5, 4, null]]}
+bob-o-rinos-turkey-sandwich: {shop: bob-o-rinos, name: "Turkey Sandwich", shape: Sub / roll, prep: Cold, bread: Baguette, meat: Turkey, desc: 1, mods: [2], compare_to: [rosies-sidekick-sandwich-shop-turkey-cold], scores: [[7, 3, 4, null], [4, null, 2, null]]}
+the-bourgeois-pig-a-tale-of-two-turkeys: {shop: bourgeois-pig, name: "A Tale of Two Turkeys", shape: Sub / roll, prep: Cold, bread: Baguette, meat: Turkey, desc: 1, mods: [2], compare_text: "Panera", scores: [[7, 4, 4, null]]}
+the-bourgeois-pig-the-great-gatsby-panini: {shop: bourgeois-pig, name: "The Great Gatsby (Panini)", shape: Focaccia / flatbread square, prep: Pressed (panini), bread: Focaccia, meat: Turkey, desc: 1, mods: [2], scores: [[9, 4, 5, null]]}
+the-bourgeois-pig-turkey-panini: {shop: bourgeois-pig, name: "Turkey Panini", shape: Focaccia / flatbread square, prep: Pressed (panini), bread: Focaccia, meat: Turkey, desc: 1, scores: [[8, 4, 4, null]]}
+la-boulangerie-turkey-bacon: {shop: la-boulangerie, name: "Turkey Bacon", shape: Sub / roll, prep: Cold, bread: Baguette, meat: Turkey, desc: 1, mods: [3], scores: [[8, 5, 4, null]]}
+cafecito-the-pavo: {shop: cafecito, name: "The Pavo", shape: Sub / roll, prep: Pressed (panini), bread: Hoagie, meat: Turkey, desc: 1, scores: [[7, null, null, null]]}
+publican-quality-meats-turkey: {shop: publican-quality-meats, name: "Turkey", shape: Sub / roll, prep: Cold, bread: Baguette, meat: Turkey, desc: 1, mods: [2], compare_text: "Panera", scores: [[8, 4, 4, null]]}
+sottomorino-sandwich-and-cafe: {shop: sottomarino, name: "Turkey Sandwich", shape: Sub / roll, prep: Cold, bread: "", meat: Turkey, desc: 1, mods: [2], scores: [[6, null, 3, null]]}
+sopraffina-4-cortina: {shop: sopraffina, name: "#4 Cortina", shape: Sub / roll, prep: Toasted, bread: Ciabatta, meat: Turkey, desc: 1, scores: [[8, 4, 4, null]]}
+sopraffina-9-sorrento: {shop: sopraffina, name: "#9 Sorrento", shape: Sub / roll, prep: "", bread: Ciabatta, meat: Turkey, desc: 1, compare_to: [sopraffina-4-cortina], scores: [[9, 5, 5, null]]}
+sopraffina-10-tacchino: {shop: sopraffina, name: "#10 Tacchino", shape: Sub / roll, prep: "", bread: Ciabatta, meat: Turkey, desc: 1, scores: [[8, null, null, null]]}
+bertos-deli-downers-grove: {shop: bertos, name: "Turkey Sandwich", shape: Sub / roll, prep: Cold, bread: "", meat: Turkey, desc: 1, scores: [[9, 5, 5, null]]}
+brankos-sandwich-shop-italian-club-no-turkey: {shop: brankos, name: "Italian Club", shape: Sub / roll, prep: Cold, bread: French roll/loaf, meat: Ham, desc: 1, mods: [2, 3, 4], compare_to: [bertos-deli-downers-grove], scores: [[8, 5, 4, null]]}
+my-own-homemade-sweet-cheese-turkey: {homemade: true, name: "Sweet Cheese Turkey", shape: Sliced bread, prep: Hot / melted, bread: Italian loaf, meat: Turkey, desc: 1, scores: [[null, null, null, null]]}
+milk-and-honey-grilled-chicken-sandwich: {shop: milk-and-honey, name: "Grilled Chicken Sandwich", shape: Sliced bread, prep: Hot / melted, bread: Ciabatta, meat: Chicken, desc: 1, compare_text: "Malnati's salad (bleu cheese)", scores: [[6, null, 3, null]]}
+doms-fresh-market-primos-turkey: {shop: doms, name: "Primos Turkey", shape: Sub / roll, prep: Cold, bread: Hoagie, meat: Turkey, desc: 1, mods: [2], scores: [[8, 5, 4, null]]}
+angelos-foods-turkey-sandwich-downers: {shop: angelos-foods, name: "Turkey Sandwich", shape: Sub / roll, prep: Cold, bread: "", meat: Turkey, desc: 1, price: 5, scores: [[5, null, 3, 5]]}
+lappetito-turkey-pronto: {shop: lappetito, name: "Turkey Pronto", shape: Sub / roll, prep: Cold, bread: "", meat: Turkey, desc: 1, scores: [[5, null, 2, null]]}
+gaslight-smoked-turkey-club: {shop: gaslight, name: "Smoked Turkey Club", shape: Sub / roll, prep: "", bread: Focaccia, meat: Turkey, desc: 1, scores: [[9, null, 5, null]]}
+turkey-and-fig-melt-niff-jen-evettes: {shop: evettes, name: "Turkey & Fig Melt (Niff Jen)", shape: Focaccia / flatbread square, prep: Hot / melted, bread: Schiacciata, meat: Turkey, desc: 1, scores: [[8, 4, 4, null]]}
+the-maple-honey-shannons-lombard: {shop: shannons-deli, name: "The Maple Honey", shape: Sub / roll, prep: Hot / melted, bread: "", meat: Turkey, desc: 1, scores: [[8, 4, 4, null]]}
+tarantino-prontos-hinsdale: {shop: pronto, name: "Tarantino", shape: Focaccia / flatbread square, prep: Cold, bread: Schiacciata, meat: Turkey, desc: 1, scores: [[6, 5, 2, null]]}
+my-own-homemade-turkey-caprese: {homemade: true, name: "Turkey Caprese", shape: Sliced bread, prep: Cold, bread: Italian loaf, meat: Turkey, scores: [[null, null, null, null]]}
+the-rye-deli-drink-house-smoked-turkey: {shop: rye-deli, name: "House Smoked Turkey", shape: Sub / roll, prep: Toasted, bread: Ciabatta, meat: Turkey, desc: 1, scores: [[10, null, 5, null]]}
+damatos-chicken-caesar-cutlet: {shop: damatos, name: "Chicken Caesar Cutlet", shape: Sub / roll, prep: Hot / melted, bread: Italian loaf, meat: Chicken, desc: 1, scores: [[9, null, 5, null]]}
+dialtone-roasted-turkey-w-apple-butter: {shop: dialtone, name: "Roasted Turkey w/ Apple Butter", shape: "", prep: "", bread: "", meat: Turkey, desc: 1, scores: [[5, 4, 2, null]]}
+all-too-well-the-hester: {shop: all-too-well, name: "The Hester", shape: Focaccia / flatbread square, prep: Cold, bread: Schiacciata, meat: Turkey, desc: 1, scores: [[8, 5, 4, null]]}
+panes-bread-shop-turkey-and-bacon: {shop: panes, name: "Turkey and Bacon", shape: Sub / roll, prep: Cold, bread: French roll/loaf, meat: Turkey, mods: [1], scores: [[8, 5, 4, null]]}
+cured-and-crafted-the-rachel: {shop: cured-and-crafted, name: "The Rachel", shape: Sub / roll, prep: "", bread: Ciabatta, meat: Turkey, mods: [2], scores: [[7, null, null, null]]}
+lizzano-focacceria-and-spritzeria-il-tacchino: {shop: lizzano, name: "IL Tacchino", shape: Focaccia / flatbread square, prep: Hot / melted, bread: Focaccia, meat: Turkey, mods: [5], scores: [[6, 3, 4, null]]}
+the-social-cafe-woodridge-capri-breeze: {shop: sociale-cafe, name: "Capri Breeze", shape: Sub / roll, prep: Cold, bread: "", meat: Turkey, scores: [[2, 4, 1, null]]}
+lunch-heroes-lincoln-park-old-town-the-gobbler: {shop: lunch-heroes, name: "The Gobbler", shape: Sub / roll, prep: Cold, bread: "", meat: Turkey, compare_to: [cheba-hut-the-kind], compare_text: "Quiznos, Potbelly", scores: [[8, 4, 4, null]]}
+padrinos-darien-ham-and-cheese: {shop: padrinos, name: "Ham & Cheese", shape: Sub / roll, prep: Toasted, bread: "", meat: Ham, compare_text: "Quiznos", scores: [[9, 4, 5, null]]}
+scudieros-turkey-on-tomato-focaccia: {shop: scudieros, name: "Turkey on Tomato Focaccia", shape: Focaccia / flatbread square, prep: Cold, bread: Focaccia, meat: Turkey, price: 6, scores: [[7, 4, 3, 5]]}
+scudieros-turkey-sub: {shop: scudieros, name: "Turkey Sub", shape: Sub / roll, prep: Cold, bread: Italian loaf, meat: Turkey, scores: [[7, 4, 4, null]]}

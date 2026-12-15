@@ -1,5 +1,6 @@
 import type { Cell } from './rows';
-import type { Table, Tables } from './store';
+import type { Table } from './store';
+import type { TabName } from './schema';
 
 export class FakeTable implements Table {
   constructor(public values: Cell[][] = []) {}
@@ -11,6 +12,6 @@ export class FakeTable implements Table {
   }
 }
 
-export function fakeTables(): Tables & Record<string, FakeTable> {
+export function fakeTables(): Record<TabName, FakeTable> {
   return { Shops: new FakeTable(), Sandwiches: new FakeTable(), Visits: new FakeTable(), Lists: new FakeTable() };
 }
