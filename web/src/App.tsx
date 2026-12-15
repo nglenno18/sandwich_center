@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
-import { loadDataset, type Cached } from './data/api';
+import { API_URL, loadDataset, type Cached } from './data/api';
+import { useAuth } from './data/auth';
+import { resizePhoto } from './data/photo';
+import { postWrite, WriteError } from './data/write';
+import type { GeocodeResult, SaveVisitResult, ShopInput, WriteRequest } from './domain/api-types';
 import {
   applyFilters, buildViews, emptyFilters, groupViews, mapPins, sortViews, type Filters, type GroupBy, type SortBy,
 } from './domain/logic';
@@ -9,6 +13,9 @@ import { Detail } from './ui/Detail';
 import { FilterBar } from './ui/Filters';
 import { MapView } from './ui/MapView';
 import { href, useRoute } from './ui/route';
+import { AccountMenu } from './ui/AccountMenu';
+import { Review } from './ui/Review';
+import { VisitForm, type Writer } from './ui/VisitForm';
 import { Wishlist } from './ui/Wishlist';
 
 const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -23,7 +30,8 @@ export function App() {
   const [me, setMe] = useState<LatLng | null>(null);
   const [locating, setLocating] = useState(false);
   const [selectedShop, setSelectedShop] = useState<string | null>(null);
-  const canEdit = false; // M6: Google sign-in
+  const auth = useAuth();
+  const canEdit = auth.status === 'owner';
 
   const reload = useCallback(() => {
     loadDataset((c) => { setData(c); setError(null); }, (e) => setError(e.message));
@@ -39,6 +47,32 @@ export function App() {
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
     );
   }, []);
+
+  const write = useCallback(async <T,>(req: WriteRequest): Promise<T> => {
+    if (!auth.session) throw new WriteError('Sign in first', 'auth');
+    try {
+      return await postWrite<T>(req, auth.session.token, API_URL);
+    } catch (e) {
+      if (e instanceof WriteError && e.code === 'auth') auth.signOut();
+      throw e;
+    }
+  }, [auth]);
+
+  const writer: Writer = useMemo(() => ({
+    saveVisit: (data) => write<SaveVisitResult>({ action: 'saveVisit', data }),
+    uploadPhoto: async (file) => (await write<{ photo_id: string }>({ action: 'uploadPhoto', data: await resizePhoto(file) })).photo_id,
+    geocode: (query) => write<GeocodeResult>({ action: 'geocode', data: { query } }),
+  }), [write]);
+
+  const afterSave = useCallback((r: SaveVisitResult) => {
+    reload();
+    location.hash = href({ name: 'sandwich', id: r.sandwich_id });
+  }, [reload]);
+
+  const addShop = useCallback(async (s: ShopInput) => {
+    await write({ action: 'saveShop', data: s });
+    reload();
+  }, [write, reload]);
 
   const views = useMemo(() => (data ? buildViews(data.data) : []), [data]);
   const filtered = useMemo(() => applyFilters(views, filters), [views, filters]);
@@ -56,7 +90,8 @@ export function App() {
     requestAnimationFrame(() => document.querySelector(`[data-shop="${CSS.escape(shopId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
   }, []);
 
-  const tab = route.name === 'wishlist' ? 'wishlist' : 'home';
+  const tab = route.name === 'wishlist' || route.name === 'review' ? route.name : route.name === 'home' || route.name === 'sandwich' ? 'home' : '';
+  const needsOwner = route.name === 'add' || route.name === 'edit' || route.name === 'review';
 
   return (
     <div class="app">
@@ -65,7 +100,10 @@ export function App() {
         <nav class="tabs" aria-label="Sections">
           <a href={href({ name: 'home' })} aria-current={tab === 'home' ? 'page' : undefined}>Sandwiches</a>
           <a href={href({ name: 'wishlist' })} aria-current={tab === 'wishlist' ? 'page' : undefined}>Want to try</a>
+          {canEdit && <a href={href({ name: 'review' })} aria-current={tab === 'review' ? 'page' : undefined}>Review</a>}
         </nav>
+        {canEdit && <a class="button add-btn" href={href({ name: 'add' })} aria-label="Log a sandwich">+ Log</a>}
+        <AccountMenu auth={auth} />
       </header>
       {error && (
         <div class="banner" role="status">
@@ -78,9 +116,23 @@ export function App() {
         return v ? <Detail v={v} all={views} canEdit={canEdit} /> : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
       })()}
       {data && route.name === 'wishlist' && (
-        <Wishlist shops={data.data.shops} me={me} onNearMe={nearMe} locating={locating} canEdit={canEdit} />
+        <Wishlist shops={data.data.shops} me={me} onNearMe={nearMe} locating={locating} canEdit={canEdit} onAddShop={addShop} geocode={writer.geocode} />
       )}
-      {data && route.name !== 'sandwich' && route.name !== 'wishlist' && (
+      {data && needsOwner && !canEdit && (
+        <p class="empty">{auth.status === 'checking' ? 'Checking sign-in…' : 'Sign in as the owner to add or edit sandwiches.'}</p>
+      )}
+      {data && canEdit && route.name === 'add' && (
+        <VisitForm key={`add-${route.shopId}-${route.sandwichId}`} data={data.data} writer={writer} onSaved={afterSave} shopId={route.shopId} sandwichId={route.sandwichId} />
+      )}
+      {data && canEdit && route.name === 'edit' && (
+        <VisitForm key={`edit-${route.visitId}`} data={data.data} writer={writer} onSaved={afterSave} visitId={route.visitId} />
+      )}
+      {data && canEdit && route.name === 'review' && (
+        <Review views={views} shops={data.data.shops}
+          confirmVisit={async (sandwichId, visitId) => { await write({ action: 'saveVisit', data: { sandwich: { sandwich_id: sandwichId }, shop_id: views.find((v) => v.sandwich.sandwich_id === sandwichId)?.shop?.shop_id, visit: { visit_id: visitId, score_status: 'confirmed' } } }); reload(); }}
+          confirmShop={async (shopId) => { await write({ action: 'saveShop', data: { shop_id: shopId, location_confirmed: true } }); reload(); }} />
+      )}
+      {data && (route.name === 'home' || route.name === 'stats') && (
         <main class="home">
           <div class="home-map"><MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} me={me} /></div>
           <div class="home-list">

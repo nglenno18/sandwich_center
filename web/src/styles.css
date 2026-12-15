@@ -103,3 +103,40 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .wishlist { list-style: none; padding: 0; }
 .wish { display: flex; justify-content: space-between; gap: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem; margin-bottom: 0.6rem; }
 .wish-actions { display: flex; flex-direction: column; gap: 0.35rem; text-align: right; white-space: nowrap; font-size: 0.9rem; }
+
+/* Account + owner controls */
+.account { position: relative; }
+.account-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; width: 2.2rem; height: 2.2rem; cursor: pointer; font-size: 1rem; }
+.account-menu { position: absolute; right: 0; top: 2.6rem; width: 260px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 0.75rem; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); z-index: 2000; }
+.account-menu p { margin: 0 0 0.5rem; font-size: 0.9rem; }
+.add-btn { padding: 0.35rem 0.8rem; font-size: 0.9rem; white-space: nowrap; }
+.error { color: #a1261b; background: #fdecea; border-radius: 8px; padding: 0.4rem 0.6rem; }
+
+/* Forms */
+.form section { margin-bottom: 0.5rem; }
+.field { display: flex; flex-direction: column; gap: 0.25rem; margin: 0.6rem 0; font-size: 0.9rem; }
+.field > span:first-child { color: var(--muted); }
+.field input, .field select, .field textarea { font: inherit; font-size: 16px; padding: 0.55rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); width: 100%; }
+.inline { display: flex; gap: 0.5rem; align-items: center; }
+.inline input { flex: 1; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.75rem; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 0.75rem; }
+@media (max-width: 480px) { .grid3 { grid-template-columns: 1fr; } }
+.segmented { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.segmented button { flex: 1; border: 0; background: var(--surface); padding: 0.5rem; font: inherit; font-size: 0.9rem; cursor: pointer; }
+.segmented button.on { background: var(--accent); color: #fff; font-weight: 600; }
+.subform { border-left: 3px solid var(--accent-soft); padding-left: 0.75rem; }
+.score-picker { border: 0; padding: 0; margin: 0.6rem 0; }
+.score-picker legend { font-size: 0.9rem; color: var(--muted); margin-bottom: 0.3rem; }
+.score-buttons { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.score-btn { min-width: 2.3rem; height: 2.3rem; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+.score-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.form-actions { display: flex; gap: 1rem; align-items: center; margin-top: 1rem; position: sticky; bottom: 0; background: var(--bg); padding: 0.75rem 0; }
+.thumb { width: 120px; border-radius: 8px; }
+
+/* Review */
+.review-list { list-style: none; padding: 0; }
+.review-list li { display: flex; align-items: center; gap: 0.75rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem; margin-bottom: 0.5rem; }
+.review-list .button { padding: 0.35rem 0.8rem; font-size: 0.85rem; }
+.grow { flex: 1; min-width: 0; }

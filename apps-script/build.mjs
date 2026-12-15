@@ -3,7 +3,7 @@
 import { build } from 'esbuild';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-const ENTRY_POINTS = ['doGet', 'setupSheet'];
+const ENTRY_POINTS = ['doGet', 'doPost', 'setupSheet'];
 const extra = JSON.parse(readFileSync('globals.json', 'utf8'));
 
 await build({

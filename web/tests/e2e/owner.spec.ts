@@ -1,0 +1,104 @@
+import { expect, test, type Page } from '@playwright/test';
+import { fixture } from '../../src/domain/fixtures';
+import { API, mockApi } from './helpers';
+
+const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const TOKEN = `h.${b64({ email: 'owner@example.com', exp: Math.floor(Date.now() / 1000) + 3600 })}.s`;
+
+async function signedIn(page: Page, onPost: (body: Record<string, unknown>) => unknown) {
+  await mockApi(page);
+  await page.route(`${API}**`, async (route) => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      const body = JSON.parse(req.postData() ?? '{}');
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify(onPost(body)) });
+    }
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...fixture }) });
+  });
+  await page.addInitScript((tok) => {
+    sessionStorage.setItem('sandwich-log:auth:v1', JSON.stringify({ token: tok, email: 'owner@example.com', exp: Math.floor(Date.now() / 1000) + 3600 }));
+  }, TOKEN);
+}
+
+test('owner logs a new sandwich with a photo (R28)', async ({ page }) => {
+  const posts: Record<string, unknown>[] = [];
+  await signedIn(page, (body) => {
+    posts.push(body);
+    if (body.action === 'uploadPhoto') return { ok: true, photo_id: 'new-photo' };
+    if (body.action === 'saveVisit') return { ok: true, shop_id: 'red-star', sandwich_id: 'rs-italian', visit_id: 'rs-italian-2' };
+    return { ok: true, email: 'owner@example.com' };
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Log a sandwich' }).click();
+  await expect(page.getByTestId('visit-form')).toBeVisible();
+  await page.getByLabel('Shop', { exact: true }).selectOption('red-star');
+  await page.getByLabel('Sandwich', { exact: true }).selectOption('rs-italian');
+  await expect(page.getByLabel('Sandwich name')).toHaveValue('Italian');
+  await page.getByTestId('overall-9').click();
+  await page.getByTestId('bread-5').click();
+  await page.getByLabel('Price').fill('13.5');
+  await page.getByLabel('Notes').fill('Crusty as ever');
+  await page.getByLabel('Photo').setInputFiles({ name: 'p.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+  await page.getByRole('button', { name: 'Save sandwich' }).click();
+  await expect(page).toHaveURL(/#\/s\/rs-italian$/);
+  const upload = posts.find((p) => p.action === 'uploadPhoto') as { idToken: string; data: { mime_type: string } };
+  expect(upload.idToken).toBe(TOKEN);
+  expect(upload.data.mime_type).toBe('image/jpeg');
+  const save = posts.find((p) => p.action === 'saveVisit') as { data: { shop_id: string; sandwich: Record<string, unknown>; visit: Record<string, unknown> } };
+  expect(save.data.shop_id).toBe('red-star');
+  expect(save.data.sandwich.sandwich_id).toBe('rs-italian');
+  expect(save.data.visit).toMatchObject({ overall: 9, bread_score: 5, price: 13.5, notes: 'Crusty as ever', photo_id: 'new-photo', score_status: 'confirmed' });
+  expect(save.data.visit.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('owner adds a new bread value from the form (R12)', async ({ page }) => {
+  let save: { data: { sandwich: Record<string, unknown>; new_shop: Record<string, unknown> } } | undefined;
+  await signedIn(page, (body) => {
+    if (body.action === 'geocode') return { ok: true, lat: 41.9, lng: -87.7, formatted_address: '1 Main St, Chicago, IL', neighborhood: 'Logan Square', locality: 'Chicago' };
+    if (body.action === 'saveVisit') { save = body as never; return { ok: true, shop_id: 'x', sandwich_id: 'rs-italian', visit_id: 'v' }; }
+    return { ok: true, email: 'owner@example.com' };
+  });
+  await page.goto('/#/add');
+  await page.getByRole('radio', { name: 'New shop' }).click();
+  await page.getByLabel('Shop name').fill('New Deli');
+  await page.getByLabel('Address or cross streets').fill('1 Main');
+  await page.getByRole('button', { name: 'Look up' }).click();
+  await expect(page.getByRole('status')).toContainText('Found it');
+  await page.getByLabel('Sandwich name').fill('Rye Club');
+  await page.getByLabel('Bread', { exact: true }).selectOption('__new__');
+  await page.getByLabel('Bread', { exact: true }).fill('Rye');
+  await page.getByRole('button', { name: 'Save sandwich' }).click();
+  await expect(page).toHaveURL(/#\/s\//);
+  expect(save!.data.sandwich.bread).toBe('Rye');
+  expect(save!.data.new_shop).toMatchObject({ name: 'New Deli', lat: 41.9, geography: 'Logan Square', area_type: 'chicago' });
+});
+
+test('owner sees edit controls and the review queue', async ({ page }) => {
+  const posts: Record<string, unknown>[] = [];
+  await signedIn(page, (body) => { posts.push(body); return { ok: true, email: 'owner@example.com', shop_id: 'x' }; });
+  await page.goto('/#/s/rs-turkey');
+  await expect(page.getByText('Edit visit')).toBeVisible();
+  await page.getByRole('link', { name: 'Review' }).click();
+  await expect(page.getByTestId('draft').first()).toBeVisible();
+  await page.getByTestId('draft').filter({ hasText: 'Turkey' }).getByRole('button', { name: 'Confirm' }).click();
+  await expect.poll(() => posts.find((p) => p.action === 'saveVisit')).toMatchObject({ data: { visit: { visit_id: 'rs-turkey-1', score_status: 'confirmed' } } });
+});
+
+test('owner adds a wishlist shop (R31)', async ({ page }) => {
+  const posts: Record<string, unknown>[] = [];
+  await signedIn(page, (body) => { posts.push(body); return { ok: true, email: 'owner@example.com', shop_id: 'new' }; });
+  await page.goto('/#/wishlist');
+  await page.getByRole('button', { name: 'Add a shop' }).click();
+  await page.getByLabel('Shop name').fill('Vinnie’s');
+  await page.getByLabel('Why (optional)').fill('giardiniera');
+  await page.getByRole('button', { name: 'Add to list' }).click();
+  await expect.poll(() => posts.find((p) => p.action === 'saveShop')).toMatchObject({ data: { name: 'Vinnie’s', status: 'wishlist', wishlist_note: 'giardiniera' } });
+});
+
+test('another Google account stays read-only (R29)', async ({ page }) => {
+  await signedIn(page, () => ({ ok: false, code: 'auth', error: 'This account is read-only' }));
+  await page.goto('/#/add');
+  await expect(page.getByText('Sign in as the owner')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Log a sandwich' })).toHaveCount(0);
+});

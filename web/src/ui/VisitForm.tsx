@@ -1,0 +1,168 @@
+import { useMemo, useState } from 'preact/hooks';
+import type { GeocodeResult, SandwichInput, SaveVisitInput, SaveVisitResult, ShopInput, VisitInput } from '../domain/api-types';
+import { PREPS, SHAPES, type Dataset } from '../domain/types';
+import { ListSelect, ScorePicker } from './fields';
+import { photoUrl } from './format';
+import { href } from './route';
+import { ShopFields } from './ShopFields';
+
+export interface Writer {
+  saveVisit: (d: SaveVisitInput) => Promise<SaveVisitResult>;
+  uploadPhoto: (f: File) => Promise<string>;
+  geocode: (q: string) => Promise<GeocodeResult>;
+}
+
+type ShopMode = 'existing' | 'new' | 'homemade';
+
+export function todayLocal(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwichId: initialSandwich, visitId }: {
+  data: Dataset; writer: Writer; onSaved: (r: SaveVisitResult) => void; shopId?: string; sandwichId?: string; visitId?: string;
+}) {
+  const editing = visitId ? data.visits.find((v) => v.visit_id === visitId) : undefined;
+  const startSandwich = data.sandwiches.find((s) => s.sandwich_id === (editing?.sandwich_id ?? initialSandwich));
+  const startShopId = startSandwich?.shop_id || initialShop || '';
+
+  const [shopMode, setShopMode] = useState<ShopMode>(startSandwich?.homemade ? 'homemade' : 'existing');
+  const [shopId, setShopId] = useState(startShopId);
+  const [newShop, setNewShop] = useState<ShopInput>({ chain: 'local' });
+  const [sandwichId, setSandwichId] = useState(startSandwich?.sandwich_id ?? '');
+  const [sandwich, setSandwich] = useState<SandwichInput>(() => (startSandwich ? {
+    name: startSandwich.name, description: startSandwich.description, shape: startSandwich.shape, prep: startSandwich.prep,
+    bread: startSandwich.bread, meat: startSandwich.meat,
+  } : { name: '', shape: '', prep: '', bread: '', meat: '' }));
+  const [visit, setVisit] = useState<VisitInput>(() => (editing ? {
+    date: editing.date, overall: editing.overall, bread_score: editing.bread_score, fillings_score: editing.fillings_score,
+    value_score: editing.value_score, price: editing.price, mods: editing.mods, notes: editing.notes,
+  } : { date: todayLocal(), overall: null, bread_score: null, fillings_score: null, value_score: null, price: null, mods: '', notes: '' }));
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [saving, setSaving] = useState('');
+  const [error, setError] = useState('');
+
+  const shops = useMemo(() => [...data.shops].sort((a, b) => a.name.localeCompare(b.name)), [data.shops]);
+  const shopSandwiches = data.sandwiches.filter((s) => (shopMode === 'homemade' ? s.homemade : s.shop_id === shopId && !s.homemade));
+
+  const pickSandwich = (id: string) => {
+    setSandwichId(id);
+    const s = data.sandwiches.find((x) => x.sandwich_id === id);
+    setSandwich(s ? { name: s.name, description: s.description, shape: s.shape, prep: s.prep, bread: s.bread, meat: s.meat }
+      : { name: '', shape: '', prep: '', bread: '', meat: '' });
+  };
+
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    setError('');
+    try {
+      let photo_id: string | undefined;
+      if (photo) {
+        setSaving('Uploading photo…');
+        photo_id = await writer.uploadPhoto(photo);
+      }
+      setSaving('Saving…');
+      const payload: SaveVisitInput = {
+        shop_id: shopMode === 'existing' ? shopId : undefined,
+        new_shop: shopMode === 'new' ? newShop : undefined,
+        sandwich: { ...sandwich, sandwich_id: sandwichId || undefined, homemade: shopMode === 'homemade' },
+        visit: {
+          ...visit, visit_id: visitId, score_status: 'confirmed', date: visit.date || null,
+          ...(photo_id ? { photo_id } : {}),
+        },
+      };
+      onSaved(await writer.saveVisit(payload));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving('');
+    }
+  };
+
+  const setV = (k: keyof VisitInput) => (val: unknown) => setVisit({ ...visit, [k]: val });
+
+  return (
+    <form class="page form" onSubmit={submit} data-testid="visit-form">
+      <a class="back" href={editing ? href({ name: 'sandwich', id: editing.sandwich_id }) : href({ name: 'home' })}>← Cancel</a>
+      <h1>{editing ? 'Edit visit' : 'Log a sandwich'}</h1>
+
+      {!editing && (
+        <section>
+          <h2>Where</h2>
+          <div class="segmented" role="radiogroup" aria-label="Kind of place">
+            {(['existing', 'new', 'homemade'] as ShopMode[]).map((m) => (
+              <button type="button" key={m} role="radio" aria-checked={shopMode === m} class={shopMode === m ? 'on' : ''}
+                onClick={() => { setShopMode(m); pickSandwich(''); }}>
+                {m === 'existing' ? 'Known shop' : m === 'new' ? 'New shop' : 'Homemade'}
+              </button>
+            ))}
+          </div>
+          {shopMode === 'existing' && (
+            <label class="field"><span>Shop</span>
+              <select required value={shopId} onChange={(e) => { setShopId((e.target as HTMLSelectElement).value); pickSandwich(''); }} aria-label="Shop">
+                <option value="">Pick a shop…</option>
+                {shops.map((s) => <option key={s.shop_id} value={s.shop_id}>{s.name}{s.geography ? ` · ${s.geography}` : ''}{s.status === 'wishlist' ? ' (want to try)' : ''}</option>)}
+              </select></label>
+          )}
+          {shopMode === 'new' && <ShopFields shop={newShop} setShop={setNewShop} geocode={writer.geocode} />}
+        </section>
+      )}
+
+      <section>
+        <h2>Sandwich</h2>
+        {!editing && shopSandwiches.length > 0 && (
+          <label class="field"><span>Had it before?</span>
+            <select value={sandwichId} onChange={(e) => pickSandwich((e.target as HTMLSelectElement).value)} aria-label="Sandwich">
+              <option value="">New sandwich</option>
+              {shopSandwiches.map((s) => <option key={s.sandwich_id} value={s.sandwich_id}>{s.name}</option>)}
+            </select></label>
+        )}
+        <label class="field"><span>Name</span>
+          <input required value={sandwich.name ?? ''} onInput={(e) => setSandwich({ ...sandwich, name: (e.target as HTMLInputElement).value })} aria-label="Sandwich name" /></label>
+        <label class="field"><span>Menu description</span>
+          <textarea rows={2} value={sandwich.description ?? ''} onInput={(e) => setSandwich({ ...sandwich, description: (e.target as HTMLTextAreaElement).value })} /></label>
+        <div class="grid2">
+          <label class="field"><span>Shape</span>
+            <select value={sandwich.shape ?? ''} aria-label="Shape" onChange={(e) => setSandwich({ ...sandwich, shape: (e.target as HTMLSelectElement).value as SandwichInput['shape'] })}>
+              <option value="">—</option>{SHAPES.map((s) => <option key={s}>{s}</option>)}
+            </select></label>
+          <label class="field"><span>Prep</span>
+            <select value={sandwich.prep ?? ''} aria-label="Prep" onChange={(e) => setSandwich({ ...sandwich, prep: (e.target as HTMLSelectElement).value as SandwichInput['prep'] })}>
+              <option value="">—</option>{PREPS.map((s) => <option key={s}>{s}</option>)}
+            </select></label>
+          <ListSelect label="Bread" options={data.lists.bread} value={sandwich.bread ?? ''} onChange={(v) => setSandwich({ ...sandwich, bread: v })} />
+          <ListSelect label="Meat" options={data.lists.meat} value={sandwich.meat ?? ''} onChange={(v) => setSandwich({ ...sandwich, meat: v })} />
+        </div>
+      </section>
+
+      <section>
+        <h2>This visit</h2>
+        <ScorePicker label="Overall (1–10)" name="overall" max={10} value={visit.overall ?? null} onChange={setV('overall')} />
+        <div class="grid3">
+          <ScorePicker label="Bread score" name="bread" max={5} value={visit.bread_score ?? null} onChange={setV('bread_score')} />
+          <ScorePicker label="Fillings score" name="fillings" max={5} value={visit.fillings_score ?? null} onChange={setV('fillings_score')} />
+          <ScorePicker label="Value score" name="value" max={5} value={visit.value_score ?? null} onChange={setV('value_score')} />
+        </div>
+        <div class="grid2">
+          <label class="field"><span>Date</span>
+            <input type="date" value={visit.date ?? ''} required={!editing} aria-label="Date" onInput={(e) => setV('date')((e.target as HTMLInputElement).value || null)} /></label>
+          <label class="field"><span>Price ($)</span>
+            <input type="number" inputMode="decimal" min="0" step="0.01" value={visit.price ?? ''} aria-label="Price"
+              onInput={(e) => { const v = (e.target as HTMLInputElement).value; setV('price')(v === '' ? null : Number(v)); }} /></label>
+        </div>
+        <label class="field"><span>Changes you asked for</span>
+          <textarea rows={2} value={visit.mods ?? ''} onInput={(e) => setV('mods')((e.target as HTMLTextAreaElement).value)} /></label>
+        <label class="field"><span>Notes (one per line)</span>
+          <textarea rows={4} value={visit.notes ?? ''} aria-label="Notes" onInput={(e) => setV('notes')((e.target as HTMLTextAreaElement).value)} /></label>
+        <label class="field"><span>Photo</span>
+          {editing?.photo_id && !photo && <img class="thumb" src={photoUrl(editing.photo_id, 300)} alt="Current photo" />}
+          <input type="file" accept="image/*" aria-label="Photo" onChange={(e) => setPhoto((e.target as HTMLInputElement).files?.[0] ?? null)} /></label>
+      </section>
+
+      {error && <p class="error" role="alert">{error}</p>}
+      <div class="form-actions">
+        <button type="submit" class="button" disabled={!!saving}>{saving || (editing ? 'Save changes' : 'Save sandwich')}</button>
+      </div>
+    </form>
+  );
+}

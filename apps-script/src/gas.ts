@@ -2,7 +2,9 @@
  * Thin Google Apps Script wrappers. Everything with logic lives in plain modules with tests;
  * this file only touches SpreadsheetApp, ContentService and friends.
  */
-import { handleGet } from './api';
+import { handleGet, handlePost } from './api';
+import type { GeocodeResult } from '../../web/src/domain/api-types';
+import type { TokenClaims } from './auth';
 import { runImport } from './importer';
 import { TABS, TEXT_COLUMNS, type TabName } from './schema';
 import type { Cell } from './rows';
@@ -148,5 +150,67 @@ export function importFromDrive() {
     return result;
   } finally {
     lock.releaseLock();
+  }
+}
+
+interface GeocoderResult {
+  formatted_address: string;
+  geometry: { location: { lat: number; lng: number } };
+  address_components: { long_name: string; types: string[] }[];
+}
+
+function geocodeFull(query: string): GeocodeResult | null {
+  const res = Maps.newGeocoder().setRegion('us').geocode(query) as { status: string; results: GeocoderResult[] };
+  if (res.status !== 'OK' || !res.results.length) return null;
+  const r = res.results[0];
+  const part = (type: string) => r.address_components.find((c) => c.types.includes(type))?.long_name ?? '';
+  return {
+    lat: r.geometry.location.lat,
+    lng: r.geometry.location.lng,
+    formatted_address: r.formatted_address,
+    neighborhood: part('neighborhood'),
+    locality: part('locality'),
+  };
+}
+
+function fetchClaims(idToken: string): TokenClaims | null {
+  const res = UrlFetchApp.fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`, { muteHttpExceptions: true });
+  return res.getResponseCode() === 200 ? (JSON.parse(res.getContentText()) as TokenClaims) : null;
+}
+
+function savePhoto(mimeType: string, base64: string): string {
+  const ext = mimeType.split('/')[1].replace('jpeg', 'jpg');
+  const name = `${Utilities.formatDate(new Date(), 'America/Chicago', 'yyyy-MM-dd-HHmmss')}-${Utilities.getUuid().slice(0, 8)}.${ext}`;
+  const blob = Utilities.newBlob(Utilities.base64Decode(base64), mimeType, name);
+  const file = photosFolder().createFile(blob);
+  shareByLink(file);
+  return file.getId();
+}
+
+export function doPost(e: GoogleAppsScript.Events.DoPost) {
+  const props = PropertiesService.getScriptProperties();
+  try {
+    return json(handlePost(e.postData?.contents ?? '', tables(), {
+      config: {
+        clientId: props.getProperty('CLIENT_ID') ?? '',
+        ownerEmails: (props.getProperty('OWNER_EMAIL') ?? '').split(',').map((x) => x.trim()).filter(Boolean),
+      },
+      now: () => Math.floor(Date.now() / 1000),
+      fetchClaims,
+      savePhoto,
+      geocode: geocodeFull,
+      withLock: (fn) => {
+        const lock = LockService.getScriptLock();
+        lock.waitLock(20000);
+        try {
+          return fn();
+        } finally {
+          lock.releaseLock();
+        }
+      },
+    }));
+  } catch (err) {
+    console.error(err);
+    return json({ ok: false, error: String(err) });
   }
 }
