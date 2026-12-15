@@ -39,10 +39,19 @@ In the Cloudflare dashboard: Workers & Pages → Create → Pages → Connect to
 
 Every other branch gets a preview URL automatically.
 
-If your dashboard only offers **Workers** (newer accounts): Create → Import a repository → pick this repo, then set
-Root directory `web`, Build command `npm ci && npm run build`, Deploy command `npx wrangler deploy`, and add the
-build variables `NODE_VERSION=22`, `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`. `web/wrangler.jsonc` serves `dist/` as a
-single-page app.
+If your dashboard only offers **Workers** (newer accounts): Create → Import a repository → pick this repo. The live
+setup (Worker `sandwich-center`) uses:
+
+| Setting | Value |
+|---|---|
+| Root directory | *(empty: repo root, see root `package.json` and `wrangler.jsonc`)* |
+| Build command | `npm run build` |
+| Deploy command | `npx wrangler deploy` |
+| Non-production branch deploy command | `npx wrangler versions upload` |
+| Production branch | `claude/project-thread-jdphd0` (the repo's default branch; must match, or merges deploy as previews only) |
+| Build variables | `NODE_VERSION=22`, `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID` |
+
+`VITE_*` values are baked in at build time, so a change to them needs a new build.
 
 ## Google Sheet + Apps Script (one-time setup)
 
