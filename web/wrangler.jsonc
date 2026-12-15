@@ -1,6 +1,6 @@
 // Cloudflare Workers static-assets config (the newer "Workers" flow; Pages ignores this file).
 {
-  "name": "sandwich-log",
+  "name": "sandwich-center",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
