@@ -172,11 +172,12 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .small { font-size: 0.8rem; }
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin: 0.75rem 0; }
 @media (max-width: 480px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
-.tile { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem; display: flex; flex-direction: column; }
+.tile { color: inherit; text-decoration: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem; display: flex; flex-direction: column; }
 .tile-num { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .chart { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.25rem 0.75rem 0.75rem; margin-bottom: 0.75rem; }
 .hbars { list-style: none; padding: 0; margin: 0; }
-.hbars li { display: grid; grid-template-columns: minmax(6rem, 38%) 1fr 4.2rem; align-items: center; gap: 0.5rem; padding: 0.3rem 0; font-size: 0.85rem; }
+.hbars li { margin: 0 -0.4rem; }
+.hbar-row { display: grid; color: inherit; text-decoration: none; border-radius: 6px; grid-template-columns: minmax(6rem, 38%) 1fr 4.2rem; align-items: center; gap: 0.5rem; padding: 0.3rem 0.4rem; font-size: 0.85rem; }
 .hbar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hbar-track { height: 10px; background: #f1ece4; border-radius: 4px; }
 .hbar { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
@@ -188,3 +189,23 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .vbar-label { margin-top: 0.25rem; color: var(--muted); }
 .vbar-value { font-variant-numeric: tabular-nums; margin-bottom: 0.15rem; }
 @media (max-width: 480px) { .brand-text { display: none; } .tabs a { padding: 0.35rem 0.5rem; } }
+
+/* Clickable stats */
+.tile:hover, .tile:focus-visible { border-color: var(--accent); }
+.hbar-row:hover, .hbar-row:focus-visible { background: var(--accent-soft); }
+.hbar-row:hover .hbar-label { text-decoration: underline; }
+.vbar-col { color: inherit; text-decoration: none; border-radius: 6px; }
+.vbar-col:hover, .vbar-col:focus-visible { background: var(--accent-soft); }
+.chart-hint { font-weight: 400; }
+
+/* Drill-down pages */
+.drill-map { height: 46vh; min-height: 260px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); margin: 0.5rem 0; position: relative; z-index: 1; }
+.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; padding: 0; margin: 0.25rem 0; font-size: 0.85rem; }
+.legend li { display: flex; align-items: center; gap: 0.35rem; }
+.key { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #c9bfb2; }
+.key-mine { background: #b0432a; }
+.key-wish { background: #fff; border-color: #3b3b3b; box-shadow: none; }
+.others { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.75rem; margin: 0.5rem 0 0.75rem; }
+.others summary { cursor: pointer; font-weight: 600; }
+.others ul { padding-left: 1.1rem; margin: 0.5rem 0; columns: 2 16rem; font-size: 0.9rem; }
+.others li { break-inside: avoid; padding: 0.15rem 0; }

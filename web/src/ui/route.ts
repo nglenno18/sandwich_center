@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
+import { DRILL_KINDS, type DrillKind } from '../domain/drill';
 
 export type Route =
   | { name: 'home' }
   | { name: 'sandwich'; id: string }
   | { name: 'wishlist' }
   | { name: 'stats' }
+  | { name: 'drill'; kind: DrillKind; value: string }
   | { name: 'add'; shopId?: string; sandwichId?: string }
   | { name: 'edit'; visitId: string }
   | { name: 'review' };
@@ -16,7 +18,10 @@ export function parseHash(hash: string): Route {
   switch (parts[0]) {
     case 's': return parts[1] ? { name: 'sandwich', id: parts[1] } : { name: 'home' };
     case 'wishlist': return { name: 'wishlist' };
-    case 'stats': return { name: 'stats' };
+    case 'stats': {
+      const kind = parts[1] as DrillKind;
+      return DRILL_KINDS.includes(kind) ? { name: 'drill', kind, value: parts[2] ?? '' } : { name: 'stats' };
+    }
     case 'add': return { name: 'add', shopId: q.get('shop') ?? undefined, sandwichId: q.get('sandwich') ?? undefined };
     case 'edit': return parts[1] ? { name: 'edit', visitId: parts[1] } : { name: 'home' };
     case 'review': return { name: 'review' };
@@ -35,6 +40,7 @@ export function href(r: Route): string {
       return `#/add${s ? `?${s}` : ''}`;
     }
     case 'edit': return `#/edit/${encodeURIComponent(r.visitId)}`;
+    case 'drill': return `#/stats/${r.kind}${r.value ? `/${encodeURIComponent(r.value)}` : ''}`;
     case 'home': return '#/';
     default: return `#/${r.name}`;
   }

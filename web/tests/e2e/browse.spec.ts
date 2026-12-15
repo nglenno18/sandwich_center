@@ -95,6 +95,41 @@ test('stats page shows averages and visits per year (R23)', async ({ page }) => 
   await expect(page.getByTestId('chart-years')).toContainText('Undated');
 });
 
+test('every stat drills into its sandwiches', async ({ page }) => {
+  await page.getByRole('link', { name: 'Stats' }).click();
+  await page.getByTestId('chart-By meat').getByRole('link', { name: /Ham/ }).click();
+  await expect(page).toHaveURL(/#\/stats\/meat\/Ham$/);
+  await expect(page.getByRole('heading', { name: 'Ham' })).toBeVisible();
+  await expect(page.getByTestId('card')).toHaveCount(1);
+  await expect(page.getByTestId('card')).toContainText('Wreck');
+  await page.getByRole('link', { name: '← Stats' }).click();
+  await page.getByRole('link', { name: /sandwiches$/ }).click();
+  await expect(page.getByTestId('card')).toHaveCount(5); // totals include homemade
+  await page.goBack();
+  await page.getByTestId('chart-years').getByRole('link', { name: /Undated/ }).click();
+  await expect(page.getByRole('heading', { name: 'Undated visits' })).toBeVisible();
+});
+
+test('an area opens a shaded map with his shops and other sandwich shops', async ({ page }) => {
+  await page.getByRole('link', { name: 'Stats' }).click();
+  await page.getByTestId('chart-By area').getByRole('link', { name: /West Town/ }).click();
+  const map = page.getByTestId('area-map');
+  await expect(map).toBeVisible();
+  await expect(map.locator('path.leaflet-interactive').first()).toBeVisible();
+  await expect(map.locator('path.pin:not(.pin-other)')).toHaveCount(1); // Red Star
+  await expect(map.locator('path.pin-other')).toHaveCount(1); // Bari Foods; the Red Star listing is his own shop
+  await expect(page.getByTestId('other-shops')).toContainText('1 other sandwich shop here');
+  await page.getByTestId('other-shops').locator('summary').click();
+  await expect(page.getByTestId('other-shops')).toContainText('Bari Foods');
+  await expect(page.getByTestId('card')).toHaveCount(2);
+});
+
+test('an area with no outline gets a circle around his shops', async ({ page }) => {
+  await page.goto('/#/stats/area/Loop');
+  await expect(page.getByTestId('area-status')).toContainText('dashed circle');
+  await expect(page.getByTestId('area-map').locator('path.pin:not(.pin-other)')).toHaveCount(1);
+});
+
 test('clicking a shop pin opens a floating card with every sandwich from that shop', async ({ page }) => {
   // Narrow the list so only Red Star's Italian matches; the card should still list both Red Star sandwiches.
   await page.getByRole('button', { name: /^Bread/ }).click();

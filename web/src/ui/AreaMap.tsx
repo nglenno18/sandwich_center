@@ -1,0 +1,103 @@
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { useEffect, useRef } from 'preact/hooks';
+import type { AreaBoundary, OtherShop } from '../domain/area';
+import type { Pin } from '../domain/logic';
+import { addBasemap } from './basemap';
+import { scoreColor } from './format';
+
+export const OTHER_COLOR = '#4f6d7a';
+
+interface Props {
+  boundary: AreaBoundary | null;
+  pins: Pin[];
+  others: OtherShop[];
+  onSelect: (shopId: string) => void;
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function otherPopup(o: OtherShop): string {
+  const osm = `https://www.openstreetmap.org/${o.id}`;
+  const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.name} ${o.address}`.trim())}%20${o.lat},${o.lng}`;
+  const site = /^https?:\/\//.test(o.website) ? `<a href="${esc(o.website)}" target="_blank" rel="noopener">Website</a> · ` : '';
+  return `<strong>${esc(o.name)}</strong><br><span class="muted">${esc(o.kind)}${o.address ? ` · ${esc(o.address)}` : ''}</span>`
+    + `<br><span class="muted">Not on your lists yet</span><br>${site}<a href="${gmaps}" target="_blank" rel="noopener">Google Maps</a> · `
+    + `<a href="${osm}" target="_blank" rel="noopener">OpenStreetMap</a>`;
+}
+
+/** One area shaded, with his shops as score-colored pins and other sandwich places as small slate dots. */
+export function AreaMap({ boundary, pins, others, onSelect }: Props) {
+  const el = useRef<HTMLDivElement>(null);
+  const map = useRef<L.Map | null>(null);
+  const shade = useRef<L.LayerGroup | null>(null);
+  const mine = useRef<L.LayerGroup | null>(null);
+  const rest = useRef<L.LayerGroup | null>(null);
+
+  useEffect(() => {
+    if (!el.current || map.current) return;
+    const m = L.map(el.current).setView([41.88, -87.75], 12);
+    addBasemap(m);
+    shade.current = L.layerGroup().addTo(m);
+    rest.current = L.layerGroup().addTo(m);
+    mine.current = L.layerGroup().addTo(m);
+    map.current = m;
+    return () => { m.remove(); map.current = null; };
+  }, []);
+
+  useEffect(() => {
+    const m = map.current;
+    const g = shade.current;
+    if (!m || !g) return;
+    g.clearLayers();
+    if (!boundary) {
+      // Without animation: a zoom still running when the outline arrives would undo the next fit.
+      if (pins.length) m.fitBounds(L.latLngBounds(pins.map((p) => [p.lat, p.lng] as L.LatLngTuple)), { padding: [32, 32], maxZoom: 14, animate: false });
+      return;
+    }
+    const layer = L.geoJSON({ type: 'Feature', properties: {}, geometry: boundary.geometry } as GeoJSON.Feature, {
+      style: {
+        color: '#b0432a', weight: 2, opacity: 0.9, fillColor: '#e8a465', fillOpacity: 0.22,
+        dashArray: boundary.approximate ? '6 6' : undefined,
+      },
+      interactive: false,
+    }).addTo(g);
+    m.fitBounds(layer.getBounds(), { padding: [24, 24], maxZoom: 15, animate: false });
+  }, [boundary, pins]);
+
+  useEffect(() => {
+    const g = mine.current;
+    if (!g) return;
+    g.clearLayers();
+    for (const p of pins) {
+      const marker = L.circleMarker([p.lat, p.lng], {
+        radius: 9,
+        color: p.wishlist ? '#3b3b3b' : '#fff',
+        weight: p.wishlist ? 2.5 : 2,
+        fillColor: p.wishlist ? '#fff' : scoreColor(p.bestScore),
+        fillOpacity: 1,
+        className: `pin${p.wishlist ? ' pin-wishlist' : ''}`,
+      });
+      const label = p.wishlist
+        ? `${p.shop.name} · want to try`
+        : `${p.shop.name} · ${p.bestScore != null ? `best ${p.bestScore}/10` : 'unscored'} · ${p.count} sandwich${p.count === 1 ? '' : 'es'}`;
+      marker.bindTooltip(label, { direction: 'top', offset: [0, -6] });
+      marker.on('click', () => onSelect(p.shop.shop_id));
+      marker.addTo(g);
+    }
+  }, [pins, onSelect]);
+
+  useEffect(() => {
+    const g = rest.current;
+    if (!g) return;
+    g.clearLayers();
+    for (const o of others) {
+      L.circleMarker([o.lat, o.lng], { radius: 5, color: '#fff', weight: 1.5, fillColor: OTHER_COLOR, fillOpacity: 0.95, className: 'pin pin-other' })
+        .bindTooltip(o.name, { direction: 'top', offset: [0, -4] })
+        .bindPopup(otherPopup(o))
+        .addTo(g);
+    }
+  }, [others]);
+
+  return <div ref={el} class="map" role="region" aria-label="Map of the area" data-testid="area-map" />;
+}

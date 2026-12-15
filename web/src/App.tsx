@@ -10,6 +10,7 @@ import {
 import type { LatLng } from './domain/types';
 import { CardList } from './ui/CardList';
 import { Detail } from './ui/Detail';
+import { DrillPage } from './ui/Drill';
 import { FilterBar } from './ui/Filters';
 import { MapView } from './ui/MapView';
 import { href, useRoute } from './ui/route';
@@ -98,7 +99,7 @@ export function App() {
     return shop ? { shop, views: shopSandwiches(views, shop.shop_id) } : null;
   }, [selectedShop, data, views]);
 
-  const tab = route.name === 'wishlist' || route.name === 'review' || route.name === 'stats' ? route.name : route.name === 'home' || route.name === 'sandwich' ? 'home' : '';
+  const tab = route.name === 'wishlist' || route.name === 'review' || route.name === 'stats' ? route.name : route.name === 'drill' ? 'stats' : route.name === 'home' || route.name === 'sandwich' ? 'home' : '';
   const needsOwner = route.name === 'add' || route.name === 'edit' || route.name === 'review';
 
   return (
@@ -142,6 +143,9 @@ export function App() {
           confirmShop={async (shopId) => { await write({ action: 'saveShop', data: { shop_id: shopId, location_confirmed: true } }); reload(); }} />
       )}
       {data && route.name === 'stats' && <Stats views={views} />}
+      {data && route.name === 'drill' && (
+        <DrillPage key={`${route.kind}/${route.value}`} drill={{ kind: route.kind, value: route.value }} views={views} shops={data.data.shops} />
+      )}
       {data && route.name === 'home' && (
         <main class="home">
           <div class="home-map"><MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} onClear={clearShop} me={me} /></div>
