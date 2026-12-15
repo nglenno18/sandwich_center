@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { fakeTables } from './fakes';
+import { readDataset, upsert } from './store';
+import { InputError, saveShop, saveVisit, uniqueId } from './writes';
+
+let t: ReturnType<typeof fakeTables>;
+beforeEach(() => {
+  t = fakeTables();
+  upsert(t.Shops, 'Shops', [
+    { shop_id: 'red-star', name: 'Red Star', status: 'visited', chain: 'local', location_confirmed: true },
+    { shop_id: 'bari', name: 'Bari Foods', status: 'wishlist', chain: 'local', wishlist_note: 'sub' },
+  ]);
+  upsert(t.Sandwiches, 'Sandwiches', [{ sandwich_id: 'red-star-italian', shop_id: 'red-star', name: 'Italian', bread: 'Baguette' }]);
+  upsert(t.Visits, 'Visits', [{ visit_id: 'red-star-italian-1', sandwich_id: 'red-star-italian', overall: 7, score_status: 'draft', notes: 'old' }]);
+  t.Lists.write([['bread', 'meat'], ['Baguette', 'Turkey']]);
+});
+
+describe('uniqueId', () => {
+  it('slugs and avoids collisions', () => {
+    expect(uniqueId("Nonna's & Co", new Set())).toBe('nonnas-and-co');
+    expect(uniqueId('A', new Set(['a', 'a-2']))).toBe('a-3');
+  });
+});
+
+describe('saveVisit (R26, R28)', () => {
+  it('logs a new sandwich at an existing shop', () => {
+    const r = saveVisit(t, {
+      shop_id: 'red-star',
+      sandwich: { name: 'Turkey', shape: 'Sub / roll', prep: 'Cold', bread: 'Ciabatta', meat: 'Turkey' },
+      visit: { date: '2026-12-15', overall: 8, bread_score: 4, price: 12.5, notes: 'nice' },
+    });
+    expect(r).toEqual({ shop_id: 'red-star', sandwich_id: 'red-star-turkey', visit_id: 'red-star-turkey-1' });
+    const d = readDataset(t);
+    expect(d.visits.find((v) => v.visit_id === r.visit_id)).toMatchObject({ date: '2026-12-15', date_quality: 'exact', overall: 8, price: 12.5, score_status: 'confirmed' });
+    expect(d.lists.bread).toContain('Ciabatta'); // new value added (R12)
+  });
+
+  it('adds a second visit to an existing sandwich', () => {
+    const r = saveVisit(t, { shop_id: 'red-star', sandwich: { sandwich_id: 'red-star-italian' }, visit: { date: '2026-12-01', overall: 9 } });
+    expect(r.visit_id).toBe('red-star-italian-2');
+    expect(readDataset(t).sandwiches.find((s) => s.sandwich_id === 'red-star-italian')!.bread).toBe('Baguette');
+  });
+
+  it('edits a visit without blanking other fields, and can confirm a draft', () => {
+    saveVisit(t, { shop_id: 'red-star', sandwich: { sandwich_id: 'red-star-italian' }, visit: { visit_id: 'red-star-italian-1', overall: 8, score_status: 'confirmed' } });
+    const v = readDataset(t).visits[0];
+    expect(v).toMatchObject({ overall: 8, score_status: 'confirmed', notes: 'old' });
+  });
+
+  it('creates a new shop on the fly', () => {
+    const r = saveVisit(t, {
+      new_shop: { name: 'New Deli', address: '1 Main St', lat: 41.9, lng: -87.7, geography: 'Loop' },
+      sandwich: { name: 'Club' }, visit: { date: '2026-12-15', overall: 6 },
+    });
+    expect(r.shop_id).toBe('new-deli-loop');
+    expect(readDataset(t).shops.find((s) => s.shop_id === r.shop_id)).toMatchObject({ status: 'visited', lat: 41.9, location_confirmed: true });
+  });
+
+  it('logging at a wishlist shop marks it visited (R26)', () => {
+    saveVisit(t, { shop_id: 'bari', sandwich: { name: 'Italian Sub' }, visit: { date: '2026-12-15', overall: 9 } });
+    expect(readDataset(t).shops.find((s) => s.shop_id === 'bari')!.status).toBe('visited');
+  });
+
+  it('confirming a visit needs only the sandwich and visit ids', () => {
+    saveVisit(t, { sandwich: { sandwich_id: 'red-star-italian' }, visit: { visit_id: 'red-star-italian-1', score_status: 'confirmed' } });
+    const home = saveVisit(t, { sandwich: { name: 'BLT', homemade: true }, visit: { date: '2026-12-15', overall: 5 } });
+    expect(() => saveVisit(t, { sandwich: { sandwich_id: home.sandwich_id }, visit: { visit_id: home.visit_id, score_status: 'confirmed' } })).not.toThrow();
+    expect(readDataset(t).visits[0].score_status).toBe('confirmed');
+  });
+
+  it('homemade needs no shop', () => {
+    const r = saveVisit(t, { sandwich: { name: 'BLT', homemade: true }, visit: { date: '2026-12-15' } });
+    expect(r.shop_id).toBe('');
+    expect(readDataset(t).sandwiches.find((s) => s.sandwich_id === r.sandwich_id)!.homemade).toBe(true);
+  });
+
+  it('rejects bad input', () => {
+    const base = { shop_id: 'red-star', sandwich: { name: 'X' }, visit: { date: '2026-12-15' } };
+    expect(() => saveVisit(t, { ...base, visit: { date: '2026-12-15', overall: 11 } })).toThrow(InputError);
+    expect(() => saveVisit(t, { ...base, visit: {} })).toThrow('Date is required');
+    expect(() => saveVisit(t, { ...base, shop_id: 'nope' })).toThrow('Pick a shop');
+    expect(() => saveVisit(t, { ...base, sandwich: { name: 'X', shape: 'Taco' as never } })).toThrow('shape');
+    expect(() => saveVisit(t, { ...base, sandwich: { name: '' } })).toThrow('name');
+  });
+});
+
+describe('saveShop (R7, R31)', () => {
+  it('adds a wishlist shop', () => {
+    const id = saveShop(t, { name: 'Vinnie’s', address: '1204 W Grand', geography: 'West Town', wishlist_note: 'giardiniera' });
+    expect(readDataset(t).shops.find((s) => s.shop_id === id)).toMatchObject({ status: 'wishlist', wishlist_note: 'giardiniera' });
+  });
+  it('confirms a location and marks a manual chain override', () => {
+    saveShop(t, { shop_id: 'red-star', location_confirmed: true, address: '2725 N Milwaukee', chain: 'chain' });
+    expect(readDataset(t).shops[0]).toMatchObject({ address: '2725 N Milwaukee', chain: 'chain', chain_override: true, name: 'Red Star' });
+  });
+});

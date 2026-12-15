@@ -1,0 +1,96 @@
+import { expect, test } from '@playwright/test';
+import { API, mockApi } from './helpers';
+
+test.beforeEach(async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/');
+  await expect(page.getByTestId('card').first()).toBeVisible();
+});
+
+test('map pins and cards render, homemade hidden by default (R13, R14)', async ({ page }) => {
+  await expect(page.getByTestId('card')).toHaveCount(4);
+  // 3 visited shops with sandwiches + 1 wishlist pin; the shop without coordinates has none.
+  await expect(page.locator('path.pin')).toHaveCount(4);
+  await expect(page.locator('path.pin-wishlist')).toHaveCount(1);
+  await expect(page.getByText('Home BLT')).toHaveCount(0);
+});
+
+test('filters update both list and map (R15)', async ({ page }) => {
+  await page.getByRole('button', { name: 'Meat' }).click();
+  await page.getByTestId('panel-meat').getByRole('checkbox', { name: 'Ham', exact: true }).check();
+  await expect(page.getByTestId('card')).toHaveCount(1);
+  await expect(page.getByTestId('card')).toContainText('Wreck');
+  await expect(page.locator('path.pin')).toHaveCount(2); // Potbelly + wishlist
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await expect(page.getByTestId('card')).toHaveCount(4);
+});
+
+test('local + baguette/sourdough + toasted (success criterion)', async ({ page }) => {
+  await page.getByRole('button', { name: 'Chain / local' }).click();
+  await page.getByTestId('panel-chain').getByRole('checkbox', { name: 'Local', exact: true }).check();
+  await page.getByRole('button', { name: /^Bread/ }).click();
+  await page.getByTestId('panel-bread').getByRole('checkbox', { name: 'Baguette', exact: true }).check();
+  await page.getByTestId('panel-bread').getByRole('checkbox', { name: 'Sourdough', exact: true }).check();
+  await page.getByRole('button', { name: /^Prep/ }).click();
+  await page.getByTestId('panel-prep').getByRole('checkbox', { name: 'Toasted', exact: true }).check();
+  await expect(page.getByTestId('card')).toHaveCount(2);
+});
+
+test('homemade can be shown (R13)', async ({ page }) => {
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByTestId('panel-more').getByLabel('Homemade').selectOption('only');
+  await expect(page.getByTestId('card')).toHaveCount(1);
+  await expect(page.getByTestId('card')).toContainText('Home BLT');
+});
+
+test('group by and sort (R16, R17)', async ({ page }) => {
+  await page.getByLabel('Group by').selectOption('chain');
+  await expect(page.locator('.group-title')).toHaveText([/Chain/, /Local/]);
+  await page.getByLabel('Group by').selectOption('none');
+  await page.getByLabel('Sort by').selectOption('date');
+  await expect(page.getByTestId('card').first()).toContainText('Wreck');
+});
+
+test('near me sorts by distance (R17)', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.79, longitude: -88.0 });
+  await page.getByRole('button', { name: 'Near me' }).click();
+  await expect(page.getByTestId('card').first()).toContainText('Club');
+  await expect(page.getByTestId('card').first()).toContainText('mi');
+});
+
+test('detail shows visits, trend and compare links (R18, R20, R21)', async ({ page }) => {
+  await page.getByTestId('card').filter({ hasText: 'Club' }).click();
+  await expect(page.getByRole('heading', { name: 'Club', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('visit')).toHaveCount(2);
+  await expect(page.getByRole('heading', { name: 'Score over time' })).toBeVisible();
+  await page.getByRole('link', { name: /Turkey · Red Star/ }).click();
+  await expect(page.getByRole('heading', { name: 'Turkey', level: 1 })).toBeVisible();
+});
+
+test('read-only: no edit controls when signed out (R29)', async ({ page }) => {
+  await page.getByTestId('card').first().click();
+  await expect(page.getByText('Edit visit')).toHaveCount(0);
+  await expect(page.getByText('Log another visit')).toHaveCount(0);
+});
+
+test('wishlist page lists want-to-try shops (R24)', async ({ page }) => {
+  await page.getByRole('link', { name: 'Want to try' }).click();
+  await expect(page.getByTestId('wish')).toHaveCount(1);
+  await expect(page.getByTestId('wish')).toContainText('own bread');
+});
+
+test('cached data shows when the API is down (D10)', async ({ page }) => {
+  await page.unroute(`${API}**`);
+  await page.route(`${API}**`, (route) => route.abort());
+  await page.reload();
+  await expect(page.getByTestId('card')).toHaveCount(4);
+  await expect(page.getByRole('status')).toContainText('Showing saved data');
+});
+
+test('stats page shows averages and visits per year (R23)', async ({ page }) => {
+  await page.getByRole('link', { name: 'Stats' }).click();
+  await expect(page.getByTestId('chart-Chain vs local')).toContainText('Local');
+  await expect(page.getByTestId('chart-Top shops').locator('li').first()).toContainText("J.P. Graham's");
+  await expect(page.getByTestId('chart-years')).toContainText('Undated');
+});

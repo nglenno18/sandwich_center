@@ -1,0 +1,12 @@
+# TODO list items → shops (R27). Matched by the item's slug prefix.
+# visited: struck through, or the shop already has a log entry. Others become wishlist shops.
+damatos-caesar: {shop: damatos}
+damatos-turkey: {shop: damatos, note: "Want to try: D'Amato's Turkey"}
+jp-grazianos: {shop: jp-graziano}
+vinny-west-town: {shop: vinnies-sub-shop}
+dialtone-roasted-turkey-w-apple-butter: {shop: dialtone}
+lardon-logan-square: {shop: lardon}
+lunch-heroes: {shop: lunch-heroes}
+nohea-cafe: {shop: nohea-cafe}
+bari-foods: {shop: bari-foods}
+publican-bakery: {shop: publican-quality-bread, note: "Make their own bread. 2 sandwiches, a jambon beurre (ham, butter, mustard, baguette)"}

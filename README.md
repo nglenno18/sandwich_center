@@ -1,0 +1,77 @@
+# Chicagoland Sandwich Log
+
+A phone-friendly map and log of sandwiches, backed by a Google Sheet.
+
+- Requirements: [docs/requirements/sandwich-log.md](docs/requirements/sandwich-log.md)
+- Design and build plan: [docs/design/sandwich-log.md](docs/design/sandwich-log.md)
+
+## Layout
+
+| Folder | What |
+|---|---|
+| `web/` | Static web app (Vite + TypeScript + Preact), deployed to Cloudflare Pages |
+| `apps-script/` | Google Apps Script API for the Sheet and Drive |
+| `import/` | Importer for the original Google Doc (Python) |
+
+## Develop
+
+```sh
+cd web
+npm install
+npm run dev        # local server
+npm test           # unit tests (Vitest)
+npm run lint
+npm run test:e2e   # Playwright; set PW_CHROMIUM_PATH to use a preinstalled Chromium
+```
+
+## Deploy (Cloudflare Pages)
+
+In the Cloudflare dashboard: Workers & Pages → Create → Pages → Connect to Git → pick `nglenno18/sandwich_center`, then:
+
+| Setting | Value |
+|---|---|
+| Production branch | `main` |
+| Framework preset | None |
+| Build command | `npm ci && npm run build` |
+| Build output directory | `dist` |
+| Root directory | `web` |
+| Environment variable | `NODE_VERSION` = `22` |
+
+Every other branch gets a preview URL automatically.
+
+If your dashboard only offers **Workers** (newer accounts): Create → Import a repository → pick this repo, then set
+Root directory `web`, Build command `npm ci && npm run build`, Deploy command `npx wrangler deploy`, and add the
+build variables `NODE_VERSION=22`, `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`. `web/wrangler.jsonc` serves `dist/` as a
+single-page app.
+
+## Google Sheet + Apps Script (one-time setup)
+
+1. Create a new Google Sheet in your account, e.g. "Sandwich Log".
+2. In the Sheet: Extensions → Apps Script. Delete the starter code.
+3. Build the script: `cd apps-script && npm install && npm run build`. Paste `dist/Code.js` into `Code.gs`.
+   In Project Settings, tick "Show appsscript.json" and paste `dist/appsscript.json` into it.
+   (Or use `clasp`: `npx clasp login`, `npx clasp clone <scriptId> --rootDir dist`, then `npm run push`.)
+4. Run `setupSheet` once from the editor and approve the permissions. It creates the Shops, Sandwiches,
+   Visits and Lists tabs with headers and dropdowns.
+5. Deploy → New deployment → Web app. Execute as: **Me**. Who has access: **Anyone**. Copy the `/exec` URL.
+6. In Cloudflare Pages → Settings → Environment variables, add `VITE_API_URL` = that URL, then redeploy.
+
+Check it: `curl -L "<exec URL>?action=ping"` should print `{"ok":true,"version":1}`.
+The Sheet itself stays private; the script only exposes the data the app shows.
+
+## Importing the original Google Doc
+
+1. Download the doc as .docx. Build the bundle:
+   ```sh
+   cd import && pip install -r requirements.txt
+   python -m sandwich_import "Official Chicagoland Sandwich Log.docx" --out out/sandwich-import
+   ```
+   Optional: `--originals <folder>` with original photos exported from Google Photos. Matching photos give
+   those sandwiches real dates. Everything else stays undated.
+2. Read `out/sandwich-import/report.md`: locations to confirm, missing tags, unscored entries.
+3. Upload the whole `sandwich-import` folder to the top level of Google Drive.
+4. In the Apps Script editor, run `importFromDrive`. It copies photos into a "Sandwich Log Photos" folder
+   (shared by link so the app can show them), looks up coordinates, and fills the Sheet.
+
+Re-running is safe: rows are matched by ID and only blank cells are filled, so edits made in the Sheet or
+the app are kept. Shop addresses, tags and draft scores live in `import/curated/*.yaml`.

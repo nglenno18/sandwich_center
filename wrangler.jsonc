@@ -1,0 +1,9 @@
+// Cloudflare Workers static-assets config for deploys from the repo root.
+{
+  "name": "sandwich-log",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./web/dist",
+    "not_found_handling": "single-page-application"
+  }
+}
