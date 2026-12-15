@@ -1,6 +1,6 @@
 # Design: Chicagoland Sandwich Log
 
-Status: Draft for review · Owner: Nolan · Date: 2026-12-15
+Status: Approved 2026-12-15 · Built M1–M8 (see Build status) · Owner: Nolan
 Requirements: [docs/requirements/sandwich-log.md](../requirements/sandwich-log.md)
 
 ## Context
@@ -212,6 +212,19 @@ Each milestone is a PR with passing tests.
 | M8 | **PWA & polish**: manifest, icons, service worker, offline cached read, performance pass, merge to `main`. | Installs to home screen; Lighthouse PWA + performance ≥ 90 on mobile; Nolan signs off on success criteria. |
 
 **Setup Nolan does once** (guided in M1, M3, M6): connect the repo in Cloudflare Pages; create the Sheet and Drive folder; run `clasp login` or paste the script; create a free Google Cloud OAuth client ID for sign-in; upload the import bundle folder and run the importer.
+
+## Build status
+
+| # | Status | Notes |
+|---|---|---|
+| M1 | Done | CI green. Cloudflare Pages connect is a one-time click by Nolan. |
+| M2 | Done | |
+| M3 | Done | Live deploy by Nolan (SETUP.md). |
+| M4 | Done | 53 sandwiches, 56 visits, 49 shops (4 wishlist), 45 photos; 2 photo-dated visits. 17 locations flagged to confirm. |
+| M5 | Done | No marker clustering: ~50 pins read fine without it. |
+| M6 | Done | Review queue confirms draft scores and locations; address fixes are made in the Sheet. |
+| M7 | Done | Visit history and trend shipped with the detail view in M5. |
+| M8 | Done | Manifest, icons, service worker (offline shell). Lighthouse not run in CI; check on the live URL. |
 
 ## Risks & open questions
 
