@@ -1,0 +1,183 @@
+import { distanceKm } from './logic';
+import type { LatLng, Shop } from './types';
+
+/** GeoJSON shapes we draw. Positions are [lng, lat], as in GeoJSON. */
+export type Ring = [number, number][];
+export type AreaGeometry =
+  | { type: 'Polygon'; coordinates: Ring[] }
+  | { type: 'MultiPolygon'; coordinates: Ring[][] };
+
+export interface AreaBoundary {
+  geometry: AreaGeometry;
+  /** true when no real boundary was found and we drew a circle around the shops instead. */
+  approximate: boolean;
+  source: string;
+}
+
+export interface Bbox { south: number; west: number; north: number; east: number }
+
+export interface OtherShop {
+  id: string; // e.g. node/123
+  name: string;
+  lat: number;
+  lng: number;
+  kind: string; // short description such as "Deli" or "Sandwiches"
+  address: string;
+  website: string;
+}
+
+const polygons = (g: AreaGeometry): Ring[][] => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates);
+
+export function geometryBbox(g: AreaGeometry): Bbox {
+  let south = Infinity, west = Infinity, north = -Infinity, east = -Infinity;
+  for (const poly of polygons(g)) for (const ring of poly) for (const [lng, lat] of ring) {
+    south = Math.min(south, lat); north = Math.max(north, lat);
+    west = Math.min(west, lng); east = Math.max(east, lng);
+  }
+  return { south, west, north, east };
+}
+
+function inRing(p: LatLng, ring: Ring): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if ((yi > p.lat) !== (yj > p.lat) && p.lng < ((xj - xi) * (p.lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Even-odd rule over every ring, so holes are respected. */
+export function pointInArea(p: LatLng, g: AreaGeometry): boolean {
+  return polygons(g).some((poly) => poly.reduce((inside, ring) => (inRing(p, ring) ? !inside : inside), false));
+}
+
+/**
+ * A circle that covers the given shops, for areas with no boundary on the map
+ * (or none we could fetch). At least 1 km across so a single shop still gets a shaded area.
+ */
+export function circleAround(points: LatLng[], fallbackCenter: LatLng = { lat: 41.88, lng: -87.75 }): AreaGeometry {
+  const center = points.length
+    ? { lat: points.reduce((n, p) => n + p.lat, 0) / points.length, lng: points.reduce((n, p) => n + p.lng, 0) / points.length }
+    : fallbackCenter;
+  const km = Math.max(1, ...points.map((p) => distanceKm(center, p) + 0.6));
+  const dLat = km / 111.32;
+  const dLng = km / (111.32 * Math.cos((center.lat * Math.PI) / 180));
+  const ring: Ring = [];
+  for (let i = 0; i <= 48; i++) {
+    const a = (i / 48) * 2 * Math.PI;
+    ring.push([center.lng + dLng * Math.cos(a), center.lat + dLat * Math.sin(a)]);
+  }
+  return { type: 'Polygon', coordinates: [ring] };
+}
+
+/** Free-text search for an area's boundary, scoped to Chicago for city neighborhoods. */
+export function areaQuery(area: string, areaType: Shop['area_type']): string {
+  return areaType === 'suburb' ? `${area}, Illinois` : `${area}, Chicago, Illinois`;
+}
+
+interface NominatimResult { geojson?: { type: string; coordinates: unknown }; display_name?: string }
+
+/**
+ * Pick the first search result with a real outline that sits near the shops logged in that area
+ * (so "Loop" doesn't land on a road somewhere else). Returns null when nothing fits.
+ */
+export function pickBoundary(results: NominatimResult[], shops: LatLng[]): AreaBoundary | null {
+  for (const r of results) {
+    const g = r.geojson;
+    if (!g || (g.type !== 'Polygon' && g.type !== 'MultiPolygon')) continue;
+    const geometry = g as AreaGeometry;
+    if (shops.length) {
+      const b = geometryBbox(geometry);
+      const pad = 0.01; // about a kilometre
+      const near = shops.some((p) => p.lat >= b.south - pad && p.lat <= b.north + pad && p.lng >= b.west - pad && p.lng <= b.east + pad);
+      if (!near) continue;
+    }
+    return { geometry, approximate: false, source: r.display_name ?? '' };
+  }
+  return null;
+}
+
+/** Overpass QL for sandwich-ish places inside a box: delis and anything tagged with a sandwich cuisine. */
+export function overpassQuery(b: Bbox): string {
+  const box = `(${b.south.toFixed(5)},${b.west.toFixed(5)},${b.north.toFixed(5)},${b.east.toFixed(5)})`;
+  return `[out:json][timeout:25];
+(
+  nwr["cuisine"~"sandwich|sub|deli|panini|hoagie|banh_mi",i]${box};
+  nwr["shop"="deli"]${box};
+  nwr["amenity"~"^(fast_food|cafe|restaurant)$"]["name"~"sandwich|subs|deli|panini|hoagie|hero",i]${box};
+);
+out center tags;`;
+}
+
+interface OverpassElement {
+  type: string;
+  id: number;
+  lat?: number;
+  lon?: number;
+  center?: { lat: number; lon: number };
+  tags?: Record<string, string>;
+}
+
+function describe(tags: Record<string, string>): string {
+  if (tags.shop === 'deli') return 'Deli';
+  const c = (tags.cuisine ?? '').toLowerCase();
+  if (/banh_mi/.test(c)) return 'Bánh mì';
+  if (/sandwich|sub|hoagie|panini/.test(c)) return 'Sandwiches';
+  if (/deli/.test(c)) return 'Deli';
+  return tags.amenity === 'cafe' ? 'Café' : tags.amenity === 'restaurant' ? 'Restaurant' : 'Sandwiches';
+}
+
+export function parseOverpass(json: { elements?: OverpassElement[] }): OtherShop[] {
+  const out: OtherShop[] = [];
+  for (const e of json.elements ?? []) {
+    const lat = e.lat ?? e.center?.lat;
+    const lng = e.lon ?? e.center?.lon;
+    const tags = e.tags ?? {};
+    if (lat == null || lng == null || !tags.name) continue;
+    const street = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
+    out.push({
+      id: `${e.type}/${e.id}`, name: tags.name, lat, lng, kind: describe(tags),
+      address: street, website: tags.website ?? tags['contact:website'] ?? '',
+    });
+  }
+  return out;
+}
+
+const STOP = new Set(['the', 'and', 'of', 'co', 'inc', 'llc', 'shop', 'cafe', 'deli']);
+
+/** Lowercase, no accents or punctuation, no filler words; "Rosie's Sidekick Sandwich Shop" → "rosie sidekick sandwich". */
+export function normalizeName(name: string): string {
+  return name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/'s\b/g, '').replace(/[^a-z0-9]+/g, ' ')
+    .split(' ').filter((w) => w && !STOP.has(w)).join(' ');
+}
+
+function sameName(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [short, long] = a.length < b.length ? [a, b] : [b, a];
+  return short.length >= 5 && ` ${long} `.includes(` ${short} `);
+}
+
+/**
+ * Places in the area that aren't already logged or on the wishlist: drop anything outside the outline,
+ * anything sharing a name with one of his shops (any location, so other branches of a chain he's tried go too),
+ * and anything within 40 m of one of his shops. Duplicates (a node and a building for one place) collapse;
+ * separate branches of one chain stay.
+ */
+export function otherShopsInArea(found: OtherShop[], area: AreaGeometry, known: Shop[]): OtherShop[] {
+  const knownNames = known.map((s) => normalizeName(s.name));
+  const knownPts = known.filter((s) => s.lat != null && s.lng != null).map((s) => ({ lat: s.lat!, lng: s.lng! }));
+  const kept: OtherShop[] = [];
+  return found
+    .filter((o) => pointInArea(o, area))
+    .filter((o) => !knownNames.some((k) => sameName(k, normalizeName(o.name))))
+    .filter((o) => !knownPts.some((p) => distanceKm(p, o) < 0.04))
+    .filter((o) => {
+      const dup = kept.some((k) => normalizeName(k.name) === normalizeName(o.name) && distanceKm(k, o) < 0.15);
+      if (!dup) kept.push(o);
+      return !dup;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}

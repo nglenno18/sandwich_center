@@ -3,6 +3,7 @@ import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Pin } from '../domain/logic';
 import type { LatLng } from '../domain/types';
+import { addBasemap } from './basemap';
 import { scoreColor } from './format';
 
 const CHICAGO: L.LatLngTuple = [41.88, -87.75];
@@ -24,10 +25,7 @@ export function MapView({ pins, selectedShop, onSelect, me }: Props) {
   useEffect(() => {
     if (!el.current || map.current) return;
     const m = L.map(el.current, { zoomControl: true, attributionControl: true }).setView(CHICAGO, 10);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(m);
+    addBasemap(m);
     layer.current = L.layerGroup().addTo(m);
     map.current = m;
     return () => {

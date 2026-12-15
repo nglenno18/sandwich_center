@@ -8,4 +8,22 @@ export async function mockApi(page: Page, body: unknown = { ok: true, ...fixture
   await page.route(`${API}**`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }));
   await page.route('https://*.tile.openstreetmap.org/**', (route) => route.fulfill({ status: 204, body: '' }));
   await page.route('https://drive.google.com/**', (route) => route.fulfill({ status: 204, body: '' }));
+  await mockOsm(page);
+}
+
+/** A box around West Town from "Nominatim" and two delis from "Overpass": one new, one already logged (Red Star). */
+export const WEST_TOWN = { type: 'Polygon', coordinates: [[[-87.69, 41.88], [-87.65, 41.88], [-87.65, 41.91], [-87.69, 41.91], [-87.69, 41.88]]] };
+export async function mockOsm(page: Page) {
+  await page.route('https://nominatim.openstreetmap.org/**', (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q') ?? '';
+    const body = q.startsWith('West Town') ? [{ display_name: 'West Town, Chicago', geojson: WEST_TOWN }] : [];
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  await page.route('https://overpass-api.de/**', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ elements: [
+      { type: 'node', id: 1, lat: 41.9, lon: -87.66, tags: { name: 'Bari Foods', shop: 'deli', 'addr:housenumber': '1120', 'addr:street': 'W Grand Ave' } },
+      { type: 'node', id: 2, lat: 41.896, lon: -87.672, tags: { name: 'Red Star', shop: 'deli' } },
+    ] }),
+  }));
 }

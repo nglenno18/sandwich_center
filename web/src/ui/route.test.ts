@@ -12,3 +12,13 @@ describe('routes', () => {
   });
   it('unknown paths go home', () => expect(parseHash('#/nope')).toEqual({ name: 'home' }));
 });
+
+describe('stats drill-down routes', () => {
+  it('round-trips area and year drills, including spaces', () => {
+    const r = { name: 'drill', kind: 'area', value: 'Logan Square' } as const;
+    expect(href(r)).toBe('#/stats/area/Logan%20Square');
+    expect(parseHash(href(r))).toEqual(r);
+    expect(parseHash('#/stats/all')).toEqual({ name: 'drill', kind: 'all', value: '' });
+    expect(parseHash('#/stats/bogus/x')).toEqual({ name: 'stats' });
+  });
+});

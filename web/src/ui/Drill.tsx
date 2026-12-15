@@ -1,0 +1,123 @@
+import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { fetchAreaBoundary, fetchSandwichPlaces } from '../data/osm';
+import { otherShopsInArea, pointInArea, type AreaBoundary, type OtherShop } from '../domain/area';
+import { drillTitle, drillViews, type Drill } from '../domain/drill';
+import { groupViews, mapPins, sortViews } from '../domain/logic';
+import type { LatLng, SandwichView, Shop } from '../domain/types';
+import { AreaMap, OTHER_COLOR } from './AreaMap';
+import { CardList } from './CardList';
+import { MapView } from './MapView';
+import { href } from './route';
+
+type Load<T> = { state: 'loading' } | { state: 'done'; value: T } | { state: 'error'; message: string };
+
+function useArea(area: string, shops: Shop[]) {
+  const [boundary, setBoundary] = useState<AreaBoundary | null>(null);
+  const [places, setPlaces] = useState<Load<OtherShop[]>>({ state: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const inArea = useMemo(() => shops.filter((s) => (s.geography || 'Unknown') === area), [shops, area]);
+  const points = useMemo<LatLng[]>(() => inArea.filter((s) => s.lat != null && s.lng != null).map((s) => ({ lat: s.lat!, lng: s.lng! })), [inArea]);
+  const areaType = inArea.find((s) => s.area_type)?.area_type ?? 'chicago';
+
+  useEffect(() => {
+    let live = true;
+    setPlaces({ state: 'loading' });
+    (async () => {
+      const b = await fetchAreaBoundary(area, areaType, points);
+      if (!live) return;
+      setBoundary(b);
+      try {
+        const found = await fetchSandwichPlaces(b);
+        if (live) setPlaces({ state: 'done', value: found });
+      } catch (e) {
+        if (live) setPlaces({ state: 'error', message: e instanceof Error ? e.message : String(e) });
+      }
+    })();
+    return () => { live = false; };
+  }, [area, areaType, points, attempt]);
+
+  return { boundary, places, retry: () => setAttempt((n) => n + 1) };
+}
+
+function AreaSection({ area, shops, views, onSelect }: { area: string; shops: Shop[]; views: SandwichView[]; onSelect: (id: string) => void }) {
+  const { boundary, places, retry } = useArea(area, shops);
+  // His shops tagged with this area, plus wishlist shops that fall inside the outline.
+  const pins = useMemo(() => {
+    const here = shops.filter((s) => (s.geography || 'Unknown') === area
+      || (s.status === 'wishlist' && boundary && s.lat != null && s.lng != null && pointInArea({ lat: s.lat, lng: s.lng }, boundary.geometry)));
+    return mapPins(here, views, { showWishlist: true });
+  }, [shops, area, views, boundary]);
+  const others = useMemo(
+    () => (boundary && places.state === 'done' ? otherShopsInArea(places.value, boundary.geometry, shops) : []),
+    [boundary, places, shops],
+  );
+  const eaten = pins.filter((p) => !p.wishlist).length;
+  const wanted = pins.length - eaten;
+
+  return (
+    <>
+      <div class="drill-map"><AreaMap boundary={boundary} pins={pins} others={others} onSelect={onSelect} /></div>
+      <ul class="legend" aria-label="Map key">
+        <li><span class="key key-mine" />Eaten here · {eaten}</li>
+        {wanted > 0 && <li><span class="key key-wish" />Want to try · {wanted}</li>}
+        <li><span class="key" style={{ background: OTHER_COLOR }} />Not on your lists{places.state === 'done' ? ` · ${others.length}` : ''}</li>
+      </ul>
+      <p class="muted small" data-testid="area-status">
+        {!boundary && 'Finding the area outline…'}
+        {boundary?.approximate && 'No outline for this area on OpenStreetMap, so the dashed circle covers your shops there. '}
+        {boundary && places.state === 'loading' && 'Looking for other sandwich shops…'}
+        {places.state === 'error' && <>Couldn't load other shops: {places.message} <button type="button" class="link" onClick={retry}>Retry</button></>}
+      </p>
+      {places.state === 'done' && (
+        <details class="others" data-testid="other-shops">
+          <summary>{others.length ? `${others.length} other sandwich shop${others.length === 1 ? '' : 's'} here` : 'No other sandwich shops found here'}</summary>
+          <ul>
+            {others.map((o) => (
+              <li key={o.id}>
+                <a href={`https://www.openstreetmap.org/${o.id}`} target="_blank" rel="noopener">{o.name}</a>
+                <span class="muted"> · {o.kind}{o.address ? ` · ${o.address}` : ''}</span>
+              </li>
+            ))}
+          </ul>
+          <p class="muted small">From OpenStreetMap, where places are tagged as delis or sandwich shops. Some may be missing or closed.</p>
+        </details>
+      )}
+    </>
+  );
+}
+
+export function DrillPage({ drill, views, shops }: { drill: Drill; views: SandwichView[]; shops: Shop[] }) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const matching = useMemo(() => drillViews(views, drill), [views, drill]);
+  const groups = useMemo(() => {
+    const sorted = sortViews(matching, drill.kind === 'visits' || drill.kind === 'year' ? 'date' : 'score');
+    return groupViews(sorted, drill.kind === 'shops' ? 'shop' : 'none');
+  }, [matching, drill]);
+  const pins = useMemo(() => mapPins(shops, matching, { showWishlist: false }), [shops, matching]);
+  const scored = matching.filter((v) => v.score != null);
+  const avg = scored.length ? scored.reduce((n, v) => n + v.score!, 0) / scored.length : null;
+  const shopCount = new Set(matching.filter((v) => v.shop).map((v) => v.shop!.shop_id)).size;
+  const visitCount = matching.reduce((n, v) => n + v.visits.length, 0);
+
+  const onSelect = useCallback((shopId: string) => {
+    setSelected(shopId);
+    requestAnimationFrame(() => document.querySelector(`.drill [data-shop="${CSS.escape(shopId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }, []);
+
+  return (
+    <section class="page drill" data-testid="drill">
+      <a class="back" href={href({ name: 'stats' })}>← Stats</a>
+      <h1>{drillTitle(drill)}</h1>
+      <p class="muted">
+        {matching.length} sandwich{matching.length === 1 ? '' : 'es'}
+        {shopCount > 0 && ` · ${shopCount} shop${shopCount === 1 ? '' : 's'}`}
+        {drill.kind === 'visits' && ` · ${visitCount} visits`}
+        {avg != null && ` · avg ${avg.toFixed(1)}`}
+      </p>
+      {drill.kind === 'area'
+        ? <AreaSection area={drill.value} shops={shops} views={matching} onSelect={onSelect} />
+        : pins.length > 0 && <div class="drill-map"><MapView pins={pins} selectedShop={selected} onSelect={onSelect} me={null} /></div>}
+      <CardList groups={groups} me={null} selectedShop={selected} />
+    </section>
+  );
+}
