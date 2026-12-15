@@ -1,0 +1,8 @@
+{
+  "name": "sandwich-center",
+  "private": true,
+  "description": "Builds the web app from the repo root, for Cloudflare deploys with no root directory set.",
+  "scripts": {
+    "build": "cd web && npm ci && npm run build"
+  }
+}
