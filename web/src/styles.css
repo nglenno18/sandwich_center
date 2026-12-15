@@ -140,3 +140,24 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .review-list li { display: flex; align-items: center; gap: 0.75rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem; margin-bottom: 0.5rem; }
 .review-list .button { padding: 0.35rem 0.8rem; font-size: 0.85rem; }
 .grow { flex: 1; min-width: 0; }
+
+/* Stats */
+.small { font-size: 0.8rem; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin: 0.75rem 0; }
+@media (max-width: 480px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem; display: flex; flex-direction: column; }
+.tile-num { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.25rem 0.75rem 0.75rem; margin-bottom: 0.75rem; }
+.hbars { list-style: none; padding: 0; margin: 0; }
+.hbars li { display: grid; grid-template-columns: minmax(6rem, 38%) 1fr 4.2rem; align-items: center; gap: 0.5rem; padding: 0.3rem 0; font-size: 0.85rem; }
+.hbar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-track { height: 10px; background: #f1ece4; border-radius: 4px; }
+.hbar { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+.hbar-value { font-variant-numeric: tabular-nums; text-align: right; }
+.vbars { display: flex; align-items: flex-end; gap: 0.5rem; height: 160px; padding-top: 0.5rem; }
+.vbar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 0.8rem; }
+.vbar { width: 70%; max-width: 48px; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 2px; }
+.vbar-undated { background: repeating-linear-gradient(45deg, #c9bfb2 0 4px, #e7e1d8 4px 8px); }
+.vbar-label { margin-top: 0.25rem; color: var(--muted); }
+.vbar-value { font-variant-numeric: tabular-nums; margin-bottom: 0.15rem; }
+@media (max-width: 480px) { .brand-text { display: none; } .tabs a { padding: 0.35rem 0.5rem; } }

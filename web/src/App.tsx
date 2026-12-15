@@ -15,6 +15,7 @@ import { MapView } from './ui/MapView';
 import { href, useRoute } from './ui/route';
 import { AccountMenu } from './ui/AccountMenu';
 import { Review } from './ui/Review';
+import { Stats } from './ui/Stats';
 import { VisitForm, type Writer } from './ui/VisitForm';
 import { Wishlist } from './ui/Wishlist';
 
@@ -90,16 +91,17 @@ export function App() {
     requestAnimationFrame(() => document.querySelector(`[data-shop="${CSS.escape(shopId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
   }, []);
 
-  const tab = route.name === 'wishlist' || route.name === 'review' ? route.name : route.name === 'home' || route.name === 'sandwich' ? 'home' : '';
+  const tab = route.name === 'wishlist' || route.name === 'review' || route.name === 'stats' ? route.name : route.name === 'home' || route.name === 'sandwich' ? 'home' : '';
   const needsOwner = route.name === 'add' || route.name === 'edit' || route.name === 'review';
 
   return (
     <div class="app">
       <header class="topbar">
-        <a class="brand" href={href({ name: 'home' })}>🥪 Sandwich Log</a>
+        <a class="brand" href={href({ name: "home" })}>🥪 <span class="brand-text">Sandwich Log</span></a>
         <nav class="tabs" aria-label="Sections">
           <a href={href({ name: 'home' })} aria-current={tab === 'home' ? 'page' : undefined}>Sandwiches</a>
           <a href={href({ name: 'wishlist' })} aria-current={tab === 'wishlist' ? 'page' : undefined}>Want to try</a>
+          <a href={href({ name: 'stats' })} aria-current={tab === 'stats' ? 'page' : undefined}>Stats</a>
           {canEdit && <a href={href({ name: 'review' })} aria-current={tab === 'review' ? 'page' : undefined}>Review</a>}
         </nav>
         {canEdit && <a class="button add-btn" href={href({ name: 'add' })} aria-label="Log a sandwich">+ Log</a>}
@@ -132,7 +134,8 @@ export function App() {
           confirmVisit={async (sandwichId, visitId) => { await write({ action: 'saveVisit', data: { sandwich: { sandwich_id: sandwichId }, shop_id: views.find((v) => v.sandwich.sandwich_id === sandwichId)?.shop?.shop_id, visit: { visit_id: visitId, score_status: 'confirmed' } } }); reload(); }}
           confirmShop={async (shopId) => { await write({ action: 'saveShop', data: { shop_id: shopId, location_confirmed: true } }); reload(); }} />
       )}
-      {data && (route.name === 'home' || route.name === 'stats') && (
+      {data && route.name === 'stats' && <Stats views={views} />}
+      {data && route.name === 'home' && (
         <main class="home">
           <div class="home-map"><MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} me={me} /></div>
           <div class="home-list">

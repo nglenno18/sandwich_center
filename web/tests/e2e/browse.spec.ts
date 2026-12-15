@@ -87,3 +87,10 @@ test('cached data shows when the API is down (D10)', async ({ page }) => {
   await expect(page.getByTestId('card')).toHaveCount(4);
   await expect(page.getByRole('status')).toContainText('Showing saved data');
 });
+
+test('stats page shows averages and visits per year (R23)', async ({ page }) => {
+  await page.getByRole('link', { name: 'Stats' }).click();
+  await expect(page.getByTestId('chart-Chain vs local')).toContainText('Local');
+  await expect(page.getByTestId('chart-Top shops').locator('li').first()).toContainText("J.P. Graham's");
+  await expect(page.getByTestId('chart-years')).toContainText('Undated');
+});
