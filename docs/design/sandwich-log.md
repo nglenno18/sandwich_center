@@ -103,8 +103,8 @@ Sheet tabs (row 1 = headers; IDs are stable slugs so imports upsert).
 |---|---|---|
 | visit_id | string | `<sandwich_id>-<n>` |
 | sandwich_id | string | |
-| date | date | |
-| date_quality | enum | `exact` · `estimated` (R5) |
+| date | date | empty for old entries with no photo date |
+| date_quality | enum | `exact` · `unknown` (R5, see Date handling) |
 | overall | int 1–10 | |
 | bread_score, fillings_score, value_score | int 1–5 | optional |
 | score_status | enum | `draft` · `confirmed` (R11) |
@@ -126,18 +126,20 @@ Sheet tabs (row 1 = headers; IDs are stable slugs so imports upsert).
   "sandwich": {"sandwich_id": "jp-grahams-turkey-club", "shop_id": "j-p-grahams-downers-grove",
                "name": "Turkey Club", "homemade": false, "shape": "Sliced bread", "prep": "Toasted",
                "bread": "Sourdough", "meat": "Turkey", "compare_to": "red-star-italian", "compare_text": ""},
-  "visits": [{"visit_id": "jp-grahams-turkey-club-1", "date": "2022-05-14", "date_quality": "estimated",
+  "visits": [{"visit_id": "jp-grahams-turkey-club-1", "date": "2022-05-14", "date_quality": "exact",
               "overall": 8, "bread_score": 4, "fillings_score": 4, "value_score": 3, "score_status": "draft",
               "mods": "no tomato", "notes": "Bread was great...", "price": null, "photo_id": "1AbC..."}]
 }
 ```
 (Values illustrative.)
 
-## Date estimates (R5)
+## Date handling (R5, changed by Nolan 2026-12-15)
 
+Nolan decided not to estimate dates. This replaces the R5 "estimate from doc order" fallback.
 1. Photo anchors: originals Nolan exports from Google Photos are matched to doc photos by perceptual hash; a match gives an `exact` date.
-2. Remaining entries get `estimated` dates by linear interpolation on `source_order` between neighbouring anchors (doc order assumed oldest → newest). Before the first anchor or after the last, dates spread evenly back to a start date Nolan gives (open question 2; default 2021-01-01).
-3. Second visits ("2nd time") get the next anchor-interpolated date after the first visit.
+2. Every other old entry stays **undated** (`date` empty, `date_quality = unknown`). `source_order` is kept so the import can still sort them in doc order.
+3. New entries from the app always get a date (defaults to today).
+4. In the UI, "sort by date" puts undated entries last (in doc order), stats "visits per year" shows an "Undated" bar, and Nolan can add a date by editing a visit.
 
 ## UI/UX
 
@@ -158,7 +160,7 @@ PWA manifest + service worker so it installs to the home screen and opens offlin
 |---|---|---|
 | Unit (web) | Vitest | Filter, group, sort (incl. distance), best-score per shop, stats aggregates, API response parsing, cache logic. |
 | Unit (Apps Script) | Vitest on plain TS modules with fake Sheet/Drive | Row ↔ object mapping, upsert-by-ID, token check (accept owner, reject other email / wrong audience / expired), wishlist auto-flip. |
-| Unit (import) | pytest | Docx parsing on a trimmed fixture docx, "2nd time" split, TODO parsing incl. strikethrough, date interpolation, compare-link detection, deterministic IDs. |
+| Unit (import) | pytest | Docx parsing on a trimmed fixture docx, "2nd time" split, TODO parsing incl. strikethrough, photo-date matching, compare-link detection, deterministic IDs. |
 | Integration | Playwright against built app + mocked API | Load → filter → map/list update; add-sandwich flow posts the right payload; read-only mode hides edit controls. |
 | Live checks (manual) | Staging Sheet | Deploy script to a test Sheet; read, write, photo upload, geocode; rerun import twice → same row counts. |
 | Acceptance (manual, Nolan) | Phone | Success criteria from requirements. |
@@ -170,7 +172,7 @@ PWA manifest + service worker so it installs to the home screen and opens offlin
 | R1, R4 | Live: edit cell in Sheet → visible in app; app write → row in Sheet |
 | R2 | pytest: fixture docx → expected entries; Live: ~50 visits imported |
 | R3 | pytest: every photo assigned to one entry; Live: 45 photos in Drive and visible |
-| R5 | pytest: interpolation and exact/estimated flags |
+| R5 | pytest: photo-matched entries get exact dates, the rest stay undated; Unit: undated sort last, "Undated" bucket in stats |
 | R6, R7, R9 | pytest: every shop in bundle has address, lat/lng, geography; multi-location shops flagged |
 | R8 | Unit: chain rule default + override respected |
 | R10, R11 | Unit: score validation ranges; import marks `draft` |
@@ -203,7 +205,7 @@ Each milestone is a PR with passing tests.
 | M1 | **Scaffold & deploy**: `web/` with Vite + TS + Preact, Vitest, Playwright, ESLint; GitHub Actions CI (tests + gitleaks); Cloudflare Pages connected to `main`. | CI green; Pages URL shows a placeholder page. |
 | M2 | **Domain logic**: types, filter/group/sort/distance, best-score, stats, with fixture data. | Unit tests for R13–R17, R23, R25 pass. |
 | M3 | **Apps Script read API + Sheet template**: `apps-script/` with clasp, tab setup function, `doGet` JSON, row mapping. Deployed against a test Sheet. | Unit tests pass; `curl` of the web app URL returns seeded data. |
-| M4 | **Importer**: parse docx, photos, TODO list, 2nd visits, compare links, curated shops (researched addresses) and draft scores/tags, date estimates, `bundle.json`; `importFromDrive()` upsert. | pytest green; Nolan runs import into the real Sheet; ~50 visits, ~40 shops, 6 wishlist, 45 photos; rerun adds nothing. |
+| M4 | **Importer**: parse docx, photos, TODO list, 2nd visits, compare links, curated shops (researched addresses) and draft scores/tags, photo dates (others undated), `bundle.json`; `importFromDrive()` upsert. | pytest green; Nolan runs import into the real Sheet; ~50 visits, ~40 shops, 6 wishlist, 45 photos; rerun adds nothing. |
 | M5 | **Browse UI**: map + list + filter chips + group/sort + near me + detail view + wishlist screen, reading live data with cache. | Playwright browse tests pass; Nolan can filter "local + baguette + toasted" on his phone. |
 | M6 | **Sign-in & writes**: GIS sign-in, token check, add/edit sandwich form, photo resize + upload, new shop geocode, add wishlist shop, review queue. | Token/upsert unit tests and add-flow Playwright test pass; Nolan logs a real sandwich with a photo in under 2 min and sees it in the Sheet. |
 | M7 | **Stats & visit history**: stats page, score trend per sandwich, compare-to links. | Stats unit tests pass; page matches hand-checked numbers. |
@@ -221,7 +223,8 @@ Each milestone is a PR with passing tests.
 | OSM tile usage policy | Personal traffic is tiny; attribution included; can swap to another free tile provider in one line. |
 | Photo-to-entry matching for dates is fuzzy | Perceptual hash + manual review list in the import report. |
 | Researched addresses may be wrong for chains | `location_confirmed=false` + review queue (R7). |
-| Open: original photos from Google Photos | Until uploaded, all dates estimated; rerun import later to upgrade to exact. |
-| Open: start year for estimates if no photos | Default 2021-01-01 (first JPG is 2021-07); Nolan to confirm. |
-| Open: starting meat list | Turkey, Ham, Chicken, Italian cold cuts, Roast beef, Other; Nolan to confirm. |
+| Open: original photos from Google Photos | Until uploaded, old entries stay undated; rerun import later to add exact dates. |
+| Decided: dates | No estimates; undated until a real date is known (Nolan, 2026-12-15). |
+| Decided: starting meat list | Turkey, Ham, Chicken, Italian cold cuts, Roast beef, Other (Nolan, 2026-12-15). |
+| Decided: setup | Nolan will do the one-time Cloudflare and Google setup clicks. |
 | Open: `main` branch | Repo has no `main`; M1 creates it from the approved docs. |
