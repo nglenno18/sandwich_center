@@ -8,25 +8,30 @@ import { scoreColor } from './format';
 
 const CHICAGO: L.LatLngTuple = [41.88, -87.75];
 
+
 interface Props {
   pins: Pin[];
   selectedShop: string | null;
   onSelect: (shopId: string) => void;
+  onClear?: () => void;
   me: LatLng | null;
 }
 
-export function MapView({ pins, selectedShop, onSelect, me }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
   const meLayer = useRef<L.CircleMarker | null>(null);
   const fitted = useRef(false);
+  const clearRef = useRef(onClear);
+  clearRef.current = onClear;
 
   useEffect(() => {
     if (!el.current || map.current) return;
     const m = L.map(el.current, { zoomControl: true, attributionControl: true }).setView(CHICAGO, 10);
     addBasemap(m);
     layer.current = L.layerGroup().addTo(m);
+    m.on('click', () => clearRef.current?.());
     map.current = m;
     return () => {
       m.remove();
@@ -53,7 +58,7 @@ export function MapView({ pins, selectedShop, onSelect, me }: Props) {
         ? `${p.shop.name} · want to try`
         : `${p.shop.name} · ${p.bestScore != null ? `best ${p.bestScore}/10` : 'unscored'} · ${p.count} sandwich${p.count === 1 ? '' : 'es'}`;
       marker.bindTooltip(label, { direction: 'top', offset: [0, -6] });
-      marker.on('click', () => onSelect(p.shop.shop_id));
+      marker.on('click', (e) => { L.DomEvent.stopPropagation(e); onSelect(p.shop.shop_id); });
       marker.addTo(g);
       if (selected) marker.bringToFront();
     }

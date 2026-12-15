@@ -16,6 +16,7 @@ import { MapView } from './ui/MapView';
 import { href, useRoute } from './ui/route';
 import { AccountMenu } from './ui/AccountMenu';
 import { Review } from './ui/Review';
+import { ShopCard, shopSandwiches } from './ui/ShopCard';
 import { Stats } from './ui/Stats';
 import { VisitForm, type Writer } from './ui/VisitForm';
 import { Wishlist } from './ui/Wishlist';
@@ -92,6 +93,12 @@ export function App() {
     requestAnimationFrame(() => document.querySelector(`[data-shop="${CSS.escape(shopId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
   }, []);
 
+  const clearShop = useCallback(() => setSelectedShop(null), []);
+  const selected = useMemo(() => {
+    const shop = selectedShop ? data?.data.shops.find((s) => s.shop_id === selectedShop) : undefined;
+    return shop ? { shop, views: shopSandwiches(views, shop.shop_id) } : null;
+  }, [selectedShop, data, views]);
+
   const tab = route.name === 'wishlist' || route.name === 'review' || route.name === 'stats' ? route.name : route.name === 'drill' ? 'stats' : route.name === 'home' || route.name === 'sandwich' ? 'home' : '';
   const needsOwner = route.name === 'add' || route.name === 'edit' || route.name === 'review';
 
@@ -141,12 +148,13 @@ export function App() {
       )}
       {data && route.name === 'home' && (
         <main class="home">
-          <div class="home-map"><MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} me={me} /></div>
+          <div class="home-map"><MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} onClear={clearShop} me={me} /></div>
           <div class="home-list">
             <FilterBar filters={filters} setFilters={setFilters} options={options} groupBy={groupBy} setGroupBy={setGroupBy}
               sortBy={sortBy} setSortBy={setSortBy} onNearMe={nearMe} locating={locating} hasLocation={!!me} resultCount={filtered.length} />
             <CardList groups={groups} me={me} selectedShop={selectedShop} />
           </div>
+          {selected && <ShopCard shop={selected.shop} views={selected.views} onClose={clearShop} />}
         </main>
       )}
     </div>

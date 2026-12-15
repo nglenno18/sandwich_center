@@ -1,0 +1,76 @@
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import type { Shop, SandwichView } from '../domain/types';
+import { directionsUrl, formatDate, photoUrl } from './format';
+import { href } from './route';
+import { ScoreBadge } from './ScoreBadge';
+
+/** Sandwiches from one shop, best score first, unscored last. */
+export function shopSandwiches(views: SandwichView[], shopId: string): SandwichView[] {
+  return views
+    .filter((v) => v.shop?.shop_id === shopId)
+    .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.sandwich.name.localeCompare(b.sandwich.name));
+}
+
+interface Props {
+  shop: Shop;
+  views: SandwichView[]; // every sandwich from this shop, unfiltered
+  onClose: () => void;
+}
+
+/** Floating card over the map for the clicked pin: the shop and every sandwich had there. */
+export function ShopCard({ shop, views, onClose }: Props) {
+  const closeBtn = useRef<HTMLButtonElement>(null);
+
+  // Layout effect so Escape works the moment the card is on screen.
+  useLayoutEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  useEffect(() => { closeBtn.current?.focus({ preventScroll: true }); }, [shop.shop_id]);
+
+  const sub = [shop.geography, shop.chain === 'chain' ? 'Chain' : 'Local'].filter(Boolean).join(' · ');
+  const wishlist = shop.status === 'wishlist';
+
+  return (
+    <div class="shop-card" role="dialog" aria-label={shop.name} data-testid="shop-card">
+      <header class="shop-card-head">
+        <div>
+          <h2 class="shop-card-title">{shop.name}</h2>
+          <div class="muted shop-card-sub">{sub}</div>
+        </div>
+        <button ref={closeBtn} type="button" class="shop-card-close" aria-label="Close" onClick={onClose}>×</button>
+      </header>
+      {shop.address && <div class="shop-card-addr"><a href={directionsUrl(shop)} target="_blank" rel="noopener">{shop.address}</a></div>}
+      {wishlist && (
+        <p class="shop-card-wish"><span class="tag">Want to try</span>{shop.wishlist_note ? ` ${shop.wishlist_note}` : ''}</p>
+      )}
+      {views.length > 0 && (
+        <>
+          <div class="shop-card-count muted">{views.length} sandwich{views.length === 1 ? '' : 'es'}</div>
+          <ul class="shop-card-list">
+            {views.map((v) => {
+              const photo = [...v.visits].reverse().find((x) => x.photo_id)?.photo_id ?? '';
+              const meta = [v.sandwich.bread, v.sandwich.meat].filter(Boolean).join(' · ');
+              return (
+                <li key={v.sandwich.sandwich_id}>
+                  <a class="shop-item" href={href({ name: 'sandwich', id: v.sandwich.sandwich_id })} data-testid="shop-item">
+                    <span class="shop-item-photo">
+                      {photo ? <img src={photoUrl(photo, 160)} alt="" loading="lazy" /> : <span aria-hidden="true">🥪</span>}
+                    </span>
+                    <span class="shop-item-body">
+                      <span class="shop-item-name">{v.sandwich.name}</span>
+                      <span class="shop-item-meta">{meta}{meta ? ' · ' : ''}{formatDate(v.date)}{v.visits.length > 1 ? ` · ${v.visits.length} visits` : ''}</span>
+                    </span>
+                    <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} />
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}

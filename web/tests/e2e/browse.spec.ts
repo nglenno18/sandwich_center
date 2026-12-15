@@ -129,3 +129,31 @@ test('an area with no outline gets a circle around his shops', async ({ page }) 
   await expect(page.getByTestId('area-status')).toContainText('dashed circle');
   await expect(page.getByTestId('area-map').locator('path.pin:not(.pin-other)')).toHaveCount(1);
 });
+
+test('clicking a shop pin opens a floating card with every sandwich from that shop', async ({ page }) => {
+  // Narrow the list so only Red Star's Italian matches; the card should still list both Red Star sandwiches.
+  await page.getByRole('button', { name: /^Bread/ }).click();
+  await page.getByTestId('panel-bread').getByRole('checkbox', { name: 'Baguette', exact: true }).check();
+  await expect(page.getByTestId('card')).toHaveCount(1);
+  await page.locator('path.pin:not(.pin-wishlist)').first().click();
+  const card = page.getByTestId('shop-card');
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Red Star' })).toBeVisible();
+  await expect(card.getByTestId('shop-item')).toHaveText([/Italian/, /Turkey/]); // best score first
+  await card.getByTestId('shop-item').filter({ hasText: 'Turkey' }).click();
+  await expect(page.getByRole('heading', { name: 'Turkey', level: 1 })).toBeVisible();
+});
+
+test('shop card closes with the close button and Escape; wishlist shops show their note', async ({ page }) => {
+  await page.locator('path.pin-wishlist').click();
+  const card = page.getByTestId('shop-card');
+  await expect(card).toContainText('Wish Deli');
+  await expect(card).toContainText('own bread');
+  await expect(card.getByTestId('shop-item')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Close' }).click();
+  await expect(card).toHaveCount(0);
+  await page.locator('path.pin:not(.pin-wishlist)').first().click();
+  await expect(card).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+});
