@@ -12,6 +12,9 @@ describe('sandwichEditPayload', () => {
     expect(p.shop_id).toBe('jp');
     expect(p.sandwich).toMatchObject({ sandwich_id: 'jp-club', shop_id: 'jp', name: 'Club Deluxe', homemade: false, compare_to: ['rs-turkey'] });
   });
+  it('puts a new photo on the chosen visit', () => {
+    expect(sandwichEditPayload('jp-club', 'jp-club-1', editableFields(club), 'photo-9').visit).toEqual({ visit_id: 'jp-club-1', photo_id: 'photo-9' });
+  });
   it('moves a sandwich to another shop', () => {
     const p = sandwichEditPayload('jp-club', 'jp-club-2', { ...editableFields(club), shop_id: 'red-star' });
     expect(p.shop_id).toBe('red-star');

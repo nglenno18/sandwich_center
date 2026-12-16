@@ -1,4 +1,6 @@
+import type { Auth } from '../data/auth';
 import type { SandwichView } from '../domain/types';
+import { SignInToEdit } from './SignIn';
 import { directionsUrl, formatDate, photoUrl } from './format';
 import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
@@ -15,7 +17,7 @@ function SubScore({ label, value }: { label: string; value: number | null }) {
   );
 }
 
-export function Detail({ v, all, canEdit }: { v: SandwichView; all: SandwichView[]; canEdit: boolean }) {
+export function Detail({ v, all, canEdit, auth }: { v: SandwichView; all: SandwichView[]; canEdit: boolean; auth?: Auth }) {
   const s = v.sandwich;
   const photos = v.visits.filter((x) => x.photo_id);
   const compares = s.compare_to.map((id) => all.find((x) => x.sandwich.sandwich_id === id)).filter(Boolean) as SandwichView[];
@@ -40,8 +42,9 @@ export function Detail({ v, all, canEdit }: { v: SandwichView; all: SandwichView
         <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
       </header>
       {canEdit && v.visits.length > 0 && (
-        <p class="detail-edit"><a class="button button-secondary" href={href({ name: 'editSandwich', id: s.sandwich_id })}>Edit sandwich</a></p>
+        <p class="detail-edit"><a class="button button-secondary" href={href({ name: 'editSandwich', id: s.sandwich_id })}>Edit sandwich or add a photo</a></p>
       )}
+      {!canEdit && auth && <SignInToEdit auth={auth} />}
       {v.latest?.score_status === 'draft' && <p class="note">Draft score, read from the notes. {canEdit ? 'Edit the visit to confirm it.' : ''}</p>}
 
       <dl class="tag-grid">

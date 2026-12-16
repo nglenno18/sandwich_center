@@ -3,6 +3,7 @@ import type { SaveVisitResult } from '../domain/api-types';
 import { editableFields, sandwichEditPayload, type SandwichEdit } from '../domain/edit';
 import { PREPS, SHAPES, type Dataset, type SandwichView } from '../domain/types';
 import { ListSelect } from './fields';
+import { formatDate, photoUrl } from './format';
 import { href } from './route';
 import type { Writer } from './VisitForm';
 
@@ -12,7 +13,7 @@ export function SandwichForm({ v, data, all, writer, onSaved }: {
 }) {
   const id = v.sandwich.sandwich_id;
   const [f, setF] = useState<SandwichEdit>(() => editableFields(v.sandwich));
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState('');
   const [error, setError] = useState('');
   const set = <K extends keyof SandwichEdit>(k: K, val: SandwichEdit[K]) => setF({ ...f, [k]: val });
 
@@ -20,20 +21,33 @@ export function SandwichForm({ v, data, all, writer, onSaved }: {
   const label = (x: SandwichView) => `${x.sandwich.homemade ? 'Homemade' : x.shop?.name ?? '?'} · ${x.sandwich.name}`;
   const others = useMemo(() => all.filter((x) => x.sandwich.sandwich_id !== id).sort((a, b) => label(a).localeCompare(label(b))), [all, id]);
   const byId = (sid: string) => all.find((x) => x.sandwich.sandwich_id === sid);
-  // Saves go through an existing visit; every logged sandwich has at least one.
-  const visitId = v.latest?.visit_id ?? v.visits[v.visits.length - 1]?.visit_id;
+  // Saves go through an existing visit; every logged sandwich has at least one. A new photo goes on the visit picked here.
+  const [visitId, setVisitId] = useState(v.latest?.visit_id ?? v.visits[v.visits.length - 1]?.visit_id);
+  const photoVisit = v.visits.find((x) => x.visit_id === visitId);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [preview, setPreview] = useState('');
+  const pickPhoto = (file: File | null) => {
+    if (preview) URL.revokeObjectURL(preview);
+    setPhoto(file);
+    setPreview(file ? URL.createObjectURL(file) : '');
+  };
 
   const submit = async (e: Event) => {
     e.preventDefault();
     if (!visitId) return;
     setError('');
-    setSaving(true);
     try {
-      onSaved(await writer.saveVisit(sandwichEditPayload(id, visitId, f)));
+      let photoId: string | undefined;
+      if (photo) {
+        setSaving('Uploading photo…');
+        photoId = await writer.uploadPhoto(photo);
+      }
+      setSaving('Saving…');
+      onSaved(await writer.saveVisit(sandwichEditPayload(id, visitId, f, photoId)));
     } catch (err) {
       setError((err as Error).message);
     } finally {
-      setSaving(false);
+      setSaving('');
     }
   };
 
@@ -58,6 +72,29 @@ export function SandwichForm({ v, data, all, writer, onSaved }: {
               {shops.map((s) => <option key={s.shop_id} value={s.shop_id}>{s.name}{s.geography ? ` · ${s.geography}` : ''}{s.status === 'wishlist' ? ' (want to try)' : ''}</option>)}
             </select></label>
         )}
+      </section>
+
+      <section>
+        <h2>Photo</h2>
+        {v.visits.length > 1 && (
+          <label class="field"><span>Which visit</span>
+            <select value={visitId} aria-label="Which visit" onChange={(e) => setVisitId((e.target as HTMLSelectElement).value)}>
+              {[...v.visits].reverse().map((x, i) => (
+                <option key={x.visit_id} value={x.visit_id}>Visit {v.visits.length - i} · {formatDate(x.date)}{x.photo_id ? ' · has a photo' : ''}</option>
+              ))}
+            </select></label>
+        )}
+        <div class="photo-edit">
+          {preview ? <img class="thumb" src={preview} alt="New photo" />
+            : photoVisit?.photo_id ? <img class="thumb" src={photoUrl(photoVisit.photo_id, 300)} alt="Current photo" />
+            : <div class="thumb thumb-empty" aria-hidden="true">🥪</div>}
+          <label class="button button-secondary photo-pick">
+            {photo ? 'Choose another' : photoVisit?.photo_id ? 'Replace photo' : 'Add a photo'}
+            <input type="file" accept="image/*" aria-label="Photo" class="visually-hidden"
+              onChange={(e) => pickPhoto((e.target as HTMLInputElement).files?.[0] ?? null)} />
+          </label>
+          {photo && <button type="button" class="link" onClick={() => pickPhoto(null)}>Keep the old one</button>}
+        </div>
       </section>
 
       <section>
@@ -110,10 +147,10 @@ export function SandwichForm({ v, data, all, writer, onSaved }: {
           <textarea rows={2} value={f.compare_text} aria-label="Comparison notes" onInput={(e) => set('compare_text', (e.target as HTMLTextAreaElement).value)} /></label>
       </section>
 
-      <p class="muted small">Scores, dates, notes and photos belong to each visit. Use “Edit visit” on the sandwich page for those.</p>
+      <p class="muted small">Scores, dates and notes belong to each visit. Use “Edit visit” on the sandwich page for those.</p>
       {error && <p class="error" role="alert">{error}</p>}
       <div class="form-actions">
-        <button type="submit" class="button" disabled={saving || !visitId}>{saving ? 'Saving…' : 'Save changes'}</button>
+        <button type="submit" class="button" disabled={!!saving || !visitId}>{saving || 'Save changes'}</button>
         <a href={href({ name: 'sandwich', id })}>Cancel</a>
       </div>
     </form>

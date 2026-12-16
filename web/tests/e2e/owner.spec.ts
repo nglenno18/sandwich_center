@@ -16,7 +16,7 @@ async function signedIn(page: Page, onPost: (body: Record<string, unknown>) => u
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...fixture }) });
   });
   await page.addInitScript((tok) => {
-    sessionStorage.setItem('sandwich-log:auth:v1', JSON.stringify({ token: tok, email: 'owner@example.com', exp: Math.floor(Date.now() / 1000) + 3600 }));
+    localStorage.setItem('sandwich-log:auth:v1', JSON.stringify({ token: tok, email: 'owner@example.com', exp: Math.floor(Date.now() / 1000) + 3600 }));
   }, TOKEN);
 }
 
@@ -122,15 +122,16 @@ test('owner saves a new nearby spot to want-to-try, with its area from the addre
   expect(posts.find((p) => p.action === 'geocode')).toMatchObject({ data: { query: '41.9,-87.66' } });
 });
 
-test('owner edits sandwich details without touching the visit', async ({ page }) => {
+test('owner edits sandwich details and adds a photo to a visit', async ({ page }) => {
   const posts: Record<string, unknown>[] = [];
   await signedIn(page, (body) => {
     posts.push(body);
+    if (body.action === 'uploadPhoto') return { ok: true, photo_id: 'club-photo' };
     if (body.action === 'saveVisit') return { ok: true, shop_id: 'red-star', sandwich_id: 'jp-club', visit_id: 'jp-club-2' };
     return { ok: true, email: 'owner@example.com' };
   });
   await page.goto('/#/s/jp-club');
-  await page.getByRole('link', { name: 'Edit sandwich' }).click();
+  await page.getByRole('link', { name: 'Edit sandwich or add a photo' }).click();
   await expect(page.getByTestId('sandwich-form')).toBeVisible();
   await expect(page.getByLabel('Sandwich name')).toHaveValue('Club');
   await page.getByLabel('Sandwich name').fill('Turkey Club');
@@ -138,11 +139,16 @@ test('owner edits sandwich details without touching the visit', async ({ page })
   await page.getByLabel('Menu description').fill('Turkey, bacon, lettuce, tomato');
   await page.getByLabel('Add a comparison').selectOption('pb-wreck');
   await page.getByRole('button', { name: 'Remove Red Star · Turkey' }).click();
+  await page.getByLabel('Which visit').selectOption('jp-club-1');
+  await page.getByLabel('Photo').setInputFiles({ name: 'p.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+  await expect(page.getByAltText('New photo')).toBeVisible();
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page).toHaveURL(/#\/s\/jp-club$/);
   const save = posts.find((p) => p.action === 'saveVisit') as { data: { shop_id: string; sandwich: Record<string, unknown>; visit: Record<string, unknown> } };
   expect(save.data.shop_id).toBe('red-star');
-  expect(save.data.visit).toEqual({ visit_id: 'jp-club-2' });
+  expect(save.data.visit).toEqual({ visit_id: 'jp-club-1', photo_id: 'club-photo' });
+  expect(posts.findIndex((p) => p.action === 'uploadPhoto')).toBeLessThan(posts.findIndex((p) => p.action === 'saveVisit'));
   expect(save.data.sandwich).toMatchObject({ sandwich_id: 'jp-club', shop_id: 'red-star', name: 'Turkey Club', description: 'Turkey, bacon, lettuce, tomato', compare_to: ['pb-wreck'] });
 });
 

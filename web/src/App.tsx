@@ -17,6 +17,7 @@ import { href, useRoute } from './ui/route';
 import { AccountMenu } from './ui/AccountMenu';
 import { Review } from './ui/Review';
 import { SandwichForm } from './ui/SandwichForm';
+import { GoogleButton } from './ui/SignIn';
 import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
 import { WishToggle } from './ui/WishToggle';
@@ -69,7 +70,7 @@ export function App() {
     try {
       return await postWrite<T>(req, auth.session.token, API_URL);
     } catch (e) {
-      if (e instanceof WriteError && e.code === 'auth') auth.signOut();
+      if (e instanceof WriteError && e.code === 'auth') auth.expire();
       throw e;
     }
   }, [auth]);
@@ -159,7 +160,7 @@ export function App() {
       {!data && !error && <p class="loading">Loading sandwiches…</p>}
       {data && route.name === 'sandwich' && (() => {
         const v = views.find((x) => x.sandwich.sandwich_id === route.id);
-        return v ? <Detail v={v} all={views} canEdit={canEdit} /> : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
+        return v ? <Detail v={v} all={views} canEdit={canEdit} auth={auth} /> : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
       })()}
       {data && route.name === 'shop' && (() => {
         const shop = data.data.shops.find((x) => x.shop_id === route.id);
@@ -177,7 +178,7 @@ export function App() {
         <Wishlist shops={data.data.shops} views={views} me={me} onNearMe={nearMe} locating={locating} canEdit={canEdit} onAddShop={addShop} geocode={writer.geocode} />
       )}
       {data && needsOwner && !canEdit && (
-        <p class="empty">{auth.status === 'checking' ? 'Checking sign-in…' : 'Sign in as the owner to add or edit sandwiches.'}</p>
+        <div class="empty">{auth.status === 'checking' ? 'Checking sign-in…' : <><p>Sign in as the owner to add or edit sandwiches.</p>{auth.status === 'signed-out' && <GoogleButton auth={auth} />}</>}</div>
       )}
       {data && canEdit && route.name === 'add' && (
         <VisitForm key={`add-${route.shopId}-${route.sandwichId}`} data={data.data} writer={writer} onSaved={afterSave} shopId={route.shopId} sandwichId={route.sandwichId} />

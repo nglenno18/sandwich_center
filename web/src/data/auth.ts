@@ -4,6 +4,10 @@ import { postWrite, WriteError } from './write';
 
 export const CLIENT_ID: string = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
 const KEY = 'sandwich-log:auth:v1';
+/** Set after a sign-in, so an expired session can be renewed silently with Google One Tap. */
+const HINT = 'sandwich-log:auth:hint';
+
+const local = (): Storage | undefined => (typeof localStorage === 'undefined' ? undefined : localStorage);
 
 export interface Session {
   token: string;
@@ -27,18 +31,28 @@ export function sessionFromToken(token: string): Session | null {
   return { token, email: String(p.email ?? ''), exp: p.exp };
 }
 
-export function loadSession(now = Date.now() / 1000, storage: Storage = sessionStorage): Session | null {
+/** Kept in localStorage so the installed app stays signed in after it's closed (Google tokens last about an hour). */
+export function loadSession(now = Date.now() / 1000, storage: Storage | undefined = local()): Session | null {
   try {
-    const s = JSON.parse(storage.getItem(KEY) ?? 'null') as Session | null;
+    const s = JSON.parse(storage?.getItem(KEY) ?? 'null') as Session | null;
     return s && s.exp - 60 > now ? s : null;
   } catch {
     return null;
   }
 }
 
-export function saveSession(s: Session | null, storage: Storage = sessionStorage) {
-  if (s) storage.setItem(KEY, JSON.stringify(s));
-  else storage.removeItem(KEY);
+export function saveSession(s: Session | null, storage: Storage | undefined = local()) {
+  if (s) storage?.setItem(KEY, JSON.stringify(s));
+  else storage?.removeItem(KEY);
+}
+
+export function hasSignedInBefore(storage: Storage | undefined = local()): boolean {
+  return storage?.getItem(HINT) === '1';
+}
+
+export function setSignedInBefore(on: boolean, storage: Storage | undefined = local()) {
+  if (on) storage?.setItem(HINT, '1');
+  else storage?.removeItem(HINT);
 }
 
 declare global {
@@ -48,6 +62,7 @@ declare global {
         id: {
           initialize(cfg: { client_id: string; callback: (r: { credential: string }) => void; auto_select?: boolean }): void;
           renderButton(el: HTMLElement, opts: Record<string, unknown>): void;
+          prompt(): void;
           disableAutoSelect(): void;
         };
       };
@@ -77,6 +92,8 @@ export interface Auth {
   error: string | null;
   signIn: (token: string) => void;
   signOut: () => void;
+  /** Drop a token the server refused, but keep trying to renew it silently. */
+  expire: () => void;
 }
 
 /** Sign-in state. Edit controls show only after the server confirms this account is the owner (R29). */
@@ -108,13 +125,36 @@ export function useAuth(): Auth {
     const s = sessionFromToken(token);
     if (!s) { setError('Sign-in failed'); return; }
     saveSession(s);
+    setSignedInBefore(true);
     setError(null);
     setSession(s);
   }, []);
+
+  // Signed in before but the token ran out: ask Google One Tap for a fresh one without a click.
+  // Also renew a few minutes before the current one expires.
+  useEffect(() => {
+    if (!CLIENT_ID || !hasSignedInBefore()) return;
+    const renew = () => loadGis().then(() => {
+      const id = window.google?.accounts.id;
+      if (!id) return;
+      id.initialize({ client_id: CLIENT_ID, callback: (r) => signIn(r.credential), auto_select: true });
+      id.prompt();
+    }).catch(() => {});
+    if (!session) { renew(); return; }
+    const ms = (session.exp - 300) * 1000 - Date.now();
+    const t = setTimeout(renew, Math.max(ms, 0));
+    return () => clearTimeout(t);
+  }, [session, signIn]);
+
   const signOut = useCallback(() => {
     saveSession(null);
+    setSignedInBefore(false);
     setSession(null);
     window.google?.accounts.id.disableAutoSelect();
   }, []);
-  return { status, session, error, signIn, signOut };
+  const expire = useCallback(() => {
+    saveSession(null);
+    setSession(null);
+  }, []);
+  return { status, session, error, signIn, signOut, expire };
 }
