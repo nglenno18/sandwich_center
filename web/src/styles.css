@@ -43,9 +43,8 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
   .home-map { flex: 1; height: auto; position: relative; top: 0; }
   .home-list { width: 440px; overflow-y: auto; border-right: 1px solid var(--line); }
 }
-/* Warm the grey Positron basemap toward the page background so pins carry the color. */
-.basemap { filter: sepia(0.18) saturate(0.9); }
-.basemap-labels { opacity: 0.75; }
+/* Mute the OpenStreetMap tiles to a pale, warm grey so pins carry the color. */
+.basemap { filter: grayscale(1) sepia(0.15) contrast(0.85) brightness(1.08); }
 
 /* Floating shop card: bottom sheet on phones, card over the map on wide screens. */
 .shop-card { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; max-height: 60vh; overflow-y: auto;
