@@ -98,14 +98,23 @@ export function pickBoundary(results: NominatimResult[], shops: LatLng[]): AreaB
   return null;
 }
 
-/** Overpass QL for sandwich-ish places inside a box: delis and anything tagged with a sandwich cuisine. */
+/** Words in a name that mark a sandwich place. */
+const SANDWICH_WORDS = 'sandwich|subs|deli|panini|hoagie|banh mi|italian beef|beef stand|mr.? beef';
+
+/**
+ * Chains to leave out even when OpenStreetMap has no brand tag on them. Only local shops are suggested;
+ * anything tagged with a brand is treated as a chain too.
+ */
+export const CHAIN_NAMES = /jimmy john|potbelly|pot belly|jersey mike|firehouse sub|subway|portillo|which wich|jason.?s deli|cheba hut|penn station|quizno|erbert|primo hoagies|capriotti|panera|corner bakery|au bon pain|mcalister|schlotzsky|blimpie|cousins sub|jimmy.?s pizza|arby/i;
+
+/** Overpass QL for sandwich places inside a box: delis, sandwich cuisines, and places with sandwich words in the name. */
 export function overpassQuery(b: Bbox): string {
   const box = `(${b.south.toFixed(5)},${b.west.toFixed(5)},${b.north.toFixed(5)},${b.east.toFixed(5)})`;
   return `[out:json][timeout:25];
 (
-  nwr["cuisine"~"sandwich|sub|deli|panini|hoagie|banh_mi",i]${box};
+  nwr["cuisine"~"sandwich|sub|deli|panini|hoagie|banh_mi|italian_beef|beef_sandwich",i]${box};
   nwr["shop"="deli"]${box};
-  nwr["amenity"~"^(fast_food|cafe|restaurant)$"]["name"~"sandwich|subs|deli|panini|hoagie|hero",i]${box};
+  nwr["amenity"~"^(fast_food|cafe|restaurant)$"]["name"~"${SANDWICH_WORDS}",i]${box};
 );
 out center tags;`;
 }
@@ -123,8 +132,10 @@ function describe(tags: Record<string, string>): string {
   if (tags.shop === 'deli') return 'Deli';
   const c = (tags.cuisine ?? '').toLowerCase();
   if (/banh_mi/.test(c)) return 'Bánh mì';
+  if (/italian_beef|beef_sandwich/.test(c)) return 'Italian beef';
   if (/sandwich|sub|hoagie|panini/.test(c)) return 'Sandwiches';
   if (/deli/.test(c)) return 'Deli';
+  if (/italian beef|beef stand|mr.? beef/i.test(tags.name ?? '')) return 'Italian beef';
   return tags.amenity === 'cafe' ? 'Café' : tags.amenity === 'restaurant' ? 'Restaurant' : 'Sandwiches';
 }
 
@@ -135,6 +146,7 @@ export function parseOverpass(json: { elements?: OverpassElement[] }): OtherShop
     const lng = e.lon ?? e.center?.lon;
     const tags = e.tags ?? {};
     if (lat == null || lng == null || !tags.name) continue;
+    if (tags.brand || tags['brand:wikidata'] || CHAIN_NAMES.test(tags.name)) continue; // locals only
     const street = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
     out.push({
       id: `${e.type}/${e.id}`, name: tags.name, lat, lng, kind: describe(tags),
@@ -180,4 +192,17 @@ export function otherShopsInArea(found: OtherShop[], area: AreaGeometry, known: 
       return !dup;
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** How he writes some neighborhoods vs. the City of Chicago's names for them. */
+const CITY_ALIASES: Record<string, string> = { lakeview: 'Lake View', boystown: 'Boystown', 'the loop': 'Loop' };
+
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** The City of Chicago neighborhood name that matches an area label, if any. */
+export function matchCityNeighborhood(area: string, names: string[]): string | null {
+  const alias = CITY_ALIASES[squash(area)];
+  if (alias && names.includes(alias)) return alias;
+  const want = squash(area).replace(/ /g, '');
+  return names.find((n) => squash(n).replace(/ /g, '') === want) ?? null;
 }
