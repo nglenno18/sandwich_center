@@ -20,10 +20,11 @@ import { SandwichForm } from './ui/SandwichForm';
 import { GoogleButton } from './ui/SignIn';
 import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
-import { WishToggle } from './ui/WishToggle';
+import { MapModes, type MapMode } from './ui/MapModes';
 import { Stats } from './ui/Stats';
 import { VisitForm, type Writer } from './ui/VisitForm';
 import { Wishlist } from './ui/Wishlist';
+import { WishShopList } from './ui/ShopList';
 import { DiscoverMapStatus, DiscoverPanel, pickDiscover, useDiscover, wishlistShop } from './ui/Discover';
 import { MI_TO_KM, snapCenter, wishlistNear, type NewPlace, type RadiusMi } from './domain/nearby';
 
@@ -40,7 +41,7 @@ export function App() {
   const [locating, setLocating] = useState(false);
   const [selectedShop, setSelectedShop] = useState<string | null>(null);
   /** What the home map shows: everything (per the filters), only want-to-try shops, or "Find something new". */
-  const [mapMode, setMapMode] = useState<'all' | 'wish' | 'new'>('all');
+  const [mapMode, setMapMode] = useState<MapMode>('all');
   const discoverOn = mapMode === 'new';
   const [miles, setMiles] = useState<RadiusMi>(1);
   const [focusPlace, setFocusPlace] = useState<string | null>(null);
@@ -110,11 +111,12 @@ export function App() {
   }), [data, views]);
 
   const discover = useDiscover(discoverOn, me, miles, data?.data.shops ?? []);
-  const toggleDiscover = useCallback(() => {
-    if (!discoverOn && !me) locateOnMap();
+  const changeMode = useCallback((m: MapMode) => {
+    if (m === 'new' && !me) locateOnMap();
     setFocusPlace(null);
-    setMapMode(discoverOn ? 'all' : 'new');
-  }, [discoverOn, me, locateOnMap]);
+    setMapMode(m);
+  }, [me, locateOnMap]);
+  const closeDiscover = useCallback(() => changeMode('all'), [changeMode]);
   const discoverMap = useMemo(
     () => (discoverOn && me ? { center: snapCenter(me), km: miles * MI_TO_KM, places: discover.places, searching: discover.load !== 'done' && discover.load !== 'error' } : null),
     [discoverOn, me, miles, discover.places, discover.load],
@@ -200,12 +202,8 @@ export function App() {
           <div class="home-map">
             <MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} onClear={clearShop} me={me}
               onLocate={locateOnMap} locating={locating}
-              discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} />
-            <WishToggle on={mapMode === 'wish'} onChange={(on) => { setFocusPlace(null); setMapMode(on ? 'wish' : 'all'); }} />
-            <button type="button" class={`map-toggle map-toggle-discover${discoverOn ? ' map-toggle-on' : ''}`} aria-pressed={discoverOn}
-              onClick={toggleDiscover} data-testid="discover-toggle">
-              {discoverOn ? '✦ Something new: on' : '✦ Find something new'}
-            </button>
+              discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={mapMode} />
+            <MapModes mode={mapMode} onChange={changeMode} />
             {discoverOn && (
               <DiscoverMapStatus me={me} locating={locating} onLocate={locateOnMap} miles={miles} load={discover.load} retry={discover.retry}
                 newCount={discover.places.length} savedCount={nearbyWish.length}
@@ -215,12 +213,20 @@ export function App() {
           <div class="home-list">
             {discoverOn && (
               <DiscoverPanel me={me} locating={locating} onLocate={locateOnMap} miles={miles} setMiles={setMiles}
-                load={discover.load} error={discover.error} retry={discover.retry} places={discover.places} saved={nearbyWish} onShop={onSelect}
-                focusId={focusPlace} setFocus={setFocusPlace} canEdit={canEdit} onSave={saveNewPlace} onClose={toggleDiscover} />
+                load={discover.load} error={discover.error} retry={discover.retry} places={discover.places} saved={nearbyWish} onShop={onSelect} views={views}
+                focusId={focusPlace} setFocus={setFocusPlace} canEdit={canEdit} onSave={saveNewPlace} onClose={closeDiscover} />
             )}
-            <FilterBar filters={filters} setFilters={setFilters} options={options} groupBy={groupBy} setGroupBy={setGroupBy}
-              sortBy={sortBy} setSortBy={setSortBy} onNearMe={nearMe} locating={locating} hasLocation={!!me} resultCount={filtered.length} />
-            <CardList groups={groups} me={me} selectedShop={selectedShop} />
+            {mapMode === 'wish' && (
+              <WishShopList shops={data.data.shops} views={views} me={me} selectedShop={selectedShop} onSelect={onSelect} />
+            )}
+            {/* The sandwich list steps aside while a toggle's own list is showing. */}
+            {mapMode === 'all' && (
+              <>
+                <FilterBar filters={filters} setFilters={setFilters} options={options} groupBy={groupBy} setGroupBy={setGroupBy}
+                  sortBy={sortBy} setSortBy={setSortBy} onNearMe={nearMe} locating={locating} hasLocation={!!me} resultCount={filtered.length} />
+                <CardList groups={groups} me={me} selectedShop={selectedShop} />
+              </>
+            )}
           </div>
           {selected && <ShopCard shop={selected.shop} views={selected.views} onClose={clearShop} class="shop-card-home" coverFrom=".home-list" />}
         </main>

@@ -3,8 +3,11 @@ import { fetchSandwichPlaces } from '../data/osm';
 import type { GeocodeResult, ShopInput } from '../domain/api-types';
 import type { OtherShop } from '../domain/area';
 import { newPlacesNear, pickOne, RADII_MI, searchArea, type NewPlace, type RadiusMi } from '../domain/nearby';
-import type { LatLng, Shop } from '../domain/types';
+import type { LatLng, SandwichView, Shop } from '../domain/types';
 import { directionsUrl, formatKm } from './format';
+import { href } from './route';
+import { GuessBadge } from './ShopList';
+import { predictShopScore } from '../domain/predict';
 
 export function discoverPool(places: NewPlace[], saved: { shop: Shop }[]): { id: string }[] {
   return [...places.map((p) => ({ id: p.id })), ...saved.map((w) => ({ id: `shop:${w.shop.shop_id}` }))];
@@ -45,6 +48,14 @@ export function useDiscover(on: boolean, me: LatLng | null, miles: RadiusMi, sho
   return { load: load.state, error: load.state === 'error' ? load.message : '', places, retry: () => setAttempt((n) => n + 1) };
 }
 
+/** A new place as a shop row, so Claude's rating can score it like his own shops (local, at its spot). */
+export function placeAsShop(o: NewPlace): Shop {
+  return {
+    shop_id: o.id, name: o.name, status: 'wishlist', address: o.address, lat: o.lat, lng: o.lng, geography: '', area_type: '',
+    chain: 'local', chain_override: false, location_confirmed: false, wishlist_note: '',
+  };
+}
+
 export function googleMapsUrl(o: OtherShop): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.name} ${o.address}`.trim())}%20${o.lat},${o.lng}`;
 }
@@ -81,6 +92,8 @@ interface Props {
   /** His want-to-try shops inside the circle. */
   saved: { shop: Shop; km: number }[];
   onShop: (shopId: string) => void;
+  /** His sandwiches, for Claude's rating of each place. */
+  views: SandwichView[];
   focusId: string | null;
   setFocus: (id: string | null) => void;
   canEdit: boolean;
@@ -88,7 +101,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, focusId, setFocus, canEdit, onSave, onClose }: Props) {
+export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, views, focusId, setFocus, canEdit, onSave, onClose }: Props) {
   const [saving, setSaving] = useState<string | null>(null);
   const [saveError, setSaveError] = useState('');
   const focused = places.find((p) => p.id === focusId) ?? null;
@@ -103,9 +116,11 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
     try { await onSave(o); setFocus(null); } catch (e) { setSaveError((e as Error).message); } finally { setSaving(null); }
   };
 
+  const guesses = useMemo(() => new Map(places.map((o) => [o.id, predictShopScore(placeAsShop(o), views)])), [places, views]);
   const row = (o: NewPlace) => (
     <>
-      <div>
+      <GuessBadge p={guesses.get(o.id) ?? null} />
+      <div class="shop-row-body">
         <strong>{o.name}</strong>
         <div class="muted small">{[o.kind, formatKm(o.km), o.address].filter(Boolean).join(' · ')}</div>
       </div>
@@ -123,8 +138,9 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
 
   const savedRow = ({ shop, km }: { shop: Shop; km: number }) => (
     <>
-      <div>
-        <strong>{shop.name}</strong>
+      <GuessBadge p={predictShopScore(shop, views)} />
+      <div class="shop-row-body">
+        <a class="shop-row-name" href={href({ name: 'shop', id: shop.shop_id })}>{shop.name}</a>
         <div class="muted small">{['On your want-to-try list', formatKm(km), shop.wishlist_note].filter(Boolean).join(' · ')}</div>
       </div>
       <div class="discover-actions">
@@ -162,13 +178,13 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
       {focused && (
         <div class="discover-pick" data-testid="discover-focus">
           <span class="muted small">Try this one</span>
-          {row(focused)}
+          <div class="discover-pick-row">{row(focused)}</div>
         </div>
       )}
       {focusedSaved && (
         <div class="discover-pick" data-testid="discover-focus">
           <span class="muted small">Try this one</span>
-          {savedRow(focusedSaved)}
+          <div class="discover-pick-row">{savedRow(focusedSaved)}</div>
         </div>
       )}
       {saveError && <p class="error" role="alert">{saveError}</p>}
