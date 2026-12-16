@@ -261,6 +261,9 @@ test('stats maps have the "Want to try" toggle too', async ({ page }) => {
 
 test('on a phone the shop card fills everything under the map, so the list never peeks out', async ({ page }) => {
   await page.locator('path.pin-wishlist').click(); // a shop with no sandwiches: the shortest card
+  // The card's edges are set from the list's position after it opens: wait for them to settle.
+  const viewportH = page.viewportSize()!.height;
+  await expect.poll(async () => { const b = (await page.getByTestId('shop-card').boundingBox())!; return Math.abs(b.y + b.height - viewportH) < 2; }).toBe(true);
   const card = (await page.getByTestId('shop-card').boundingBox())!;
   const map = (await page.getByTestId('map').boundingBox())!;
   const viewport = page.viewportSize()!;
