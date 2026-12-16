@@ -25,6 +25,11 @@ import { Stats } from './ui/Stats';
 import { VisitForm, type Writer } from './ui/VisitForm';
 import { Wishlist } from './ui/Wishlist';
 import { WishShopList } from './ui/ShopList';
+import { AreaContents, AreaPills } from './ui/AreaPanel';
+import { useArea } from './ui/Drill';
+import { areaList, type AreaSort } from './domain/areaList';
+import { otherShopsInArea, pointInArea } from './domain/area';
+import { distanceKm } from './domain/logic';
 import { DiscoverMapStatus, DiscoverPanel, pickDiscover, useDiscover, wishlistShop } from './ui/Discover';
 import { MI_TO_KM, snapCenter, wishlistNear, type NewPlace, type RadiusMi } from './domain/nearby';
 
@@ -96,14 +101,31 @@ export function App() {
   const filtered = useMemo(() => applyFilters(views, filters), [views, filters]);
   const sorted = useMemo(() => sortViews(filtered, sortBy, me), [filtered, sortBy, me]);
   const groups = useMemo(() => groupViews(sorted, groupBy), [sorted, groupBy]);
+  // Areas mode: one area at a time, with its visits, want-to-trys and new local spots.
+  const [areaSort, setAreaSort] = useState<AreaSort>('az');
+  const [pickedArea, setPickedArea] = useState<string | null>(null);
+  const areas = useMemo(() => areaList(data?.data.shops ?? [], areaSort), [data, areaSort]);
+  const area = mapMode === 'area' ? (areas.find((a) => a.name === pickedArea) ?? areas[0])?.name ?? null : null;
+  const areaLook = useArea(area ?? '', data?.data.shops ?? []);
+  const areaWish = useMemo(() => (area && data ? data.data.shops.filter((s) => s.status === 'wishlist' && (s.geography === area
+    || (areaLook.boundary && s.lat != null && s.lng != null && pointInArea({ lat: s.lat, lng: s.lng }, areaLook.boundary.geometry)))) : []),
+  [area, data, areaLook.boundary]);
+  const areaNew = useMemo<NewPlace[]>(() => (area && data && areaLook.boundary && areaLook.places.state === 'done'
+    ? otherShopsInArea(areaLook.places.value, areaLook.boundary.geometry, data.data.shops).map((o) => ({ ...o, km: me ? distanceKm(me, o) : 0 }))
+    : []), [area, data, areaLook.boundary, areaLook.places, me]);
+
   const nearbyWish = useMemo(() => (discoverOn && me && data ? wishlistNear(data.data.shops, me, miles) : []), [discoverOn, me, miles, data]);
   const pins = useMemo(() => {
     if (!data) return [];
     // "Want to try" shows only those shops; "Find something new" only the ones inside its circle (new places draw separately).
     if (mapMode === 'wish') return mapPins(data.data.shops, [], { showWishlist: true });
     if (mapMode === 'new') return mapPins(nearbyWish.map((w) => w.shop), [], { showWishlist: true });
+    if (mapMode === 'area') {
+      const ids = new Set(areaWish.map((s) => s.shop_id));
+      return mapPins(data.data.shops.filter((s) => s.geography === area || ids.has(s.shop_id)), views, { showWishlist: true });
+    }
     return mapPins(data.data.shops, filtered, { showWishlist: filters.showWishlist });
-  }, [data, filtered, filters.showWishlist, mapMode, nearbyWish]);
+  }, [data, filtered, filters.showWishlist, mapMode, nearbyWish, area, areaWish, views]);
   const options = useMemo(() => ({
     bread: uniq([...(data?.data.lists.bread ?? []), ...views.map((v) => v.sandwich.bread)]),
     meat: uniq([...(data?.data.lists.meat ?? []), ...views.map((v) => v.sandwich.meat)]),
@@ -118,8 +140,9 @@ export function App() {
   }, [me, locateOnMap]);
   const closeDiscover = useCallback(() => changeMode('all'), [changeMode]);
   const discoverMap = useMemo(
-    () => (discoverOn && me ? { center: snapCenter(me), km: miles * MI_TO_KM, places: discover.places, searching: discover.load !== 'done' && discover.load !== 'error' } : null),
-    [discoverOn, me, miles, discover.places, discover.load],
+    () => (discoverOn && me ? { center: snapCenter(me), km: miles * MI_TO_KM, places: discover.places, searching: discover.load !== 'done' && discover.load !== 'error' }
+      : area ? { center: { lat: 0, lng: 0 }, km: 0, places: areaNew, searching: false } : null),
+    [discoverOn, me, miles, discover.places, discover.load, area, areaNew],
   );
   const saveNewPlace = useCallback(async (o: NewPlace) => addShop(await wishlistShop(o, writer.geocode)), [addShop, writer]);
 
@@ -202,7 +225,7 @@ export function App() {
           <div class="home-map">
             <MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} onClear={clearShop} me={me}
               onLocate={locateOnMap} locating={locating}
-              discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={mapMode} />
+              discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={area ? `area:${area}` : mapMode} outline={area ? areaLook.boundary : null} />
             <MapModes mode={mapMode} onChange={changeMode} />
             {discoverOn && (
               <DiscoverMapStatus me={me} locating={locating} onLocate={locateOnMap} miles={miles} load={discover.load} retry={discover.retry}
@@ -220,6 +243,16 @@ export function App() {
               <WishShopList shops={data.data.shops} views={views} me={me} selectedShop={selectedShop} onSelect={onSelect} />
             )}
             {/* The sandwich list steps aside while a toggle's own list is showing. */}
+            {mapMode === 'area' && (
+              <>
+                <AreaPills areas={areas} active={area} onPick={(a) => { setFocusPlace(null); setPickedArea(a); }} sort={areaSort} setSort={setAreaSort} />
+                {area && (
+                  <AreaContents area={area} views={views} wish={areaWish} others={areaNew}
+                    othersState={!areaLook.boundary || areaLook.places.state === 'loading' ? 'loading' : areaLook.places.state} retry={areaLook.retry}
+                    me={me} selectedShop={selectedShop} onShop={onSelect} onPlace={setFocusPlace} />
+                )}
+              </>
+            )}
             {mapMode === 'all' && (
               <>
                 <FilterBar filters={filters} setFilters={setFilters} options={options} groupBy={groupBy} setGroupBy={setGroupBy}

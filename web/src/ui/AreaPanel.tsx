@@ -1,0 +1,86 @@
+import type { AreaItem, AreaSort } from '../domain/areaList';
+import type { OtherShop } from '../domain/area';
+import { groupViews, sortViews } from '../domain/logic';
+import { predictShopScore } from '../domain/predict';
+import type { LatLng, SandwichView, Shop } from '../domain/types';
+import { CardList } from './CardList';
+import { googleMapsUrl, placeAsShop } from './Discover';
+import { directionsUrl, formatKm } from './format';
+import { href } from './route';
+import { GuessBadge } from './ShopList';
+import type { NewPlace } from '../domain/nearby';
+
+/** Horizontal, scrollable pills: one area at a time. */
+export function AreaPills({ areas, active, onPick, sort, setSort }: {
+  areas: AreaItem[]; active: string | null; onPick: (name: string) => void; sort: AreaSort; setSort: (s: AreaSort) => void;
+}) {
+  return (
+    <div class="area-bar">
+      <div class="area-pills" role="tablist" aria-label="Areas" data-testid="area-pills">
+        {areas.map((a) => (
+          <button key={a.name} type="button" role="tab" aria-selected={a.name === active} class={`chip${a.name === active ? ' chip-on' : ''}`}
+            onClick={(e) => { onPick(a.name); (e.currentTarget as HTMLElement).scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }}>
+            {a.name}
+          </button>
+        ))}
+      </div>
+      <div class="area-sort segmented" role="group" aria-label="Order areas">
+        <button type="button" class={sort === 'az' ? 'on' : undefined} aria-pressed={sort === 'az'} onClick={() => setSort('az')}>A–Z</button>
+        <button type="button" class={sort === 'ns' ? 'on' : undefined} aria-pressed={sort === 'ns'} onClick={() => setSort('ns')} title="North to south">N→S</button>
+      </div>
+    </div>
+  );
+}
+
+/** Everything in one area: sandwiches he's had there, shops he wants to try, and new local spots. */
+export function AreaContents({ area, views, wish, others, othersState, retry, me, selectedShop, onShop, onPlace }: {
+  area: string; views: SandwichView[]; wish: Shop[]; others: NewPlace[]; othersState: 'loading' | 'done' | 'error'; retry: () => void;
+  me: LatLng | null; selectedShop: string | null; onShop: (id: string) => void; onPlace: (id: string) => void;
+}) {
+  const eaten = views.filter((v) => v.shop?.geography === area);
+  const groups = groupViews(sortViews(eaten, 'score'), 'shop');
+  return (
+    <section class="area-contents" data-testid="area-contents">
+      <h2 class="area-head">{area}</h2>
+      <h3 class="discover-sub">Eaten here · {eaten.length}</h3>
+      {eaten.length ? <CardList groups={groups} me={me} selectedShop={selectedShop} /> : <p class="muted small">No sandwiches logged here yet.</p>}
+
+      {wish.length > 0 && (
+        <>
+          <h3 class="discover-sub">Want to try · {wish.length}</h3>
+          <ul class="shop-rows">
+            {wish.map((shop) => (
+              <li key={shop.shop_id} class="shop-row" data-testid="area-wish" onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) onShop(shop.shop_id); }}>
+                <GuessBadge p={predictShopScore(shop, views)} name={shop.name} />
+                <div class="shop-row-body">
+                  <a class="shop-row-name" href={href({ name: 'shop', id: shop.shop_id })}>{shop.name}</a>
+                  {shop.wishlist_note && <div class="small">{shop.wishlist_note}</div>}
+                </div>
+                <a class="shop-row-go small" href={directionsUrl(shop)} target="_blank" rel="noopener noreferrer">Map</a>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <h3 class="discover-sub">New here{othersState === 'done' ? ` · ${others.length}` : ''}</h3>
+      {othersState === 'loading' && <p class="muted small"><span class="spinner" aria-hidden="true" /> Looking for local sandwich shops here…</p>}
+      {othersState === 'error' && <p class="muted small">Couldn't search here. <button type="button" class="link" onClick={retry}>Retry</button></p>}
+      {othersState === 'done' && !others.length && <p class="muted small">No other local sandwich shops found here.</p>}
+      {others.length > 0 && (
+        <ul class="shop-rows">
+          {others.map((o: OtherShop & { km: number }) => (
+            <li key={o.id} class="shop-row" data-testid="area-new" onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) onPlace(o.id); }}>
+              <GuessBadge p={predictShopScore(placeAsShop(o), views)} name={o.name} />
+              <div class="shop-row-body">
+                <strong>{o.name}</strong>
+                <div class="muted small">{[o.kind, formatKm(me ? o.km : null), o.address].filter(Boolean).join(' · ')}</div>
+              </div>
+              <a class="shop-row-go small" href={googleMapsUrl(o)} target="_blank" rel="noopener noreferrer">Map</a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

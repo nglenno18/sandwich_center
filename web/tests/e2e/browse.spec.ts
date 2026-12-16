@@ -339,3 +339,29 @@ test('find something new lists local spots near him that are not on his lists', 
   await expect(page.locator('.new-pin')).toHaveCount(0);
   await expect(page.locator('path.pin')).toHaveCount(4);
 });
+
+test('Areas mode: pick an area to see its visits, want-to-trys and new spots', async ({ page }) => {
+  await page.getByTestId('mode-area').click();
+  await expect(page.getByPlaceholder(/Search sandwiches/)).toHaveCount(0); // the main list steps aside
+  const pills = page.getByTestId('area-pills').getByRole('tab');
+  await expect(pills.first()).toHaveText('Downers Grove'); // A–Z, first one selected
+  await expect(pills.first()).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('path.pin')).toHaveCount(1);
+  await expect(page.getByTestId('card')).toHaveCount(1); // only Downers Grove's sandwich
+  // West Town: his Red Star sandwiches, and Bari Foods as a new spot (Red Star and the chain are left out).
+  await page.getByTestId('area-pills').getByRole('tab', { name: 'West Town' }).click();
+  await expect(page.getByTestId('area-contents')).toContainText('West Town');
+  await expect(page.getByTestId('area-contents').getByTestId('card')).toHaveCount(2);
+  await expect(page.getByTestId('area-new')).toHaveCount(1);
+  await expect(page.getByTestId('area-new')).toContainText('Bari Foods');
+  await expect(page.locator('.new-pin')).toHaveCount(1);
+  await expect(page.locator('path.area-outline')).toHaveCount(1); // the area is shaded
+  // Logan Square has only a want-to-try shop.
+  await page.getByTestId('area-pills').getByRole('tab', { name: 'Logan Square' }).click();
+  await expect(page.getByTestId('area-wish')).toContainText('Wish Deli');
+  // North to south puts Logan Square first.
+  await page.getByRole('button', { name: 'N→S' }).click();
+  await expect(pills.first()).toHaveText('Logan Square');
+  await page.getByTestId('mode-all').click();
+  await expect(page.getByTestId('card')).toHaveCount(4);
+});
