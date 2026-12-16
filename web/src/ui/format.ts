@@ -5,8 +5,8 @@ export function photoUrl(id: string, width = 800): string {
   return id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${width}` : '';
 }
 
-/** Neutral grey ramp: higher score = darker. Unscored is white (pins keep their outline). */
-export const SCORE_RAMP = ['#e0e0e0', '#b3b3b3', '#808080', '#4d4d4d', '#1a1a1a'];
+/** The one spot of color in a neutral UI: grey for weak, then mustard to tomato red as scores climb. Unscored is white. */
+export const SCORE_RAMP = ['#d6d3cc', '#f2c14e', '#d9661c', '#c93a1c', '#9e1f14'];
 export const UNSCORED = '#ffffff';
 
 export function scoreColor(score: number | null): string {

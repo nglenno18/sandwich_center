@@ -202,7 +202,7 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; padding: 0; margin: 0.25rem 0; font-size: 0.85rem; }
 .legend li { display: flex; align-items: center; gap: 0.35rem; }
 .key { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #c4c4c4; }
-.key-mine { background: #4d4d4d; }
+.key-mine { background: #c93a1c; }
 .key-wish { background: #fff; border-color: #3b3b3b; box-shadow: none; }
 .others { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.75rem; margin: 0.5rem 0 0.75rem; }
 .others summary { cursor: pointer; font-weight: 600; }
