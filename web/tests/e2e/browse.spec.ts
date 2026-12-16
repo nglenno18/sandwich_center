@@ -176,14 +176,56 @@ test('shop card closes with the close button and Escape; wishlist shops show the
   await expect(card).toHaveCount(0);
 });
 
-test('home map Areas toggle shades areas and filters the list by tapping one', async ({ page }) => {
-  await expect(page.locator('path.area')).toHaveCount(0);
-  await page.getByTestId('areas-toggle').click();
-  await expect(page.getByTestId('areas-toggle')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('path.area')).toHaveCount(3, { timeout: 8000 }); // West Town, Loop, Downers Grove (circle)
-  await page.locator('path.area-downers-grove').dispatchEvent('click');
-  await expect(page.getByTestId('card')).toHaveCount(1);
-  await expect(page.locator('path.area-active')).toHaveCount(1);
-  await page.getByTestId('areas-toggle').click();
-  await expect(page.locator('path.area')).toHaveCount(0);
+test('locate button zooms the map to where you are, without re-sorting the list', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.68 });
+  await expect(page.getByTestId('areas-toggle')).toHaveCount(0); // the Areas toggle is gone
+  await page.getByRole('button', { name: 'Show my location' }).click();
+  const dot = page.locator('path.me-dot');
+  await expect(dot).toBeVisible();
+  await page.waitForTimeout(1500); // let the fly-to animation finish
+  const box = (await page.getByTestId('map').boundingBox())!;
+  const d = (await dot.boundingBox())!;
+  expect(Math.abs(d.x + d.width / 2 - (box.x + box.width / 2))).toBeLessThan(20);
+  expect(Math.abs(d.y + d.height / 2 - (box.y + box.height / 2))).toBeLessThan(20);
+  await expect(page.getByLabel('Sort by')).toHaveValue('score');
+});
+
+test('"Want to try" toggle on the map hides and shows wishlist pins', async ({ page }) => {
+  const toggle = page.getByTestId('map').locator('..').getByTestId('wish-toggle');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('path.pin-wishlist')).toHaveCount(1);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('path.pin-wishlist')).toHaveCount(0);
+  await expect(page.locator('path.pin')).toHaveCount(3);
+  await toggle.click();
+  await expect(page.locator('path.pin-wishlist')).toHaveCount(1);
+});
+
+test('stats maps have the "Want to try" toggle too', async ({ page }) => {
+  await page.goto('/#/stats/area/Logan%20Square');
+  const toggle = page.getByTestId('wish-toggle');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('area-map').locator('path.pin-wishlist')).toHaveCount(1, { timeout: 8000 });
+  await toggle.click();
+  await expect(page.getByTestId('area-map').locator('path.pin-wishlist')).toHaveCount(0);
+});
+
+test('on a phone the shop card fills everything under the map, so the list never peeks out', async ({ page }) => {
+  await page.locator('path.pin-wishlist').click(); // a shop with no sandwiches: the shortest card
+  const card = (await page.getByTestId('shop-card').boundingBox())!;
+  const map = (await page.getByTestId('map').boundingBox())!;
+  const viewport = page.viewportSize()!;
+  const listTop = (await page.locator('.home-list').boundingBox())!.y;
+  expect(Math.abs(card.y - Math.min(listTop, map.y + map.height))).toBeLessThan(2); // starts where the list starts
+  expect(Math.abs(card.y + card.height - viewport.height)).toBeLessThan(2);
+  expect(map.height).toBeGreaterThan(viewport.height * 0.55);
+  // After scrolling, the list slides up over the map; the open card follows its edge.
+  await page.mouse.wheel(0, 200);
+  await page.evaluate(() => window.scrollTo(0, 200));
+  await page.waitForTimeout(200);
+  const list = (await page.locator('.home-list').boundingBox())!;
+  const card2 = (await page.getByTestId('shop-card').boundingBox())!;
+  expect(Math.abs(card2.y - list.y)).toBeLessThan(2);
 });

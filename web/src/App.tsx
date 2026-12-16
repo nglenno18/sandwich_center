@@ -13,11 +13,11 @@ import { Detail } from './ui/Detail';
 import { DrillPage } from './ui/Drill';
 import { FilterBar } from './ui/Filters';
 import { MapView } from './ui/MapView';
-import { useAreaShapes } from './data/areas';
 import { href, useRoute } from './ui/route';
 import { AccountMenu } from './ui/AccountMenu';
 import { Review } from './ui/Review';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
+import { WishToggle } from './ui/WishToggle';
 import { Stats } from './ui/Stats';
 import { VisitForm, type Writer } from './ui/VisitForm';
 import { Wishlist } from './ui/Wishlist';
@@ -34,7 +34,6 @@ export function App() {
   const [me, setMe] = useState<LatLng | null>(null);
   const [locating, setLocating] = useState(false);
   const [selectedShop, setSelectedShop] = useState<string | null>(null);
-  const [showAreas, setShowAreas] = useState(false);
   const auth = useAuth();
   const canEdit = auth.status === 'owner';
 
@@ -43,15 +42,18 @@ export function App() {
   }, []);
   useEffect(reload, [reload]);
 
-  const nearMe = useCallback(() => {
+  /** Get the current position; the map zooms to it. "Near me" also sorts the list by distance. */
+  const locate = useCallback((sortByDistance: boolean) => {
     if (!navigator.geolocation) { setError('Location is not available in this browser.'); return; }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
-      (pos) => { setMe({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setSortBy('distance'); setLocating(false); },
+      (pos) => { setMe({ lat: pos.coords.latitude, lng: pos.coords.longitude }); if (sortByDistance) setSortBy('distance'); setLocating(false); },
       () => { setError('Could not get your location.'); setLocating(false); },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
     );
   }, []);
+  const nearMe = useCallback(() => locate(true), [locate]);
+  const locateOnMap = useCallback(() => locate(false), [locate]);
 
   const write = useCallback(async <T,>(req: WriteRequest): Promise<T> => {
     if (!auth.session) throw new WriteError('Sign in first', 'auth');
@@ -89,12 +91,6 @@ export function App() {
     meat: uniq([...(data?.data.lists.meat ?? []), ...views.map((v) => v.sandwich.meat)]),
     geography: uniq((data?.data.shops ?? []).map((s) => s.geography)),
   }), [data, views]);
-
-  const areaShapes = useAreaShapes(showAreas, data?.data.shops ?? [], views);
-  const activeArea = filters.geography.length === 1 ? filters.geography[0] : null;
-  const onArea = useCallback((name: string) => {
-    setFilters((f) => ({ ...f, geography: f.geography.length === 1 && f.geography[0] === name ? [] : [name] }));
-  }, []);
 
   const onSelect = useCallback((shopId: string) => {
     setSelectedShop(shopId);
@@ -157,19 +153,15 @@ export function App() {
         <main class="home">
           <div class="home-map">
             <MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} onClear={clearShop} me={me}
-              areas={areaShapes} activeArea={activeArea} onArea={onArea} />
-            <button type="button" class={`map-toggle${showAreas ? ' map-toggle-on' : ''}`} aria-pressed={showAreas}
-              onClick={() => setShowAreas((v) => !v)} data-testid="areas-toggle">
-              {showAreas ? 'Areas on' : 'Areas'}
-            </button>
-            {showAreas && <p class="map-hint">Shaded by average score. Tap an area to show only its sandwiches.</p>}
+              onLocate={locateOnMap} locating={locating} />
+            <WishToggle on={filters.showWishlist} onChange={(on) => setFilters((f) => ({ ...f, showWishlist: on }))} />
           </div>
           <div class="home-list">
             <FilterBar filters={filters} setFilters={setFilters} options={options} groupBy={groupBy} setGroupBy={setGroupBy}
               sortBy={sortBy} setSortBy={setSortBy} onNearMe={nearMe} locating={locating} hasLocation={!!me} resultCount={filtered.length} />
             <CardList groups={groups} me={me} selectedShop={selectedShop} />
           </div>
-          {selected && <ShopCard shop={selected.shop} views={selected.views} onClose={clearShop} />}
+          {selected && <ShopCard shop={selected.shop} views={selected.views} onClose={clearShop} class="shop-card-home" coverFrom=".home-list" />}
         </main>
       )}
     </div>

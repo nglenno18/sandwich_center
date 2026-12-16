@@ -8,6 +8,7 @@ import { AreaMap, OTHER_COLOR } from './AreaMap';
 import { CardList } from './CardList';
 import { MapView } from './MapView';
 import { href } from './route';
+import { WishToggle } from './WishToggle';
 import { ShopCard, shopSandwiches } from './ShopCard';
 
 type Load<T> = { state: 'loading' } | { state: 'done'; value: T } | { state: 'error'; message: string };
@@ -40,14 +41,16 @@ function useArea(area: string, shops: Shop[]) {
   return { boundary, places, retry: () => setAttempt((n) => n + 1) };
 }
 
-function AreaSection({ area, shops, views, onSelect }: { area: string; shops: Shop[]; views: SandwichView[]; onSelect: (id: string) => void }) {
+function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
+  area: string; shops: Shop[]; views: SandwichView[]; onSelect: (id: string) => void; showWish: boolean; setShowWish: (on: boolean) => void;
+}) {
   const { boundary, places, retry } = useArea(area, shops);
   // His shops tagged with this area, plus wishlist shops that fall inside the outline.
   const pins = useMemo(() => {
     const here = shops.filter((s) => (s.geography || 'Unknown') === area
       || (s.status === 'wishlist' && boundary && s.lat != null && s.lng != null && pointInArea({ lat: s.lat, lng: s.lng }, boundary.geometry)));
-    return mapPins(here, views, { showWishlist: true });
-  }, [shops, area, views, boundary]);
+    return mapPins(here, views, { showWishlist: showWish });
+  }, [shops, area, views, boundary, showWish]);
   const others = useMemo(
     () => (boundary && places.state === 'done' ? otherShopsInArea(places.value, boundary.geometry, shops) : []),
     [boundary, places, shops],
@@ -57,7 +60,7 @@ function AreaSection({ area, shops, views, onSelect }: { area: string; shops: Sh
 
   return (
     <>
-      <div class="drill-map"><AreaMap boundary={boundary} pins={pins} others={others} onSelect={onSelect} /></div>
+      <div class="drill-map"><AreaMap boundary={boundary} pins={pins} others={others} onSelect={onSelect} /><WishToggle on={showWish} onChange={setShowWish} /></div>
       <ul class="legend" aria-label="Map key">
         <li><span class="key key-mine" />Eaten here · {eaten}</li>
         {wanted > 0 && <li><span class="key key-wish" />Want to try · {wanted}</li>}
@@ -94,7 +97,8 @@ export function DrillPage({ drill, views, shops }: { drill: Drill; views: Sandwi
     const sorted = sortViews(matching, drill.kind === 'visits' || drill.kind === 'year' ? 'date' : 'score');
     return groupViews(sorted, drill.kind === 'shops' ? 'shop' : 'none');
   }, [matching, drill]);
-  const pins = useMemo(() => mapPins(shops, matching, { showWishlist: false }), [shops, matching]);
+  const [showWish, setShowWish] = useState(drill.kind === 'area');
+  const pins = useMemo(() => mapPins(shops, matching, { showWishlist: showWish }), [shops, matching, showWish]);
   const scored = matching.filter((v) => v.score != null);
   const avg = scored.length ? scored.reduce((n, v) => n + v.score!, 0) / scored.length : null;
   const shopCount = new Set(matching.filter((v) => v.shop).map((v) => v.shop!.shop_id)).size;
@@ -115,8 +119,8 @@ export function DrillPage({ drill, views, shops }: { drill: Drill; views: Sandwi
         {avg != null && ` · avg ${avg.toFixed(1)}`}
       </p>
       {drill.kind === 'area'
-        ? <AreaSection area={drill.value} shops={shops} views={matching} onSelect={onSelect} />
-        : pins.length > 0 && <div class="drill-map"><MapView pins={pins} selectedShop={selected} onSelect={onSelect} onClear={clear} me={null} /></div>}
+        ? <AreaSection area={drill.value} shops={shops} views={matching} onSelect={onSelect} showWish={showWish} setShowWish={setShowWish} />
+        : pins.length > 0 && <div class="drill-map"><MapView pins={pins} selectedShop={selected} onSelect={onSelect} onClear={clear} me={null} /><WishToggle on={showWish} onChange={setShowWish} /></div>}
       <CardList groups={groups} me={null} selectedShop={selected} />
       {selectedShop && <ShopCard shop={selectedShop} views={shopSandwiches(views, selectedShop.shop_id)} onClose={clear} />}
     </section>
