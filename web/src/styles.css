@@ -245,6 +245,7 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .discover-actions { display: flex; gap: 0.6rem; align-items: center; flex: none; font-size: 0.85rem; }
 .discover-pick .discover-actions { justify-content: flex-start; }
 .pin-new { cursor: pointer; }
+.discover-sub { font-size: 0.85rem; margin: 0.6rem 0 0.1rem; color: var(--muted); font-weight: 600; }
 
 /* Shop page and sandwich editing */
 .shop-link { color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }

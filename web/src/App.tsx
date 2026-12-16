@@ -24,7 +24,7 @@ import { Stats } from './ui/Stats';
 import { VisitForm, type Writer } from './ui/VisitForm';
 import { Wishlist } from './ui/Wishlist';
 import { DiscoverPanel, useDiscover, wishlistShop } from './ui/Discover';
-import { MI_TO_KM, snapCenter, type NewPlace, type RadiusMi } from './domain/nearby';
+import { MI_TO_KM, snapCenter, wishlistNear, type NewPlace, type RadiusMi } from './domain/nearby';
 
 const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
@@ -38,7 +38,9 @@ export function App() {
   const [me, setMe] = useState<LatLng | null>(null);
   const [locating, setLocating] = useState(false);
   const [selectedShop, setSelectedShop] = useState<string | null>(null);
-  const [discoverOn, setDiscoverOn] = useState(false);
+  /** What the home map shows: everything (per the filters), only want-to-try shops, or "Find something new". */
+  const [mapMode, setMapMode] = useState<'all' | 'wish' | 'new'>('all');
+  const discoverOn = mapMode === 'new';
   const [miles, setMiles] = useState<RadiusMi>(1);
   const [focusPlace, setFocusPlace] = useState<string | null>(null);
   const auth = useAuth();
@@ -92,7 +94,14 @@ export function App() {
   const filtered = useMemo(() => applyFilters(views, filters), [views, filters]);
   const sorted = useMemo(() => sortViews(filtered, sortBy, me), [filtered, sortBy, me]);
   const groups = useMemo(() => groupViews(sorted, groupBy), [sorted, groupBy]);
-  const pins = useMemo(() => (data ? mapPins(data.data.shops, filtered, { showWishlist: filters.showWishlist }) : []), [data, filtered, filters.showWishlist]);
+  const nearbyWish = useMemo(() => (discoverOn && me && data ? wishlistNear(data.data.shops, me, miles) : []), [discoverOn, me, miles, data]);
+  const pins = useMemo(() => {
+    if (!data) return [];
+    // "Want to try" shows only those shops; "Find something new" only the ones inside its circle (new places draw separately).
+    if (mapMode === 'wish') return mapPins(data.data.shops, [], { showWishlist: true });
+    if (mapMode === 'new') return mapPins(nearbyWish.map((w) => w.shop), [], { showWishlist: true });
+    return mapPins(data.data.shops, filtered, { showWishlist: filters.showWishlist });
+  }, [data, filtered, filters.showWishlist, mapMode, nearbyWish]);
   const options = useMemo(() => ({
     bread: uniq([...(data?.data.lists.bread ?? []), ...views.map((v) => v.sandwich.bread)]),
     meat: uniq([...(data?.data.lists.meat ?? []), ...views.map((v) => v.sandwich.meat)]),
@@ -103,7 +112,7 @@ export function App() {
   const toggleDiscover = useCallback(() => {
     if (!discoverOn && !me) locateOnMap();
     setFocusPlace(null);
-    setDiscoverOn(!discoverOn);
+    setMapMode(discoverOn ? 'all' : 'new');
   }, [discoverOn, me, locateOnMap]);
   const discoverMap = useMemo(
     () => (discoverOn && me ? { center: snapCenter(me), km: miles * MI_TO_KM, places: discover.places } : null),
@@ -191,7 +200,7 @@ export function App() {
             <MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} onClear={clearShop} me={me}
               onLocate={locateOnMap} locating={locating}
               discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} />
-            <WishToggle on={filters.showWishlist} onChange={(on) => setFilters((f) => ({ ...f, showWishlist: on }))} />
+            <WishToggle on={mapMode === 'wish'} onChange={(on) => { setFocusPlace(null); setMapMode(on ? 'wish' : 'all'); }} />
             <button type="button" class={`map-toggle map-toggle-discover${discoverOn ? ' map-toggle-on' : ''}`} aria-pressed={discoverOn}
               onClick={toggleDiscover} data-testid="discover-toggle">
               {discoverOn ? '✦ Something new: on' : '✦ Find something new'}
@@ -200,7 +209,7 @@ export function App() {
           <div class="home-list">
             {discoverOn && (
               <DiscoverPanel me={me} locating={locating} onLocate={locateOnMap} miles={miles} setMiles={setMiles}
-                load={discover.load} error={discover.error} retry={discover.retry} places={discover.places}
+                load={discover.load} error={discover.error} retry={discover.retry} places={discover.places} saved={nearbyWish} onShop={onSelect}
                 focusId={focusPlace} setFocus={setFocusPlace} canEdit={canEdit} onSave={saveNewPlace} onClose={toggleDiscover} />
             )}
             <FilterBar filters={filters} setFilters={setFilters} options={options} groupBy={groupBy} setGroupBy={setGroupBy}

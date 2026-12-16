@@ -207,16 +207,16 @@ test('locate button zooms the map to where you are, without re-sorting the list'
   await expect(page.getByLabel('Sort by')).toHaveValue('score');
 });
 
-test('"Want to try" toggle on the map hides and shows wishlist pins', async ({ page }) => {
+test('"Want to try" toggle on the map shows only want-to-try shops', async ({ page }) => {
   const toggle = page.getByTestId('map').locator('..').getByTestId('wish-toggle');
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('path.pin-wishlist')).toHaveCount(1);
-  await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('path.pin-wishlist')).toHaveCount(0);
-  await expect(page.locator('path.pin')).toHaveCount(3);
+  await expect(page.locator('path.pin')).toHaveCount(4);
   await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('path.pin')).toHaveCount(1);
   await expect(page.locator('path.pin-wishlist')).toHaveCount(1);
+  await toggle.click();
+  await expect(page.locator('path.pin')).toHaveCount(4);
 });
 
 test('stats maps have the "Want to try" toggle too', async ({ page }) => {
@@ -257,10 +257,21 @@ test('find something new lists local spots near him that are not on his lists', 
   await expect(page.getByTestId('discover-item')).toContainText('Bari Foods');
   await expect(page.locator('path.pin-new')).toHaveCount(1);
   await expect(page.locator('path.discover-circle')).toHaveCount(1);
+  // Only new places on the map: shops he's eaten at are hidden, and his want-to-try shop is outside 1 mi.
+  await expect(page.locator('path.pin:not(.pin-new)')).toHaveCount(0);
+  await expect(page.getByTestId('discover-saved')).toHaveCount(0);
   await page.getByTestId('discover-pick').click();
   await expect(page.getByTestId('discover-focus')).toContainText('Bari Foods');
   await expect(page.getByTestId('discover-save')).toHaveCount(0); // viewers can't save
+  // At 5 mi his want-to-try shop in Logan Square is inside the circle, so it joins the list and the map.
+  await page.getByTestId('discover').getByRole('button', { name: '5 mi' }).click();
+  await expect(page.getByTestId('discover-saved')).toHaveCount(1);
+  await expect(page.getByTestId('discover-saved')).toContainText('Wish Deli');
+  await expect(page.getByTestId('discover-status')).toContainText('plus 1 from your want-to-try list');
+  await expect(page.locator('path.pin-wishlist')).toHaveCount(1);
+  await expect(page.locator('path.pin:not(.pin-new):not(.pin-wishlist)')).toHaveCount(0);
   await page.getByTestId('discover-toggle').click();
   await expect(page.getByTestId('discover')).toHaveCount(0);
   await expect(page.locator('path.pin-new')).toHaveCount(0);
+  await expect(page.locator('path.pin')).toHaveCount(4);
 });

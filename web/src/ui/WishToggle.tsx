@@ -1,4 +1,4 @@
-/** Map overlay button that shows or hides the "want to try" shops (hollow pins). */
+/** Map overlay button for the "want to try" shops (hollow pins). On the home map it shows only those; on stats maps it shows or hides them. */
 export function WishToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   return (
     <button type="button" class={`map-toggle${on ? ' map-toggle-on' : ''}`} aria-pressed={on}
