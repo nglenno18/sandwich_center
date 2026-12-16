@@ -24,6 +24,15 @@ describe('uniqueId', () => {
 });
 
 describe('saveVisit (R26, R28)', () => {
+  it('moves or clears a visit photo without touching anything else', () => {
+    upsert(t.Visits, 'Visits', [{ visit_id: 'red-star-italian-1', photo_id: 'wrong' }]);
+    saveVisit(t, { sandwich: { sandwich_id: 'red-star-italian' }, visit: { visit_id: 'red-star-italian-1', photo_id: '' } });
+    expect(readDataset(t).visits[0]).toMatchObject({ photo_id: '', overall: 7, notes: 'old' });
+    saveVisit(t, { sandwich: { sandwich_id: 'red-star-italian' }, visit: { visit_id: 'red-star-italian-1', photo_id: 'right' } });
+    expect(readDataset(t).visits[0].photo_id).toBe('right');
+    expect(readDataset(t).sandwiches[0].shop_id).toBe('red-star');
+  });
+
   it('edits sandwich details through an existing visit, leaving the visit alone', () => {
     const before = readDataset(t);
     const s = before.sandwiches[0];

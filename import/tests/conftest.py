@@ -56,7 +56,8 @@ def fixture_docx(tmp_path):
     _bullet(d, "Bari Foods")
     _bullet(d, "Lunch Spot")
     d.add_paragraph("")
-    # Early style: heading, bullets, photo after.
+    # Early style: an entry's photo sits after the previous entry's notes, just above its own heading.
+    # So this photo is Lunch Spot's, not Red Star's.
     d.add_paragraph("Red Star Deli")
     _bullet(d, "Turkey, provolone, mayo")
     _bullet(d, "French bread with a great crust")

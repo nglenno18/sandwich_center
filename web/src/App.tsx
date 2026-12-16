@@ -212,7 +212,8 @@ export function App() {
         <VisitForm key={`edit-${route.visitId}`} data={data.data} writer={writer} onSaved={afterSave} visitId={route.visitId} />
       )}
       {data && canEdit && route.name === 'review' && (
-        <Review views={views} shops={data.data.shops}
+        <Review data={data.data} views={views} shops={data.data.shops} reload={reload}
+          setPhoto={async (sandwichId, visitId, photoId) => { await write({ action: 'saveVisit', data: { sandwich: { sandwich_id: sandwichId }, visit: { visit_id: visitId, photo_id: photoId } } }); }}
           confirmVisit={async (sandwichId, visitId) => { await write({ action: 'saveVisit', data: { sandwich: { sandwich_id: sandwichId }, shop_id: views.find((v) => v.sandwich.sandwich_id === sandwichId)?.shop?.shop_id, visit: { visit_id: visitId, score_status: 'confirmed' } } }); reload(); }}
           confirmShop={async (shopId) => { await write({ action: 'saveShop', data: { shop_id: shopId, location_confirmed: true } }); reload(); }} />
       )}
