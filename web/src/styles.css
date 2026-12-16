@@ -228,3 +228,20 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .locate-btn:hover { background: #f4f4f4; }
 .locate-btn.locating { color: var(--accent); animation: locate-pulse 1s ease-in-out infinite; }
 @keyframes locate-pulse { 50% { opacity: 0.4; } }
+
+/* Home map: "Find something new" */
+.map-toggle-discover { right: auto; left: 54px; }
+.discover { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem 0.75rem; margin: 0.6rem 0.75rem 0; }
+.discover-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.discover-head h2 { font-size: 1.05rem; margin: 0; }
+.discover-controls { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0 0.25rem; }
+.discover-controls .segmented { flex: 0 1 12rem; }
+.discover-controls .button { padding: 0.45rem 0.9rem; font-size: 0.9rem; }
+.discover-pick { border: 2px solid var(--accent); border-radius: var(--radius); padding: 0.5rem 0.6rem; margin: 0.4rem 0; display: grid; gap: 0.2rem; }
+.discover-list { list-style: none; margin: 0.25rem 0; padding: 0; max-height: 40vh; overflow-y: auto; }
+.discover-item { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.45rem 0.25rem; border-top: 1px solid var(--line); cursor: pointer; }
+.discover-item-on { background: var(--accent-soft, #f2f2f2); }
+.discover-pick > div:not(.discover-actions), .discover-item > div:first-child { min-width: 0; }
+.discover-actions { display: flex; gap: 0.6rem; align-items: center; flex: none; font-size: 0.85rem; }
+.discover-pick .discover-actions { justify-content: flex-start; }
+.pin-new { cursor: pointer; }

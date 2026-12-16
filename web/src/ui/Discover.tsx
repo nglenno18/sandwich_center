@@ -1,0 +1,149 @@
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { fetchSandwichPlaces } from '../data/osm';
+import type { GeocodeResult, ShopInput } from '../domain/api-types';
+import type { OtherShop } from '../domain/area';
+import { newPlacesNear, pickOne, RADII_MI, searchArea, type NewPlace, type RadiusMi } from '../domain/nearby';
+import type { LatLng, Shop } from '../domain/types';
+import { formatKm } from './format';
+
+type Load = { state: 'idle' } | { state: 'loading' } | { state: 'done'; found: OtherShop[] } | { state: 'error'; message: string };
+
+/** Looks up sandwich places around him while "Find something new" is on. Re-filters without a new lookup when his lists change. */
+export function useDiscover(on: boolean, me: LatLng | null, miles: RadiusMi, shops: Shop[]) {
+  const [load, setLoad] = useState<Load>({ state: 'idle' });
+  const [attempt, setAttempt] = useState(0);
+  const area = useMemo(() => (on && me ? searchArea(me, miles) : null), [on, me, miles]);
+  useEffect(() => {
+    if (!area) { setLoad({ state: 'idle' }); return; }
+    let live = true;
+    setLoad({ state: 'loading' });
+    fetchSandwichPlaces(area)
+      .then((found) => live && setLoad({ state: 'done', found }))
+      .catch((e: Error) => live && setLoad({ state: 'error', message: e.message }));
+    return () => { live = false; };
+  }, [area, attempt]);
+  const places = useMemo(
+    () => (load.state === 'done' && me ? newPlacesNear(load.found, me, miles, shops) : []),
+    [load, me, miles, shops],
+  );
+  return { load: load.state, error: load.state === 'error' ? load.message : '', places, retry: () => setAttempt((n) => n + 1) };
+}
+
+export function googleMapsUrl(o: OtherShop): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.name} ${o.address}`.trim())}%20${o.lat},${o.lng}`;
+}
+
+/** The new shop row for his want-to-try list, filled in from the map data and, when it answers, Google's address lookup. */
+export async function wishlistShop(o: NewPlace, geocode?: (q: string) => Promise<GeocodeResult>): Promise<ShopInput> {
+  const shop: ShopInput = {
+    name: o.name, status: 'wishlist', chain: 'local', address: o.address, lat: o.lat, lng: o.lng,
+    wishlist_note: `Found nearby (${o.kind.toLowerCase()})`,
+  };
+  try {
+    const g = geocode ? await geocode(`${o.lat},${o.lng}`) : null;
+    if (g) {
+      shop.geography = g.locality && g.locality !== 'Chicago' ? g.locality : g.neighborhood || g.locality;
+      shop.area_type = g.locality === 'Chicago' ? 'chicago' : 'suburb';
+      if (!shop.address) shop.address = g.formatted_address;
+    }
+  } catch {
+    // Save it without an area; the Review tab can fix that later.
+  }
+  return shop;
+}
+
+interface Props {
+  me: LatLng | null;
+  locating: boolean;
+  onLocate: () => void;
+  miles: RadiusMi;
+  setMiles: (m: RadiusMi) => void;
+  load: 'idle' | 'loading' | 'done' | 'error';
+  error: string;
+  retry: () => void;
+  places: NewPlace[];
+  focusId: string | null;
+  setFocus: (id: string | null) => void;
+  canEdit: boolean;
+  onSave?: (o: NewPlace) => Promise<void>;
+  onClose: () => void;
+}
+
+export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, focusId, setFocus, canEdit, onSave, onClose }: Props) {
+  const [saving, setSaving] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState('');
+  const focused = places.find((p) => p.id === focusId) ?? null;
+
+  const save = async (o: NewPlace) => {
+    if (!onSave) return;
+    setSaving(o.id);
+    setSaveError('');
+    try { await onSave(o); setFocus(null); } catch (e) { setSaveError((e as Error).message); } finally { setSaving(null); }
+  };
+
+  const row = (o: NewPlace) => (
+    <>
+      <div>
+        <strong>{o.name}</strong>
+        <div class="muted small">{[o.kind, formatKm(o.km), o.address].filter(Boolean).join(' · ')}</div>
+      </div>
+      <div class="discover-actions">
+        <a href={googleMapsUrl(o)} target="_blank" rel="noopener noreferrer">Map</a>
+        {/^https?:\/\//.test(o.website) && <a href={o.website} target="_blank" rel="noopener noreferrer">Website</a>}
+        {canEdit && onSave && (
+          <button type="button" class="link" disabled={saving === o.id} onClick={() => save(o)} data-testid="discover-save">
+            {saving === o.id ? 'Saving…' : '+ Want to try'}
+          </button>
+        )}
+      </div>
+    </>
+  );
+
+  return (
+    <section class="discover" data-testid="discover" aria-label="Find something new">
+      <div class="discover-head">
+        <h2>Something new nearby</h2>
+        <button type="button" class="shop-card-close" aria-label="Close" onClick={onClose}>×</button>
+      </div>
+      <div class="discover-controls">
+        <div class="segmented" role="group" aria-label="How far">
+          {RADII_MI.map((m) => (
+            <button key={m} type="button" class={m === miles ? 'on' : undefined} aria-pressed={m === miles} onClick={() => setMiles(m)}>{m} mi</button>
+          ))}
+        </div>
+        {places.length > 0 && (
+          <button type="button" class="button" data-testid="discover-pick"
+            onClick={() => setFocus(pickOne(places, focusId)?.id ?? null)}>🎲 Pick one for me</button>
+        )}
+      </div>
+      <p class="muted small" data-testid="discover-status">
+        {!me && (locating ? 'Finding where you are…' : <>Location is off. <button type="button" class="link" onClick={onLocate}>Use my location</button></>)}
+        {me && load === 'loading' && 'Looking for sandwich shops and delis around you…'}
+        {me && load === 'error' && <>Couldn't search: {error} <button type="button" class="link" onClick={retry}>Retry</button></>}
+        {me && load === 'done' && (places.length
+          ? `${places.length} local spot${places.length === 1 ? '' : 's'} within ${miles} mi you haven't tried or saved.`
+          : `Nothing new within ${miles} mi.${miles < RADII_MI[RADII_MI.length - 1] ? ' Try a wider circle.' : ''}`)}
+      </p>
+      {focused && (
+        <div class="discover-pick" data-testid="discover-focus">
+          <span class="muted small">Try this one</span>
+          {row(focused)}
+        </div>
+      )}
+      {saveError && <p class="error" role="alert">{saveError}</p>}
+      {places.length > 0 && (
+        <ul class="discover-list">
+          {places.map((o) => (
+            <li key={o.id} class={`discover-item${o.id === focusId ? ' discover-item-on' : ''}`} data-testid="discover-item"
+              onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) setFocus(o.id); }}>
+              {row(o)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {load === 'done' && (
+        <p class="muted small">Local spots only, chains left out. From OpenStreetMap, so some may be missing or closed.</p>
+      )}
+    </section>
+  );
+}

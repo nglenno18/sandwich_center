@@ -21,6 +21,8 @@ import { WishToggle } from './ui/WishToggle';
 import { Stats } from './ui/Stats';
 import { VisitForm, type Writer } from './ui/VisitForm';
 import { Wishlist } from './ui/Wishlist';
+import { DiscoverPanel, useDiscover, wishlistShop } from './ui/Discover';
+import { MI_TO_KM, snapCenter, type NewPlace, type RadiusMi } from './domain/nearby';
 
 const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
@@ -34,6 +36,9 @@ export function App() {
   const [me, setMe] = useState<LatLng | null>(null);
   const [locating, setLocating] = useState(false);
   const [selectedShop, setSelectedShop] = useState<string | null>(null);
+  const [discoverOn, setDiscoverOn] = useState(false);
+  const [miles, setMiles] = useState<RadiusMi>(1);
+  const [focusPlace, setFocusPlace] = useState<string | null>(null);
   const auth = useAuth();
   const canEdit = auth.status === 'owner';
 
@@ -91,6 +96,18 @@ export function App() {
     meat: uniq([...(data?.data.lists.meat ?? []), ...views.map((v) => v.sandwich.meat)]),
     geography: uniq((data?.data.shops ?? []).map((s) => s.geography)),
   }), [data, views]);
+
+  const discover = useDiscover(discoverOn, me, miles, data?.data.shops ?? []);
+  const toggleDiscover = useCallback(() => {
+    if (!discoverOn && !me) locateOnMap();
+    setFocusPlace(null);
+    setDiscoverOn(!discoverOn);
+  }, [discoverOn, me, locateOnMap]);
+  const discoverMap = useMemo(
+    () => (discoverOn && me ? { center: snapCenter(me), km: miles * MI_TO_KM, places: discover.places } : null),
+    [discoverOn, me, miles, discover.places],
+  );
+  const saveNewPlace = useCallback(async (o: NewPlace) => addShop(await wishlistShop(o, writer.geocode)), [addShop, writer]);
 
   const onSelect = useCallback((shopId: string) => {
     setSelectedShop(shopId);
@@ -153,10 +170,20 @@ export function App() {
         <main class="home">
           <div class="home-map">
             <MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} onClear={clearShop} me={me}
-              onLocate={locateOnMap} locating={locating} />
+              onLocate={locateOnMap} locating={locating}
+              discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} />
             <WishToggle on={filters.showWishlist} onChange={(on) => setFilters((f) => ({ ...f, showWishlist: on }))} />
+            <button type="button" class={`map-toggle map-toggle-discover${discoverOn ? ' map-toggle-on' : ''}`} aria-pressed={discoverOn}
+              onClick={toggleDiscover} data-testid="discover-toggle">
+              {discoverOn ? '✦ Something new: on' : '✦ Find something new'}
+            </button>
           </div>
           <div class="home-list">
+            {discoverOn && (
+              <DiscoverPanel me={me} locating={locating} onLocate={locateOnMap} miles={miles} setMiles={setMiles}
+                load={discover.load} error={discover.error} retry={discover.retry} places={discover.places}
+                focusId={focusPlace} setFocus={setFocusPlace} canEdit={canEdit} onSave={saveNewPlace} onClose={toggleDiscover} />
+            )}
             <FilterBar filters={filters} setFilters={setFilters} options={options} groupBy={groupBy} setGroupBy={setGroupBy}
               sortBy={sortBy} setSortBy={setSortBy} onNearMe={nearMe} locating={locating} hasLocation={!!me} resultCount={filtered.length} />
             <CardList groups={groups} me={me} selectedShop={selectedShop} />

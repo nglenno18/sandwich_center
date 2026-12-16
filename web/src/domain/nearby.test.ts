@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import type { OtherShop } from './area';
+import { newPlacesNear, pickOne, searchArea, snapCenter } from './nearby';
+import type { Shop } from './types';
+
+const me = { lat: 41.9, lng: -87.67 };
+const place = (id: string, name: string, lat: number, lng: number): OtherShop => ({ id, name, lat, lng, kind: 'Deli', address: '', website: '' });
+const shop = (name: string, lat: number, lng: number, status: Shop['status'] = 'visited'): Shop => ({
+  shop_id: name, name, status, address: '', lat, lng, geography: '', area_type: '', chain: 'local',
+  chain_override: false, location_confirmed: true, wishlist_note: '',
+});
+
+describe('newPlacesNear', () => {
+  const found = [
+    place('node/1', 'Far Deli', 41.95, -87.67), // ~3.5 mi north
+    place('node/2', 'Bari Foods', 41.902, -87.67),
+    place('node/3', 'Close Subs', 41.9005, -87.6702),
+    place('node/4', 'Red Star', 41.899, -87.671), // already logged
+    place('node/5', 'Wish Deli', 41.905, -87.66), // already on the want-to-try list
+  ];
+  const known = [shop('Red Star Bakery', 41.899, -87.671), shop('Wish Deli', 41.905, -87.66, 'wishlist')];
+
+  it('keeps places inside the radius he has not logged or saved, nearest first', () => {
+    const got = newPlacesNear(found, me, 1, known);
+    expect(got.map((p) => p.name)).toEqual(['Close Subs', 'Bari Foods']);
+    expect(got[0].km).toBeLessThan(got[1].km);
+  });
+
+  it('widens with the radius', () => {
+    expect(newPlacesNear(found, me, 5, known).map((p) => p.name)).toContain('Far Deli');
+  });
+});
+
+describe('searchArea', () => {
+  it('snaps the center so nearby spots share one cached lookup', () => {
+    expect(snapCenter({ lat: 41.90012, lng: -87.6710 })).toEqual(snapCenter({ lat: 41.9009, lng: -87.6705 }));
+    expect(searchArea({ lat: 41.9, lng: -87.671 }, 1).geometry).toEqual(searchArea({ lat: 41.9001, lng: -87.6705 }, 1).geometry);
+  });
+});
+
+describe('pickOne', () => {
+  const ps = [{ id: 'a' }, { id: 'b' }];
+  it('skips the last pick when there is another', () => {
+    expect(pickOne(ps, 'a', () => 0)?.id).toBe('b');
+  });
+  it('handles one or none', () => {
+    expect(pickOne([{ id: 'a' }], 'a')?.id).toBe('a');
+    expect(pickOne([], null)).toBeNull();
+  });
+});

@@ -17,7 +17,7 @@ interface Props {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-function otherPopup(o: OtherShop): string {
+export function otherPopup(o: OtherShop): string {
   const osm = `https://www.openstreetmap.org/${o.id}`;
   const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.name} ${o.address}`.trim())}%20${o.lat},${o.lng}`;
   const site = /^https?:\/\//.test(o.website) ? `<a href="${esc(o.website)}" target="_blank" rel="noopener">Website</a> · ` : '';
