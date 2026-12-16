@@ -250,3 +250,24 @@ export function DiscoverMapStatus({ me, locating, onLocate, miles, load, retry, 
     </>
   );
 }
+
+/** Areas mode: says on the map that the area's new shops are still loading, then how many turned up. */
+export function AreaMapStatus({ area, state, newCount, retry }: {
+  area: string; state: 'loading' | 'done' | 'error'; newCount: number; retry: () => void;
+}) {
+  let body;
+  if (state === 'loading') body = <><span class="spinner" aria-hidden="true" />Finding new shops in {area}…</>;
+  else if (state === 'error') body = <>Couldn't search {area}. <button type="button" class="link" onClick={retry}>Retry</button></>;
+  else body = <span><strong>{newCount}</strong> new in {area}</span>;
+  return (
+    <>
+      {state === 'loading' && (
+        <div class="map-busy" data-testid="area-busy" aria-hidden="true">
+          <span class="spinner spinner-lg" />
+          <span>Finding new shops…</span>
+        </div>
+      )}
+      <div class="map-status" role="status" aria-live="polite" data-testid="area-map-status">{body}</div>
+    </>
+  );
+}

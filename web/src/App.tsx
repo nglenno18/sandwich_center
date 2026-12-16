@@ -30,7 +30,7 @@ import { useArea } from './ui/Drill';
 import { areaList, type AreaSort } from './domain/areaList';
 import { otherShopsInArea, pointInArea } from './domain/area';
 import { distanceKm } from './domain/logic';
-import { DiscoverMapStatus, DiscoverPanel, pickDiscover, useDiscover, wishlistShop } from './ui/Discover';
+import { AreaMapStatus, DiscoverMapStatus, DiscoverPanel, pickDiscover, useDiscover, wishlistShop } from './ui/Discover';
 import { MI_TO_KM, snapCenter, wishlistNear, type NewPlace, type RadiusMi } from './domain/nearby';
 
 const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -110,10 +110,14 @@ export function App() {
   const areaWish = useMemo(() => (area && data ? data.data.shops.filter((s) => s.status === 'wishlist' && (s.geography === area
     || (areaLook.boundary && s.lat != null && s.lng != null && pointInArea({ lat: s.lat, lng: s.lng }, areaLook.boundary.geometry)))) : []),
   [area, data, areaLook.boundary]);
-  const areaNew = useMemo<NewPlace[]>(() => (area && data && areaLook.boundary && areaLook.places.state === 'done'
+  const areaFound = useMemo<NewPlace[]>(() => (area && data && areaLook.boundary && areaLook.places.state === 'done'
     ? otherShopsInArea(areaLook.places.value, areaLook.boundary.geometry, data.data.shops).map((o) => ({ ...o, km: me ? distanceKm(me, o) : 0 }))
     : []), [area, data, areaLook.boundary, areaLook.places, me]);
+  // Local spots get pins and the "New here" list; chains are listed apart, without pins.
+  const areaNew = useMemo(() => areaFound.filter((o) => !o.chain), [areaFound]);
+  const areaChains = useMemo(() => areaFound.filter((o) => o.chain), [areaFound]);
 
+  const areaState = !areaLook.boundary || areaLook.places.state === 'loading' ? 'loading' as const : areaLook.places.state;
   const nearbyWish = useMemo(() => (discoverOn && me && data ? wishlistNear(data.data.shops, me, miles) : []), [discoverOn, me, miles, data]);
   const pins = useMemo(() => {
     if (!data) return [];
@@ -226,13 +230,15 @@ export function App() {
           <div class="home-map">
             <MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} onClear={clearShop} me={me}
               onLocate={locateOnMap} locating={locating}
-              discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={area ? `area:${area}` : mapMode} outline={area ? areaLook.boundary : null} />
+              discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={area ? `area:${area}` : mapMode} outline={area ? areaLook.boundary : null}
+              onSaveNew={canEdit ? saveNewPlace : undefined} />
             <MapModes mode={mapMode} onChange={changeMode} />
             {discoverOn && (
               <DiscoverMapStatus me={me} locating={locating} onLocate={locateOnMap} miles={miles} load={discover.load} retry={discover.retry}
                 newCount={discover.places.length} savedCount={nearbyWish.length}
                 onPick={() => pickDiscover(discover.places, nearbyWish, focusPlace, setFocusPlace, onSelect)} />
             )}
+            {area && <AreaMapStatus area={area} state={areaState} newCount={areaNew.length} retry={areaLook.retry} />}
           </div>
           <div class="home-list">
             {discoverOn && (
@@ -248,8 +254,8 @@ export function App() {
               <>
                 <AreaPills areas={areas} active={area} onPick={(a) => { setFocusPlace(null); setPickedArea(a); }} sort={areaSort} setSort={setAreaSort} />
                 {area && (
-                  <AreaContents area={area} views={views} wish={areaWish} others={areaNew}
-                    othersState={!areaLook.boundary || areaLook.places.state === 'loading' ? 'loading' : areaLook.places.state} retry={areaLook.retry}
+                  <AreaContents area={area} views={views} wish={areaWish} others={areaNew} chains={areaChains}
+                    othersState={areaState} retry={areaLook.retry}
                     me={me} selectedShop={selectedShop} onShop={onSelect} onPlace={setFocusPlace} />
                 )}
               </>

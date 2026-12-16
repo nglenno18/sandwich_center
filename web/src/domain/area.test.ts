@@ -74,8 +74,10 @@ describe('other sandwich shops', () => {
     expect(parsed).toEqual([
       { id: 'node/1', name: 'Bari Foods', lat: 41.9, lng: -87.66, kind: 'Deli', address: '1120 West Grand Avenue', website: '' },
       { id: 'way/2', name: 'Banh Mi Spot', lat: 41.901, lng: -87.661, kind: 'Bánh mì', address: '', website: '' },
+      { id: 'node/4', name: 'Sub Hub', lat: 41.9, lng: -87.66, kind: 'Sandwiches', address: '', website: '', chain: true },
+      { id: 'node/5', name: "Jimmy John's", lat: 41.9, lng: -87.66, kind: 'Sandwiches', address: '', website: '', chain: true },
       { id: 'node/6', name: 'Johnnie Beef', lat: 41.9, lng: -87.66, kind: 'Italian beef', address: '', website: '' },
-    ]); // branded and known chains are left out
+    ]); // branded and known chains are kept, marked as chains
   });
   it('keeps real sandwich places and drops cafés and diners that only list sandwiches', () => {
     const keep = (tags: Record<string, string>) => isSandwichPlace({ name: 'X', ...tags });
@@ -89,6 +91,14 @@ describe('other sandwich shops', () => {
     expect(keep({ name: 'Allen Cafe', amenity: 'cafe', cuisine: 'sandwich' })).toBe(false);
     expect(keep({ name: 'Corner Diner', amenity: 'restaurant', cuisine: 'american;breakfast;sandwich' })).toBe(false);
     expect(keep({ name: 'Bean Bar', amenity: 'restaurant', cuisine: 'coffee_shop;sandwich' })).toBe(false);
+    // Wider net for suburbs: beef stands, hot dog stands, sub shops, Italian markets, fast food that lists sandwiches.
+    expect(keep({ name: "Al's Beef", amenity: 'fast_food' })).toBe(true);
+    expect(keep({ name: 'Gina Hot Dogs', amenity: 'fast_food', cuisine: 'hot_dog' })).toBe(true);
+    expect(keep({ name: 'Grandpa Subs', amenity: 'fast_food' })).toBe(true);
+    expect(keep({ name: 'Lucky Italian Market', shop: 'convenience' })).toBe(true);
+    expect(keep({ name: 'Burger Barn', amenity: 'fast_food', cuisine: 'burger;sandwich' })).toBe(true);
+    expect(keep({ name: 'Suburban Grill', amenity: 'restaurant', cuisine: 'american' })).toBe(false);
+    expect(keep({ name: 'Delight Bakery', amenity: 'cafe' })).toBe(false);
   });
   it('normalizes names', () => {
     expect(normalizeName("Rosie's Sidekick Sandwich Shop")).toBe('rosie sidekick sandwich');

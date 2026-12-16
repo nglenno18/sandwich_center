@@ -28,10 +28,10 @@ export function useArea(area: string, shops: Shop[]) {
     setPlaces({ state: 'loading' });
     if (!area) return;
     (async () => {
-      const b = await fetchAreaBoundary(area, areaType, points);
-      if (!live) return;
-      setBoundary(b);
       try {
+        const b = await fetchAreaBoundary(area, areaType, points);
+        if (!live) return;
+        setBoundary(b);
         const found = await fetchSandwichPlaces(b);
         if (live) setPlaces({ state: 'done', value: found });
       } catch (e) {
@@ -55,7 +55,7 @@ function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
     return mapPins(here, views, { showWishlist: showWish });
   }, [shops, area, views, boundary, showWish]);
   const others = useMemo(
-    () => (boundary && places.state === 'done' ? otherShopsInArea(places.value, boundary.geometry, shops) : []),
+    () => (boundary && places.state === 'done' ? otherShopsInArea(places.value.filter((o) => !o.chain), boundary.geometry, shops) : []),
     [boundary, places, shops],
   );
   const eaten = pins.filter((p) => !p.wishlist).length;
