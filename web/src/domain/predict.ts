@@ -6,6 +6,7 @@ export interface Reason {
   label: string;
   effect: number;
   n: number;
+  avg: number; // his average score in this group
 }
 
 export interface Prediction {
@@ -13,11 +14,18 @@ export interface Prediction {
   confidence: 'low' | 'medium' | 'high';
   reasons: Reason[]; // biggest first
   basis: number; // scored sandwiches used
+  base: number; // his average across those sandwiches
+  small: number; // combined effect of reasons too small to list
 }
+
+/** Minimum scored sandwiches at other shops before Claude guesses. */
+export const MIN_BASIS = 3;
 
 /** How many sandwiches a group needs before its average counts half. Small groups pull only a little. */
 const SHRINK = 4;
 const NEAR_KM = 2;
+/** Area, city/suburb and nearby overlap, so together they count a bit less than their sum. */
+const DAMP = 0.8;
 
 interface Row { score: number; shop: Shop; bread: string; meat: string }
 
@@ -25,7 +33,7 @@ function effect(rows: Row[], base: number, keep: (r: Row) => boolean, label: str
   const hit = rows.filter(keep);
   if (!hit.length) return null;
   const dev = hit.reduce((n, r) => n + (r.score - base), 0);
-  return { label, effect: dev / (hit.length + SHRINK), n: hit.length };
+  return { label, effect: dev / (hit.length + SHRINK), n: hit.length, avg: base + dev / hit.length };
 }
 
 /**
@@ -38,7 +46,7 @@ export function predictShopScore(shop: Shop, views: SandwichView[]): Prediction 
   const rows: Row[] = views
     .filter((v) => v.score != null && v.shop && !v.sandwich.homemade && v.shop.shop_id !== shop.shop_id)
     .map((v) => ({ score: v.score!, shop: v.shop!, bread: v.sandwich.bread, meat: v.sandwich.meat }));
-  if (rows.length < 3) return null;
+  if (rows.length < MIN_BASIS) return null;
   const base = rows.reduce((n, r) => n + r.score, 0) / rows.length;
 
   const reasons: Reason[] = [];
@@ -56,17 +64,24 @@ export function predictShopScore(shop: Shop, views: SandwichView[]): Prediction 
   for (const key of ['bread', 'meat'] as const) {
     const values = [...new Set(own.map((v) => v.sandwich[key]).filter((x) => x && x !== 'Other'))];
     const parts = values.map((val) => effect(rows, base, (r) => r[key] === val, val)).filter(Boolean) as Reason[];
-    if (parts.length) add({ label: values.join(', '), effect: parts.reduce((n, p) => n + p.effect, 0) / parts.length, n: parts.reduce((n, p) => n + p.n, 0) });
+    if (parts.length) {
+      const n = parts.reduce((m, p) => m + p.n, 0);
+      add({ label: values.join(', '), effect: parts.reduce((m, p) => m + p.effect, 0) / parts.length, n, avg: parts.reduce((m, p) => m + p.avg * p.n, 0) / n });
+    }
   }
 
-  // Area, city/suburb and nearby overlap, so together they count a bit less than their sum.
-  const total = reasons.reduce((n, r) => n + r.effect, 0) * 0.8;
+  const sum = reasons.reduce((n, r) => n + r.effect, 0);
+  const total = sum * DAMP;
+  // Reasons as they count toward the score, after the overlap trim, so the lines add up.
+  const shown = reasons.map((r) => ({ ...r, effect: r.effect * DAMP })).filter((r) => Math.abs(r.effect) >= 0.05);
   const score = Math.round(Math.min(10, Math.max(1, base + total)) * 10) / 10;
   const evidence = reasons.filter((r) => r.label !== 'Local shops' && r.label !== 'Chains').reduce((n, r) => n + r.n, 0);
   return {
     score,
     confidence: evidence >= 12 ? 'high' : evidence >= 4 ? 'medium' : 'low',
-    reasons: reasons.filter((r) => Math.abs(r.effect) >= 0.05).sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect)),
+    reasons: shown.sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect)),
     basis: rows.length,
+    base,
+    small: total - shown.reduce((n, r) => n + r.effect, 0),
   };
 }

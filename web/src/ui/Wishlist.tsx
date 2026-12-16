@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import type { GeocodeResult, ShopInput } from '../domain/api-types';
 import { sortWishlist } from '../domain/logic';
 import { predictShopScore } from '../domain/predict';
+import { GuessBadge } from './RatingInfo';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
 import { directionsUrl, formatKm } from './format';
 import { href } from './route';
@@ -58,7 +59,7 @@ export function Wishlist({ shops, views = [], me, onNearMe, locating, canEdit, o
               {shop.wishlist_note && <div>{shop.wishlist_note}</div>}
               {(() => {
                 const g = predictShopScore(shop, views);
-                return g && <div class="wish-guess" data-testid="wish-guess">Claude's rating for you: <strong>{g.score.toFixed(1)}</strong> <span class="muted">({g.confidence} confidence)</span></div>;
+                return g && <div class="wish-guess" data-testid="wish-guess"><GuessBadge p={g} name={shop.name} label /></div>;
               })()}
             </div>
             <div class="wish-actions">
