@@ -334,6 +334,7 @@ test('Areas mode: pick an area to see its visits, want-to-trys and new spots', a
   await expect(page.getByTestId('area-new')).toHaveCount(1);
   await expect(page.getByTestId('area-new')).toContainText('Bari Foods');
   await expect(page.locator('.new-pin')).toHaveCount(1);
+  await expect(page.locator('path.area-outline')).toHaveCount(1); // the area is shaded
   // Logan Square has only a want-to-try shop.
   await page.getByTestId('area-pills').getByRole('tab', { name: 'Logan Square' }).click();
   await expect(page.getByTestId('area-wish')).toContainText('Wish Deli');

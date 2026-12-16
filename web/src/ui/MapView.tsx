@@ -3,6 +3,7 @@ import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Pin } from '../domain/logic';
 import type { NewPlace } from '../domain/nearby';
+import type { AreaBoundary } from '../domain/area';
 import type { LatLng } from '../domain/types';
 import { otherPopup } from './AreaMap';
 import { addBasemap } from './basemap';
@@ -17,6 +18,11 @@ export function shortName(name: string, max = 18): string {
 const LABEL_ZOOM = 13;
 const LABEL_MAX_IN_VIEW = 12;
 /** Fit padding that keeps pins clear of the mode switch on top and leaves room for labels on the right. */
+/** fitBounds, but after any zoom animation still running: Leaflet drops a jump made mid-animation. */
+function fitAfterZoom(m: L.Map, b: L.LatLngBounds, opts: L.FitBoundsOptions) {
+  if ((m as unknown as { _animatingZoom?: boolean })._animatingZoom) m.once('zoomend', () => m.fitBounds(b, opts));
+  else m.fitBounds(b, opts);
+}
 const LABEL_ROOM = { paddingTopLeft: [36, 64] as L.PointTuple, paddingBottomRight: [96, 28] as L.PointTuple };
 
 const CHICAGO: L.LatLngTuple = [41.88, -87.75];
@@ -39,9 +45,11 @@ interface Props {
   onPlace?: (id: string) => void;
   /** Which set of pins is showing; when it changes (e.g. "Want to try" turned on) the map zooms to fit them. */
   fitKey?: string;
+  /** Areas mode: the selected area's outline, shaded. */
+  outline?: AreaBoundary | null;
 }
 
-export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '' }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -139,7 +147,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     fitKeyRef.current = fitKey;
     // "Find something new" (fitKey 'new') fits its own circle instead; an area also fits its new places once they load.
     if (pins.length && (!fitted.current || (switched && fitKey !== 'new'))) {
-      m.fitBounds(L.latLngBounds(pins.map((p) => [p.lat, p.lng] as L.LatLngTuple)), { ...LABEL_ROOM, maxZoom: fitted.current ? 14 : 13, animate: !fitKey.startsWith('area:') });
+      fitAfterZoom(m, L.latLngBounds(pins.map((p) => [p.lat, p.lng] as L.LatLngTuple)), { ...LABEL_ROOM, maxZoom: fitted.current ? 14 : 13, animate: !fitKey.startsWith('area:') });
       fitted.current = true;
     }
     updateLabelsRef.current();
@@ -175,7 +183,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     circleLayer.current = L.circle([discover.center.lat, discover.center.lng], {
       radius: discover.km * 1000, color: '#1a1a1a', weight: 1.5, dashArray: '6 6', fill: false, interactive: false, className: 'discover-circle',
     }).addTo(m);
-    m.fitBounds(circleLayer.current.getBounds(), { padding: [12, 12] });
+    fitAfterZoom(m, circleLayer.current.getBounds(), { padding: [12, 12] });
     circleLayer.current.getElement()?.classList.toggle('discover-searching', discover.searching);
   }, [circleKey]); // redraw and refit only when the circle moves, not when places change
 
@@ -183,6 +191,23 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
   useEffect(() => {
     circleLayer.current?.getElement()?.classList.toggle('discover-searching', searching);
   }, [searching, circleKey]);
+
+  const outlineLayer = useRef<L.GeoJSON | null>(null);
+  useEffect(() => {
+    const m = map.current;
+    outlineLayer.current?.remove();
+    outlineLayer.current = null;
+    if (!m || !outline) return;
+    outlineLayer.current = L.geoJSON({ type: 'Feature', properties: {}, geometry: outline.geometry } as GeoJSON.Feature, {
+      style: { color: '#1a1a1a', weight: 2, opacity: 0.9, fillColor: '#808080', fillOpacity: 0.15, dashArray: outline.approximate ? '6 6' : undefined, className: 'area-outline' },
+      interactive: false,
+    }).addTo(m);
+    outlineLayer.current.bringToBack();
+    // Take in the whole area, and any of its pins outside the outline.
+    const b = outlineLayer.current.getBounds();
+    layer.current?.eachLayer((l) => { if ('getLatLng' in l) b.extend((l as L.Marker).getLatLng()); });
+    fitAfterZoom(m, b, { ...LABEL_ROOM, maxZoom: 15, animate: false });
+  }, [outline]);
 
   const newPlaces = discover?.places;
   useEffect(() => {
@@ -204,10 +229,10 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     updateLabelsRef.current();
     // In Areas mode, take in the area's new places too once they arrive.
     const m = map.current;
-    if (m && fitKeyRef.current.startsWith('area:') && newPlaces?.length) {
+    if (m && fitKeyRef.current.startsWith('area:') && newPlaces?.length && !outlineLayer.current) { // the outline already framed them
       const pts: L.LatLng[] = [];
       for (const lg of [layer.current, g]) lg?.eachLayer((l) => { if ('getLatLng' in l) pts.push((l as L.Marker).getLatLng()); });
-      if (pts.length) m.fitBounds(L.latLngBounds(pts), { ...LABEL_ROOM, maxZoom: 15, animate: false }); // two animated fits in a row can leave pins undrawn
+      if (pts.length) fitAfterZoom(m, L.latLngBounds(pts), { ...LABEL_ROOM, maxZoom: 15, animate: false }); // two animated fits in a row can leave pins undrawn
     }
   }, [newPlaces]);
 
