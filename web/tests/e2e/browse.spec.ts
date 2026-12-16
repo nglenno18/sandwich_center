@@ -61,11 +61,13 @@ test('near me sorts by distance (R17)', async ({ page, context }) => {
 
 test('detail shows visits, trend and compare links (R18, R20, R21)', async ({ page }) => {
   await page.getByTestId('card').filter({ hasText: 'Club' }).click();
-  await expect(page.getByRole('heading', { name: 'Club', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: "J.P. Graham's", level: 1 })).toBeVisible();
+  await expect(page.locator('.detail-sandwich')).toHaveText('Club');
   await expect(page.getByTestId('visit')).toHaveCount(2);
   await expect(page.getByRole('heading', { name: 'Score over time' })).toBeVisible();
-  await page.getByRole('link', { name: /Turkey · Red Star/ }).click();
-  await expect(page.getByRole('heading', { name: 'Turkey', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: /Red Star · Turkey/ }).click();
+  await expect(page.getByRole('heading', { name: 'Red Star', level: 1 })).toBeVisible();
+  await expect(page.locator('.detail-sandwich')).toHaveText('Turkey');
 });
 
 test('read-only: no edit controls when signed out (R29)', async ({ page }) => {
@@ -142,13 +144,19 @@ test('clicking a shop pin opens a floating card with every sandwich from that sh
   await page.getByRole('button', { name: /^Bread/ }).click();
   await page.getByTestId('panel-bread').getByRole('checkbox', { name: 'Baguette', exact: true }).check();
   await expect(page.getByTestId('card')).toHaveCount(1);
-  await page.locator('path.pin:not(.pin-wishlist)').first().click();
+  await expect(page.locator('path.pin')).toHaveCount(2); // map has redrawn for the filter: Red Star + wishlist
+  const pin = page.locator('path.pin:not(.pin-wishlist)');
+  await pin.scrollIntoViewIfNeeded();
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  await pin.click();
   const card = page.getByTestId('shop-card');
   await expect(card).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore); // the card pops up; the list stays put
   await expect(card.getByRole('heading', { name: 'Red Star' })).toBeVisible();
   await expect(card.getByTestId('shop-item')).toHaveText([/Italian/, /Turkey/]); // best score first
   await card.getByTestId('shop-item').filter({ hasText: 'Turkey' }).click();
-  await expect(page.getByRole('heading', { name: 'Turkey', level: 1 })).toBeVisible();
+  await expect(page.locator('.detail-sandwich')).toHaveText('Turkey');
 });
 
 test('shop card closes with the close button and Escape; wishlist shops show their note', async ({ page }) => {

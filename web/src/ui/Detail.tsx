@@ -31,11 +31,10 @@ export function Detail({ v, all, canEdit }: { v: SandwichView; all: SandwichView
       )}
       <header class="detail-head">
         <div>
-          <h1>{s.name}</h1>
+          <h1>{s.homemade ? 'Homemade' : v.shop?.name}</h1>
+          <p class="detail-sandwich">{s.name}</p>
           <p class="muted">
-            {s.homemade ? 'Homemade' : v.shop?.name}
-            {v.shop?.geography ? ` · ${v.shop.geography}` : ''}
-            {v.shop?.chain === 'chain' ? ' · Chain' : v.shop ? ' · Local' : ''}
+            {[v.shop?.geography, v.shop ? (v.shop.chain === 'chain' ? 'Chain' : 'Local') : ''].filter(Boolean).join(' · ')}
           </p>
         </div>
         <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
@@ -88,7 +87,7 @@ export function Detail({ v, all, canEdit }: { v: SandwichView; all: SandwichView
           <h2>Compared to</h2>
           <ul>
             {compares.map((c) => (
-              <li key={c.sandwich.sandwich_id}><a href={href({ name: 'sandwich', id: c.sandwich.sandwich_id })}>{c.sandwich.name} · {c.shop?.name ?? 'Homemade'}</a></li>
+              <li key={c.sandwich.sandwich_id}><a href={href({ name: 'sandwich', id: c.sandwich.sandwich_id })}>{c.shop?.name ?? 'Homemade'} · {c.sandwich.name}</a></li>
             ))}
             {s.compare_text && <li>{s.compare_text}</li>}
           </ul>
