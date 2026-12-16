@@ -54,3 +54,13 @@ export function pickOne<T extends { id: string }>(places: T[], lastId: string | 
   const pool = places.length > 1 ? places.filter((p) => p.id !== lastId) : places;
   return pool.length ? pool[Math.floor(rand() * pool.length)] : null;
 }
+
+/** His want-to-try shops inside the search circle, nearest first. */
+export function wishlistNear(shops: Shop[], me: LatLng, miles: number): { shop: Shop; km: number }[] {
+  const km = miles * MI_TO_KM;
+  return shops
+    .filter((s) => s.status === 'wishlist' && s.lat != null && s.lng != null)
+    .map((shop) => ({ shop, km: distanceKm(me, { lat: shop.lat!, lng: shop.lng! }) }))
+    .filter((s) => s.km <= km)
+    .sort((a, b) => a.km - b.km);
+}

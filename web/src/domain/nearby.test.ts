@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OtherShop } from './area';
-import { newPlacesNear, pickOne, searchArea, snapCenter } from './nearby';
+import { newPlacesNear, pickOne, searchArea, snapCenter, wishlistNear } from './nearby';
 import type { Shop } from './types';
 
 const me = { lat: 41.9, lng: -87.67 };
@@ -46,5 +46,12 @@ describe('pickOne', () => {
   it('handles one or none', () => {
     expect(pickOne([{ id: 'a' }], 'a')?.id).toBe('a');
     expect(pickOne([], null)).toBeNull();
+  });
+});
+
+describe('wishlistNear', () => {
+  it('keeps only want-to-try shops inside the radius', () => {
+    const shops = [shop('Near Wish', 41.905, -87.67, 'wishlist'), shop('Far Wish', 41.99, -87.67, 'wishlist'), shop('Eaten', 41.9, -87.67)];
+    expect(wishlistNear(shops, me, 1).map((s) => s.shop.name)).toEqual(['Near Wish']);
   });
 });

@@ -4,7 +4,7 @@ import type { GeocodeResult, ShopInput } from '../domain/api-types';
 import type { OtherShop } from '../domain/area';
 import { newPlacesNear, pickOne, RADII_MI, searchArea, type NewPlace, type RadiusMi } from '../domain/nearby';
 import type { LatLng, Shop } from '../domain/types';
-import { formatKm } from './format';
+import { directionsUrl, formatKm } from './format';
 
 type Load = { state: 'idle' } | { state: 'loading' } | { state: 'done'; found: OtherShop[] } | { state: 'error'; message: string };
 
@@ -62,6 +62,9 @@ interface Props {
   error: string;
   retry: () => void;
   places: NewPlace[];
+  /** His want-to-try shops inside the circle. */
+  saved: { shop: Shop; km: number }[];
+  onShop: (shopId: string) => void;
   focusId: string | null;
   setFocus: (id: string | null) => void;
   canEdit: boolean;
@@ -69,10 +72,17 @@ interface Props {
   onClose: () => void;
 }
 
-export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, focusId, setFocus, canEdit, onSave, onClose }: Props) {
+export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, focusId, setFocus, canEdit, onSave, onClose }: Props) {
   const [saving, setSaving] = useState<string | null>(null);
   const [saveError, setSaveError] = useState('');
   const focused = places.find((p) => p.id === focusId) ?? null;
+  const focusedSaved = saved.find((w) => `shop:${w.shop.shop_id}` === focusId) ?? null;
+  const pickPool = [...places.map((p) => ({ id: p.id })), ...saved.map((w) => ({ id: `shop:${w.shop.shop_id}` }))];
+  const pick = () => {
+    const id = pickOne(pickPool, focusId)?.id ?? null;
+    setFocus(id);
+    if (id?.startsWith('shop:')) onShop(id.slice(5));
+  };
 
   const save = async (o: NewPlace) => {
     if (!onSave) return;
@@ -99,6 +109,18 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
     </>
   );
 
+  const savedRow = ({ shop, km }: { shop: Shop; km: number }) => (
+    <>
+      <div>
+        <strong>{shop.name}</strong>
+        <div class="muted small">{['On your want-to-try list', formatKm(km), shop.wishlist_note].filter(Boolean).join(' · ')}</div>
+      </div>
+      <div class="discover-actions">
+        <a href={directionsUrl(shop)} target="_blank" rel="noopener noreferrer">Map</a>
+      </div>
+    </>
+  );
+
   return (
     <section class="discover" data-testid="discover" aria-label="Find something new">
       <div class="discover-head">
@@ -111,9 +133,8 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
             <button key={m} type="button" class={m === miles ? 'on' : undefined} aria-pressed={m === miles} onClick={() => setMiles(m)}>{m} mi</button>
           ))}
         </div>
-        {places.length > 0 && (
-          <button type="button" class="button" data-testid="discover-pick"
-            onClick={() => setFocus(pickOne(places, focusId)?.id ?? null)}>🎲 Pick one for me</button>
+        {pickPool.length > 0 && (
+          <button type="button" class="button" data-testid="discover-pick" onClick={pick}>🎲 Pick one for me</button>
         )}
       </div>
       <p class="muted small" data-testid="discover-status">
@@ -121,13 +142,21 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
         {me && load === 'loading' && 'Looking for sandwich shops and delis around you…'}
         {me && load === 'error' && <>Couldn't search: {error} <button type="button" class="link" onClick={retry}>Retry</button></>}
         {me && load === 'done' && (places.length
-          ? `${places.length} local spot${places.length === 1 ? '' : 's'} within ${miles} mi you haven't tried or saved.`
-          : `Nothing new within ${miles} mi.${miles < RADII_MI[RADII_MI.length - 1] ? ' Try a wider circle.' : ''}`)}
+          ? `${places.length} local spot${places.length === 1 ? '' : 's'} within ${miles} mi you haven't tried or saved`
+          : `Nothing new within ${miles} mi`)}
+        {me && load === 'done' && (saved.length ? `, plus ${saved.length} from your want-to-try list.` : '.')}
+        {me && load === 'done' && !places.length && !saved.length && miles < RADII_MI[RADII_MI.length - 1] && ' Try a wider circle.'}
       </p>
       {focused && (
         <div class="discover-pick" data-testid="discover-focus">
           <span class="muted small">Try this one</span>
           {row(focused)}
+        </div>
+      )}
+      {focusedSaved && (
+        <div class="discover-pick" data-testid="discover-focus">
+          <span class="muted small">Try this one</span>
+          {savedRow(focusedSaved)}
         </div>
       )}
       {saveError && <p class="error" role="alert">{saveError}</p>}
@@ -141,8 +170,21 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
           ))}
         </ul>
       )}
+      {saved.length > 0 && (
+        <>
+          <h3 class="discover-sub">From your want-to-try list</h3>
+          <ul class="discover-list">
+            {saved.map((w) => (
+              <li key={w.shop.shop_id} class={`discover-item${`shop:${w.shop.shop_id}` === focusId ? ' discover-item-on' : ''}`} data-testid="discover-saved"
+                onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) { setFocus(`shop:${w.shop.shop_id}`); onShop(w.shop.shop_id); } }}>
+                {savedRow(w)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {load === 'done' && (
-        <p class="muted small">Local spots only, chains left out. From OpenStreetMap, so some may be missing or closed.</p>
+        <p class="muted small">New spots are local only, with chains left out. They come from OpenStreetMap, so some may be missing or closed.</p>
       )}
     </section>
   );
