@@ -13,7 +13,8 @@ import { ShopCard, shopSandwiches } from './ShopCard';
 
 type Load<T> = { state: 'loading' } | { state: 'done'; value: T } | { state: 'error'; message: string };
 
-function useArea(area: string, shops: Shop[]) {
+/** An area's outline and the other sandwich places in it. Pass an empty area to skip the lookups. */
+export function useArea(area: string, shops: Shop[]) {
   const [boundary, setBoundary] = useState<AreaBoundary | null>(null);
   const [places, setPlaces] = useState<Load<OtherShop[]>>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -23,7 +24,9 @@ function useArea(area: string, shops: Shop[]) {
 
   useEffect(() => {
     let live = true;
+    setBoundary(null);
     setPlaces({ state: 'loading' });
+    if (!area) return;
     (async () => {
       const b = await fetchAreaBoundary(area, areaType, points);
       if (!live) return;

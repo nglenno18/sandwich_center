@@ -16,6 +16,8 @@ export function shortName(name: string, max = 18): string {
 /** Name labels show once zoomed in, or whenever few enough pins are on screen to stay readable. */
 const LABEL_ZOOM = 13;
 const LABEL_MAX_IN_VIEW = 12;
+/** Fit padding that keeps pins clear of the mode switch on top and leaves room for labels on the right. */
+const LABEL_ROOM = { paddingTopLeft: [36, 64] as L.PointTuple, paddingBottomRight: [96, 28] as L.PointTuple };
 
 const CHICAGO: L.LatLngTuple = [41.88, -87.75];
 /** Zoom for "show me where I am": a few blocks around you, street names visible. */
@@ -135,9 +137,9 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     }
     const switched = fitKey !== fitKeyRef.current;
     fitKeyRef.current = fitKey;
-    // "Find something new" (fitKey 'new') fits its own circle instead.
+    // "Find something new" (fitKey 'new') fits its own circle instead; an area also fits its new places once they load.
     if (pins.length && (!fitted.current || (switched && fitKey !== 'new'))) {
-      m.fitBounds(L.latLngBounds(pins.map((p) => [p.lat, p.lng] as L.LatLngTuple)), { padding: [32, 32], maxZoom: fitted.current ? 14 : 13 });
+      m.fitBounds(L.latLngBounds(pins.map((p) => [p.lat, p.lng] as L.LatLngTuple)), { ...LABEL_ROOM, maxZoom: fitted.current ? 14 : 13, animate: !fitKey.startsWith('area:') });
       fitted.current = true;
     }
     updateLabelsRef.current();
@@ -169,7 +171,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     const m = map.current;
     circleLayer.current?.remove();
     circleLayer.current = null;
-    if (!m || !discover) return;
+    if (!m || !discover || discover.km <= 0) return; // no circle: an area's places, not a radius search
     circleLayer.current = L.circle([discover.center.lat, discover.center.lng], {
       radius: discover.km * 1000, color: '#1a1a1a', weight: 1.5, dashArray: '6 6', fill: false, interactive: false, className: 'discover-circle',
     }).addTo(m);
@@ -200,6 +202,13 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       newMarkers.current.set(o.id, marker);
     }
     updateLabelsRef.current();
+    // In Areas mode, take in the area's new places too once they arrive.
+    const m = map.current;
+    if (m && fitKeyRef.current.startsWith('area:') && newPlaces?.length) {
+      const pts: L.LatLng[] = [];
+      for (const lg of [layer.current, g]) lg?.eachLayer((l) => { if ('getLatLng' in l) pts.push((l as L.Marker).getLatLng()); });
+      if (pts.length) m.fitBounds(L.latLngBounds(pts), { ...LABEL_ROOM, maxZoom: 15, animate: false }); // two animated fits in a row can leave pins undrawn
+    }
   }, [newPlaces]);
 
   useEffect(() => {
