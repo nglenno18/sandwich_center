@@ -102,3 +102,22 @@ test('another Google account stays read-only (R29)', async ({ page }) => {
   await expect(page.getByText('Sign in as the owner')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Log a sandwich' })).toHaveCount(0);
 });
+
+test('owner saves a new nearby spot to want-to-try, with its area from the address lookup', async ({ page, context }) => {
+  const posts: Record<string, unknown>[] = [];
+  await signedIn(page, (body) => {
+    posts.push(body);
+    if (body.action === 'geocode') return { ok: true, lat: 41.9001, lng: -87.6601, formatted_address: '1120 W Grand Ave, Chicago, IL', neighborhood: 'West Town', locality: 'Chicago' };
+    if (body.action === 'saveShop') return { ok: true, shop_id: 'bari-foods' };
+    return { ok: true, email: 'owner@example.com' };
+  });
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
+  await page.goto('/');
+  await page.getByTestId('discover-toggle').click();
+  await page.getByTestId('discover-item').getByTestId('discover-save').click();
+  await expect.poll(() => posts.find((p) => p.action === 'saveShop')).toMatchObject({
+    data: { name: 'Bari Foods', status: 'wishlist', chain: 'local', lat: 41.9, lng: -87.66, address: '1120 W Grand Ave', geography: 'West Town', area_type: 'chicago' },
+  });
+  expect(posts.find((p) => p.action === 'geocode')).toMatchObject({ data: { query: '41.9,-87.66' } });
+});

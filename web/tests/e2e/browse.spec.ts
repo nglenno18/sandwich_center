@@ -187,3 +187,22 @@ test('home map Areas toggle shades areas and filters the list by tapping one', a
   await page.getByTestId('areas-toggle').click();
   await expect(page.locator('path.area')).toHaveCount(0);
 });
+
+test('find something new lists local spots near him that are not on his lists', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
+  await page.getByTestId('discover-toggle').click();
+  await expect(page.getByTestId('discover-toggle')).toHaveAttribute('aria-pressed', 'true');
+  // Bari Foods is new; Red Star is already logged and Jimmy John's is a chain.
+  await expect(page.getByTestId('discover-status')).toContainText('1 local spot within 1 mi');
+  await expect(page.getByTestId('discover-item')).toHaveCount(1);
+  await expect(page.getByTestId('discover-item')).toContainText('Bari Foods');
+  await expect(page.locator('path.pin-new')).toHaveCount(1);
+  await expect(page.locator('path.discover-circle')).toHaveCount(1);
+  await page.getByTestId('discover-pick').click();
+  await expect(page.getByTestId('discover-focus')).toContainText('Bari Foods');
+  await expect(page.getByTestId('discover-save')).toHaveCount(0); // viewers can't save
+  await page.getByTestId('discover-toggle').click();
+  await expect(page.getByTestId('discover')).toHaveCount(0);
+  await expect(page.locator('path.pin-new')).toHaveCount(0);
+});

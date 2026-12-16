@@ -3,7 +3,9 @@ import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'preact/hooks';
 import type { AreaShape } from '../data/areas';
 import type { Pin } from '../domain/logic';
+import type { NewPlace } from '../domain/nearby';
 import type { LatLng } from '../domain/types';
+import { otherPopup, OTHER_COLOR } from './AreaMap';
 import { addBasemap } from './basemap';
 import { scoreColor } from './format';
 
@@ -20,9 +22,13 @@ interface Props {
   areas?: AreaShape[];
   activeArea?: string | null;
   onArea?: (name: string) => void;
+  /** "Find something new": the search circle and the new places in it, as small grey dots. */
+  discover?: { center: LatLng; km: number; places: NewPlace[] } | null;
+  focusPlace?: string | null;
+  onPlace?: (id: string) => void;
 }
 
-export function MapView({ pins, selectedShop, onSelect, onClear, me, areas = [], activeArea = null, onArea }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me, areas = [], activeArea = null, onArea, discover = null, focusPlace = null, onPlace }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -30,6 +36,10 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, areas = [],
   const areaRef = useRef(onArea);
   areaRef.current = onArea;
   const meLayer = useRef<L.CircleMarker | null>(null);
+  const newLayer = useRef<L.LayerGroup | null>(null);
+  const newMarkers = useRef(new Map<string, L.CircleMarker>());
+  const placeRef = useRef(onPlace);
+  placeRef.current = onPlace;
   const fitted = useRef(false);
   const clearRef = useRef(onClear);
   clearRef.current = onClear;
@@ -39,6 +49,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, areas = [],
     const m = L.map(el.current, { zoomControl: true, attributionControl: true }).setView(CHICAGO, 10);
     addBasemap(m);
     areaLayer.current = L.layerGroup().addTo(m); // added first so pins draw on top
+    newLayer.current = L.layerGroup().addTo(m);
     layer.current = L.layerGroup().addTo(m);
     m.on('click', () => clearRef.current?.());
     map.current = m;
@@ -107,6 +118,43 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, areas = [],
         .addTo(m);
     }
   }, [me]);
+
+  const circleKey = discover ? `${discover.center.lat},${discover.center.lng},${discover.km}` : '';
+  const circleLayer = useRef<L.Circle | null>(null);
+  useEffect(() => {
+    const m = map.current;
+    circleLayer.current?.remove();
+    circleLayer.current = null;
+    if (!m || !discover) return;
+    circleLayer.current = L.circle([discover.center.lat, discover.center.lng], {
+      radius: discover.km * 1000, color: '#1a1a1a', weight: 1.5, dashArray: '6 6', fill: false, interactive: false, className: 'discover-circle',
+    }).addTo(m);
+    m.fitBounds(circleLayer.current.getBounds(), { padding: [12, 12] });
+  }, [circleKey]); // redraw and refit only when the circle moves, not when places change
+
+  const newPlaces = discover?.places;
+  useEffect(() => {
+    const g = newLayer.current;
+    if (!g) return;
+    g.clearLayers();
+    newMarkers.current.clear();
+    for (const o of newPlaces ?? []) {
+      const marker = L.circleMarker([o.lat, o.lng], { radius: 6, color: '#fff', weight: 1.5, fillColor: OTHER_COLOR, fillOpacity: 0.95, className: 'pin pin-other pin-new' })
+        .bindTooltip(o.name, { direction: 'top', offset: [0, -4] })
+        .bindPopup(otherPopup(o))
+        .on('click', (e) => { L.DomEvent.stopPropagation(e); placeRef.current?.(o.id); })
+        .addTo(g);
+      newMarkers.current.set(o.id, marker);
+    }
+  }, [newPlaces]);
+
+  useEffect(() => {
+    const m = map.current;
+    const marker = focusPlace ? newMarkers.current.get(focusPlace) : undefined;
+    if (!m || !marker) return;
+    marker.bringToFront().openPopup();
+    if (!m.getBounds().pad(-0.1).contains(marker.getLatLng())) m.panTo(marker.getLatLng());
+  }, [focusPlace, newPlaces]);
 
   return <div ref={el} class="map" role="region" aria-label="Map of sandwich shops" data-testid="map" />;
 }
