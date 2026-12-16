@@ -1,17 +1,22 @@
 import {
-  areaQuery, circleAround, geometryBbox, overpassQuery, parseOverpass, pickBoundary,
+  areaQuery, matchCityNeighborhood, circleAround, geometryBbox, overpassQuery, parseOverpass, pickBoundary,
   type AreaBoundary, type OtherShop,
 } from '../domain/area';
 import type { LatLng, Shop } from '../domain/types';
 
 /**
- * Free OpenStreetMap services, no key needed. Both ask for light use, so answers are cached
+ * Chicago neighborhoods use the City of Chicago's official boundaries (98 neighborhoods, bundled and
+ * loaded only when needed), since OpenStreetMap has no outline for many of them (Bucktown, Wrigleyville).
+ * Everything else uses free OpenStreetMap services, no key needed. Both ask for light use, so answers are cached
  * on the device for a week and each area costs at most one call to each.
  *   Nominatim (area outlines): https://operations.osmfoundation.org/policies/nominatim/
  *   Overpass (shops in the area): https://wiki.openstreetmap.org/wiki/Overpass_API
  */
 export const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
 export const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+/** A second public Overpass server, tried when the main one is busy or down. */
+export const OVERPASS_MIRROR_URL = 'https://overpass.kumi.systems/api/interpreter';
+export const CITY_SOURCE = 'City of Chicago neighborhood boundaries';
 const WEEK = 7 * 24 * 3600 * 1000;
 const PREFIX = 'sandwich-log:osm:v1:';
 
@@ -36,11 +41,33 @@ function remember(key: string, value: unknown, storage: Storage | undefined) {
 
 const defaultStorage = () => (typeof localStorage === 'undefined' ? undefined : localStorage);
 
-/** The area's outline from OpenStreetMap, or a circle around his shops when none fits. Never throws. */
+type CityOutlines = Record<string, AreaBoundary['geometry']>;
+const loadCity = async (): Promise<CityOutlines> => (await import('./chicago-neighborhoods.json')).default as unknown as CityOutlines;
+
+/** The official outline for a Chicago neighborhood, if the city has one by that name near his shops. */
+export async function cityBoundary(area: string, shopPoints: LatLng[], load: () => Promise<CityOutlines> = loadCity): Promise<AreaBoundary | null> {
+  try {
+    const outlines = await load();
+    const name = matchCityNeighborhood(area, Object.keys(outlines));
+    return name ? pickBoundary([{ geojson: outlines[name], display_name: `${name} · ${CITY_SOURCE}` }], shopPoints) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The area's outline: the city's for Chicago neighborhoods, otherwise OpenStreetMap's,
+ * otherwise a circle around his shops. Never throws.
+ */
 export async function fetchAreaBoundary(
   area: string, areaType: Shop['area_type'], shopPoints: LatLng[],
   fetchFn: typeof fetch = fetch, storage: Storage | undefined = defaultStorage(),
+  loadCityOutlines: () => Promise<CityOutlines> = loadCity,
 ): Promise<AreaBoundary> {
+  if (areaType !== 'suburb') {
+    const city = await cityBoundary(area, shopPoints, loadCityOutlines);
+    if (city) return city;
+  }
   const q = areaQuery(area, areaType);
   const fallback: AreaBoundary = { geometry: circleAround(shopPoints), approximate: true, source: '' };
   const hit = cached<AreaBoundary | 'none'>(`area:${q}`, storage);
@@ -65,12 +92,21 @@ export async function fetchSandwichPlaces(
   const query = overpassQuery(geometryBbox(boundary.geometry));
   const hit = cached<OtherShop[]>(`shops:${query}`, storage);
   if (hit) return hit;
-  const res = await fetchFn(OVERPASS_URL, {
+  const ask = (url: string) => fetchFn(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ data: query }).toString(),
   });
-  if (!res.ok) throw new Error(res.status === 429 ? 'The map service is busy. Try again in a minute.' : `Map service error ${res.status}`);
+  let res: Response | null = null;
+  for (const url of [OVERPASS_URL, OVERPASS_MIRROR_URL]) {
+    try {
+      res = await ask(url);
+      if (res.ok) break;
+    } catch (e) {
+      if (url === OVERPASS_MIRROR_URL) throw e;
+    }
+  }
+  if (!res?.ok) throw new Error(res?.status === 429 ? 'The map service is busy. Try again in a minute.' : `Map service error ${res?.status ?? ''}`.trim());
   const places = parseOverpass(await res.json());
   remember(`shops:${query}`, places, storage);
   return places;

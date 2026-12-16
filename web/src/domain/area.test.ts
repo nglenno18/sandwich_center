@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import chicago from '../data/chicago-neighborhoods.json';
 import {
-  areaQuery, circleAround, geometryBbox, normalizeName, otherShopsInArea, overpassQuery, parseOverpass, pickBoundary, pointInArea,
+  areaQuery, matchCityNeighborhood, circleAround, geometryBbox, normalizeName, otherShopsInArea, overpassQuery, parseOverpass, pickBoundary, pointInArea,
   type AreaGeometry, type OtherShop,
 } from './area';
 import { fixture } from './fixtures';
@@ -56,6 +57,8 @@ describe('other sandwich shops', () => {
     expect(q).toContain('(41.88000,-87.69000,41.91000,-87.65000)');
     expect(q).toContain('"shop"="deli"');
     expect(q).toContain('out center tags');
+    expect(q).toContain('italian_beef');
+    expect(q).not.toMatch(/potbelly|brand/i);
   });
   it('parses nodes and ways, skipping unnamed places', () => {
     const parsed = parseOverpass({
@@ -63,12 +66,16 @@ describe('other sandwich shops', () => {
         { type: 'node', id: 1, lat: 41.9, lon: -87.66, tags: { name: 'Bari Foods', shop: 'deli', 'addr:housenumber': '1120', 'addr:street': 'West Grand Avenue' } },
         { type: 'way', id: 2, center: { lat: 41.901, lon: -87.661 }, tags: { name: 'Banh Mi Spot', amenity: 'fast_food', cuisine: 'vietnamese;banh_mi' } },
         { type: 'node', id: 3, lat: 41.9, lon: -87.66, tags: { shop: 'deli' } },
+        { type: 'node', id: 4, lat: 41.9, lon: -87.66, tags: { name: 'Sub Hub', amenity: 'fast_food', brand: 'Sub Hub', cuisine: 'sandwich' } },
+        { type: 'node', id: 5, lat: 41.9, lon: -87.66, tags: { name: "Jimmy John's", amenity: 'fast_food', cuisine: 'sandwich' } },
+        { type: 'node', id: 6, lat: 41.9, lon: -87.66, tags: { name: 'Johnnie Beef', amenity: 'fast_food', cuisine: 'italian_beef' } },
       ],
     });
     expect(parsed).toEqual([
       { id: 'node/1', name: 'Bari Foods', lat: 41.9, lng: -87.66, kind: 'Deli', address: '1120 West Grand Avenue', website: '' },
       { id: 'way/2', name: 'Banh Mi Spot', lat: 41.901, lng: -87.661, kind: 'Bánh mì', address: '', website: '' },
-    ]);
+      { id: 'node/6', name: 'Johnnie Beef', lat: 41.9, lng: -87.66, kind: 'Italian beef', address: '', website: '' },
+    ]); // branded and known chains are left out
   });
   it('normalizes names', () => {
     expect(normalizeName("Rosie's Sidekick Sandwich Shop")).toBe('rosie sidekick sandwich');
@@ -86,5 +93,21 @@ describe('other sandwich shops', () => {
       other({ id: 'node/8', name: 'Wish Deli' }), // on his wishlist
     ];
     expect(otherShopsInArea(found, square, fixture.shops).map((o) => o.id)).toEqual(['node/5', 'node/7']);
+  });
+});
+
+describe('Chicago neighborhood outlines', () => {
+  const names = Object.keys(chicago);
+  it('has the city neighborhoods he logs, under his spelling', () => {
+    for (const a of ['Bucktown', 'Wicker Park', 'Wrigleyville', 'West Loop', 'Greektown', 'Old Town', 'River North', 'Lincoln Park', 'Logan Square', 'West Town', 'Loop', 'Uptown']) {
+      expect(matchCityNeighborhood(a, names), a).toBe(a);
+    }
+    expect(matchCityNeighborhood('Lakeview', names)).toBe('Lake View');
+    expect(matchCityNeighborhood('Darien', names)).toBeNull();
+  });
+  it('Bucktown outline contains a Bucktown address (Damen & Webster)', () => {
+    const g = (chicago as unknown as Record<string, AreaGeometry>).Bucktown;
+    expect(pointInArea({ lat: 41.9214, lng: -87.6778 }, g)).toBe(true);
+    expect(pointInArea({ lat: 41.9095, lng: -87.6776 }, g)).toBe(false); // Wicker Park, south of Bloomingdale
   });
 });

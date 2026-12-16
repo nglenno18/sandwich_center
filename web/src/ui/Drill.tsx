@@ -70,7 +70,7 @@ function AreaSection({ area, shops, views, onSelect }: { area: string; shops: Sh
       </p>
       {places.state === 'done' && (
         <details class="others" data-testid="other-shops">
-          <summary>{others.length ? `${others.length} other sandwich shop${others.length === 1 ? '' : 's'} here` : 'No other sandwich shops found here'}</summary>
+          <summary>{others.length ? `${others.length} other local sandwich shop${others.length === 1 ? '' : 's'} here` : 'No other local sandwich shops found here'}</summary>
           <ul>
             {others.map((o) => (
               <li key={o.id}>
@@ -79,7 +79,7 @@ function AreaSection({ area, shops, views, onSelect }: { area: string; shops: Sh
               </li>
             ))}
           </ul>
-          <p class="muted small">From OpenStreetMap, where places are tagged as delis or sandwich shops. Some may be missing or closed.</p>
+          <p class="muted small">Local spots only: chains are left out. From OpenStreetMap, where places are tagged as delis or sandwich shops or have sandwich words in their name, so some may be missing or closed.</p>
         </details>
       )}
     </>

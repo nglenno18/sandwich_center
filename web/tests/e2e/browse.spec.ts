@@ -118,14 +118,21 @@ test('an area opens a shaded map with his shops and other sandwich shops', async
   await expect(map.locator('path.leaflet-interactive').first()).toBeVisible();
   await expect(map.locator('path.pin:not(.pin-other)')).toHaveCount(1); // Red Star
   await expect(map.locator('path.pin-other')).toHaveCount(1); // Bari Foods; the Red Star listing is his own shop
-  await expect(page.getByTestId('other-shops')).toContainText('1 other sandwich shop here');
+  await expect(page.getByTestId('other-shops')).toContainText('1 other local sandwich shop here');
   await page.getByTestId('other-shops').locator('summary').click();
   await expect(page.getByTestId('other-shops')).toContainText('Bari Foods');
   await expect(page.getByTestId('card')).toHaveCount(2);
 });
 
-test('an area with no outline gets a circle around his shops', async ({ page }) => {
+test('a Chicago neighborhood uses the city outline', async ({ page }) => {
   await page.goto('/#/stats/area/Loop');
+  await expect(page.getByTestId('area-map').locator('path.pin:not(.pin-other)')).toHaveCount(1);
+  await expect(page.getByTestId('other-shops')).toBeVisible();
+  await expect(page.getByTestId('area-status')).not.toContainText('dashed circle');
+});
+
+test('an area with no outline gets a circle around his shops', async ({ page }) => {
+  await page.goto('/#/stats/area/Downers%20Grove');
   await expect(page.getByTestId('area-status')).toContainText('dashed circle');
   await expect(page.getByTestId('area-map').locator('path.pin:not(.pin-other)')).toHaveCount(1);
 });
