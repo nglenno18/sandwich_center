@@ -13,11 +13,11 @@ import { Detail } from './ui/Detail';
 import { DrillPage } from './ui/Drill';
 import { FilterBar } from './ui/Filters';
 import { MapView } from './ui/MapView';
-import { useAreaShapes } from './data/areas';
 import { href, useRoute } from './ui/route';
 import { AccountMenu } from './ui/AccountMenu';
 import { Review } from './ui/Review';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
+import { WishToggle } from './ui/WishToggle';
 import { Stats } from './ui/Stats';
 import { VisitForm, type Writer } from './ui/VisitForm';
 import { Wishlist } from './ui/Wishlist';
@@ -36,7 +36,6 @@ export function App() {
   const [me, setMe] = useState<LatLng | null>(null);
   const [locating, setLocating] = useState(false);
   const [selectedShop, setSelectedShop] = useState<string | null>(null);
-  const [showAreas, setShowAreas] = useState(false);
   const [discoverOn, setDiscoverOn] = useState(false);
   const [miles, setMiles] = useState<RadiusMi>(1);
   const [focusPlace, setFocusPlace] = useState<string | null>(null);
@@ -48,15 +47,18 @@ export function App() {
   }, []);
   useEffect(reload, [reload]);
 
-  const nearMe = useCallback(() => {
+  /** Get the current position; the map zooms to it. "Near me" also sorts the list by distance. */
+  const locate = useCallback((sortByDistance: boolean) => {
     if (!navigator.geolocation) { setError('Location is not available in this browser.'); return; }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
-      (pos) => { setMe({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setSortBy('distance'); setLocating(false); },
+      (pos) => { setMe({ lat: pos.coords.latitude, lng: pos.coords.longitude }); if (sortByDistance) setSortBy('distance'); setLocating(false); },
       () => { setError('Could not get your location.'); setLocating(false); },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
     );
   }, []);
+  const nearMe = useCallback(() => locate(true), [locate]);
+  const locateOnMap = useCallback(() => locate(false), [locate]);
 
   const write = useCallback(async <T,>(req: WriteRequest): Promise<T> => {
     if (!auth.session) throw new WriteError('Sign in first', 'auth');
@@ -95,18 +97,12 @@ export function App() {
     geography: uniq((data?.data.shops ?? []).map((s) => s.geography)),
   }), [data, views]);
 
-  const areaShapes = useAreaShapes(showAreas, data?.data.shops ?? [], views);
-  const activeArea = filters.geography.length === 1 ? filters.geography[0] : null;
-  const onArea = useCallback((name: string) => {
-    setFilters((f) => ({ ...f, geography: f.geography.length === 1 && f.geography[0] === name ? [] : [name] }));
-  }, []);
-
   const discover = useDiscover(discoverOn, me, miles, data?.data.shops ?? []);
   const toggleDiscover = useCallback(() => {
-    if (!discoverOn && !me) nearMe();
+    if (!discoverOn && !me) locateOnMap();
     setFocusPlace(null);
     setDiscoverOn(!discoverOn);
-  }, [discoverOn, me, nearMe]);
+  }, [discoverOn, me, locateOnMap]);
   const discoverMap = useMemo(
     () => (discoverOn && me ? { center: snapCenter(me), km: miles * MI_TO_KM, places: discover.places } : null),
     [discoverOn, me, miles, discover.places],
@@ -174,21 +170,17 @@ export function App() {
         <main class="home">
           <div class="home-map">
             <MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} onClear={clearShop} me={me}
-              areas={areaShapes} activeArea={activeArea} onArea={onArea}
+              onLocate={locateOnMap} locating={locating}
               discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} />
+            <WishToggle on={filters.showWishlist} onChange={(on) => setFilters((f) => ({ ...f, showWishlist: on }))} />
             <button type="button" class={`map-toggle map-toggle-discover${discoverOn ? ' map-toggle-on' : ''}`} aria-pressed={discoverOn}
               onClick={toggleDiscover} data-testid="discover-toggle">
               {discoverOn ? '✦ Something new: on' : '✦ Find something new'}
             </button>
-            <button type="button" class={`map-toggle${showAreas ? ' map-toggle-on' : ''}`} aria-pressed={showAreas}
-              onClick={() => setShowAreas((v) => !v)} data-testid="areas-toggle">
-              {showAreas ? 'Areas on' : 'Areas'}
-            </button>
-            {showAreas && <p class="map-hint">Shaded by average score. Tap an area to show only its sandwiches.</p>}
           </div>
           <div class="home-list">
             {discoverOn && (
-              <DiscoverPanel me={me} locating={locating} onLocate={nearMe} miles={miles} setMiles={setMiles}
+              <DiscoverPanel me={me} locating={locating} onLocate={locateOnMap} miles={miles} setMiles={setMiles}
                 load={discover.load} error={discover.error} retry={discover.retry} places={discover.places}
                 focusId={focusPlace} setFocus={setFocusPlace} canEdit={canEdit} onSave={saveNewPlace} onClose={toggleDiscover} />
             )}
@@ -196,7 +188,7 @@ export function App() {
               sortBy={sortBy} setSortBy={setSortBy} onNearMe={nearMe} locating={locating} hasLocation={!!me} resultCount={filtered.length} />
             <CardList groups={groups} me={me} selectedShop={selectedShop} />
           </div>
-          {selected && <ShopCard shop={selected.shop} views={selected.views} onClose={clearShop} />}
+          {selected && <ShopCard shop={selected.shop} views={selected.views} onClose={clearShop} class="shop-card-home" coverFrom=".home-list" />}
         </main>
       )}
     </div>
