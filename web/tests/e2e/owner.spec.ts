@@ -121,3 +121,38 @@ test('owner saves a new nearby spot to want-to-try, with its area from the addre
   });
   expect(posts.find((p) => p.action === 'geocode')).toMatchObject({ data: { query: '41.9,-87.66' } });
 });
+
+test('owner edits sandwich details without touching the visit', async ({ page }) => {
+  const posts: Record<string, unknown>[] = [];
+  await signedIn(page, (body) => {
+    posts.push(body);
+    if (body.action === 'saveVisit') return { ok: true, shop_id: 'red-star', sandwich_id: 'jp-club', visit_id: 'jp-club-2' };
+    return { ok: true, email: 'owner@example.com' };
+  });
+  await page.goto('/#/s/jp-club');
+  await page.getByRole('link', { name: 'Edit sandwich' }).click();
+  await expect(page.getByTestId('sandwich-form')).toBeVisible();
+  await expect(page.getByLabel('Sandwich name')).toHaveValue('Club');
+  await page.getByLabel('Sandwich name').fill('Turkey Club');
+  await page.getByLabel('Shop', { exact: true }).selectOption('red-star');
+  await page.getByLabel('Menu description').fill('Turkey, bacon, lettuce, tomato');
+  await page.getByLabel('Add a comparison').selectOption('pb-wreck');
+  await page.getByRole('button', { name: 'Remove Red Star · Turkey' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page).toHaveURL(/#\/s\/jp-club$/);
+  const save = posts.find((p) => p.action === 'saveVisit') as { data: { shop_id: string; sandwich: Record<string, unknown>; visit: Record<string, unknown> } };
+  expect(save.data.shop_id).toBe('red-star');
+  expect(save.data.visit).toEqual({ visit_id: 'jp-club-2' });
+  expect(save.data.sandwich).toMatchObject({ sandwich_id: 'jp-club', shop_id: 'red-star', name: 'Turkey Club', description: 'Turkey, bacon, lettuce, tomato', compare_to: ['pb-wreck'] });
+});
+
+test('owner edits a shop from its page', async ({ page }) => {
+  const posts: Record<string, unknown>[] = [];
+  await signedIn(page, (body) => { posts.push(body); return { ok: true, email: 'owner@example.com', shop_id: 'red-star' }; });
+  await page.goto('/#/shop/red-star');
+  await expect(page.getByRole('link', { name: 'Log a sandwich here' })).toHaveAttribute('href', '#/add?shop=red-star');
+  await page.getByRole('button', { name: 'Edit shop' }).click();
+  await page.getByLabel('Neighborhood or suburb').fill('Ukrainian Village');
+  await page.getByRole('button', { name: 'Save shop' }).click();
+  await expect.poll(() => posts.find((p) => p.action === 'saveShop')).toMatchObject({ data: { shop_id: 'red-star', name: 'Red Star', geography: 'Ukrainian Village' } });
+});

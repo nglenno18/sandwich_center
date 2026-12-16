@@ -59,11 +59,12 @@ export function ShopCard({ shop, views, onClose, class: extra, coverFrom }: Prop
     <div ref={sheet} class={`shop-card${extra ? ` ${extra}` : ''}`} role="dialog" aria-label={shop.name} data-testid="shop-card">
       <header class="shop-card-head">
         <div>
-          <h2 class="shop-card-title">{shop.name}</h2>
+          <h2 class="shop-card-title"><a href={href({ name: 'shop', id: shop.shop_id })}>{shop.name}</a></h2>
           <div class="muted shop-card-sub">{sub}</div>
         </div>
         <button ref={closeBtn} type="button" class="shop-card-close" aria-label="Close" onClick={onClose}>×</button>
       </header>
+      <div class="shop-card-addr"><a href={href({ name: 'shop', id: shop.shop_id })} data-testid="shop-card-page">Shop page →</a></div>
       {shop.address && <div class="shop-card-addr"><a href={directionsUrl(shop)} target="_blank" rel="noopener">{shop.address}</a></div>}
       {wishlist && (
         <p class="shop-card-wish"><span class="tag">Want to try</span>{shop.wishlist_note ? ` ${shop.wishlist_note}` : ''}</p>

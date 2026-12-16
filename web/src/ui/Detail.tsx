@@ -31,7 +31,7 @@ export function Detail({ v, all, canEdit }: { v: SandwichView; all: SandwichView
       )}
       <header class="detail-head">
         <div>
-          <h1>{s.homemade ? 'Homemade' : v.shop?.name}</h1>
+          <h1>{s.homemade || !v.shop ? 'Homemade' : <a class="shop-link" href={href({ name: 'shop', id: v.shop.shop_id })} data-testid="shop-link">{v.shop.name}</a>}</h1>
           <p class="detail-sandwich">{s.name}</p>
           <p class="muted">
             {[v.shop?.geography, v.shop ? (v.shop.chain === 'chain' ? 'Chain' : 'Local') : ''].filter(Boolean).join(' · ')}
@@ -39,6 +39,9 @@ export function Detail({ v, all, canEdit }: { v: SandwichView; all: SandwichView
         </div>
         <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
       </header>
+      {canEdit && v.visits.length > 0 && (
+        <p class="detail-edit"><a class="button button-secondary" href={href({ name: 'editSandwich', id: s.sandwich_id })}>Edit sandwich</a></p>
+      )}
       {v.latest?.score_status === 'draft' && <p class="note">Draft score, read from the notes. {canEdit ? 'Edit the visit to confirm it.' : ''}</p>}
 
       <dl class="tag-grid">
@@ -52,9 +55,12 @@ export function Detail({ v, all, canEdit }: { v: SandwichView; all: SandwichView
           <h2>Where</h2>
           <p>{v.shop.address || 'Address not confirmed'}{!v.shop.location_confirmed && ' (location to confirm)'}</p>
           <p><a href={directionsUrl(v.shop)} target="_blank" rel="noopener noreferrer">Open in Google Maps</a></p>
-          {others.length > 0 && <p class="muted">Also tried here: {others.map((o, i) => (
-            <span key={o.sandwich.sandwich_id}>{i ? ', ' : ''}<a href={href({ name: 'sandwich', id: o.sandwich.sandwich_id })}>{o.sandwich.name}</a></span>
-          ))}</p>}
+          <p>
+            {others.length > 0 && <span class="muted">Also tried here: {others.map((o) => o.sandwich.name).join(', ')}. </span>}
+            <a href={href({ name: 'shop', id: v.shop.shop_id })} data-testid="also-tried">
+              {others.length > 0 ? `See all ${others.length + 1} from ${v.shop.name} →` : `${v.shop.name} shop page →`}
+            </a>
+          </p>
         </section>
       )}
 

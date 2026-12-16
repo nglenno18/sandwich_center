@@ -16,6 +16,8 @@ import { MapView } from './ui/MapView';
 import { href, useRoute } from './ui/route';
 import { AccountMenu } from './ui/AccountMenu';
 import { Review } from './ui/Review';
+import { SandwichForm } from './ui/SandwichForm';
+import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
 import { WishToggle } from './ui/WishToggle';
 import { Stats } from './ui/Stats';
@@ -128,8 +130,13 @@ export function App() {
     return shop ? { shop, views: shopSandwiches(views, shop.shop_id) } : null;
   }, [selectedShop, data, views]);
 
-  const tab = route.name === 'wishlist' || route.name === 'review' || route.name === 'stats' ? route.name : route.name === 'drill' ? 'stats' : route.name === 'home' || route.name === 'sandwich' ? 'home' : '';
-  const needsOwner = route.name === 'add' || route.name === 'edit' || route.name === 'review';
+  const afterSandwichEdit = useCallback((r: SaveVisitResult) => {
+    reload();
+    location.hash = href({ name: 'sandwich', id: r.sandwich_id });
+  }, [reload]);
+
+  const tab = route.name === 'wishlist' || route.name === 'review' || route.name === 'stats' ? route.name : route.name === 'drill' ? 'stats' : route.name === 'home' || route.name === 'sandwich' || route.name === 'shop' ? 'home' : '';
+  const needsOwner = route.name === 'add' || route.name === 'edit' || route.name === 'editSandwich' || route.name === 'review';
 
   return (
     <div class="app">
@@ -153,6 +160,18 @@ export function App() {
       {data && route.name === 'sandwich' && (() => {
         const v = views.find((x) => x.sandwich.sandwich_id === route.id);
         return v ? <Detail v={v} all={views} canEdit={canEdit} /> : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
+      })()}
+      {data && route.name === 'shop' && (() => {
+        const shop = data.data.shops.find((x) => x.shop_id === route.id);
+        return shop
+          ? <ShopPage key={shop.shop_id} shop={shop} views={shopSandwiches(views, shop.shop_id)} canEdit={canEdit} onSaveShop={addShop} geocode={writer.geocode} />
+          : <p class="empty">Shop not found. <a href="#/">Back</a></p>;
+      })()}
+      {data && canEdit && route.name === 'editSandwich' && (() => {
+        const v = views.find((x) => x.sandwich.sandwich_id === route.id);
+        return v
+          ? <SandwichForm key={route.id} v={v} data={data.data} all={views} writer={writer} onSaved={afterSandwichEdit} />
+          : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
       })()}
       {data && route.name === 'wishlist' && (
         <Wishlist shops={data.data.shops} me={me} onNearMe={nearMe} locating={locating} canEdit={canEdit} onAddShop={addShop} geocode={writer.geocode} />

@@ -70,10 +70,26 @@ test('detail shows visits, trend and compare links (R18, R20, R21)', async ({ pa
   await expect(page.locator('.detail-sandwich')).toHaveText('Turkey');
 });
 
+test('"also tried here" opens the shop page with every sandwich from that shop', async ({ page }) => {
+  await page.goto('/#/s/rs-turkey');
+  await expect(page.getByText('Also tried here: Italian')).toBeVisible();
+  await page.getByTestId('also-tried').click();
+  await expect(page).toHaveURL(/#\/shop\/red-star$/);
+  await expect(page.getByRole('heading', { name: 'Red Star', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('shop-page')).toContainText('2 sandwiches tried');
+  await expect(page.getByTestId('card')).toHaveCount(2);
+  await page.getByTestId('card').filter({ hasText: 'Italian' }).click();
+  await expect(page.locator('.detail-sandwich')).toHaveText('Italian');
+  await page.getByTestId('shop-link').click();
+  await expect(page.getByTestId('shop-page')).toBeVisible();
+  await expect(page.getByText('Edit shop')).toHaveCount(0);
+});
+
 test('read-only: no edit controls when signed out (R29)', async ({ page }) => {
   await page.getByTestId('card').first().click();
   await expect(page.getByText('Edit visit')).toHaveCount(0);
   await expect(page.getByText('Log another visit')).toHaveCount(0);
+  await expect(page.getByText('Edit sandwich')).toHaveCount(0);
 });
 
 test('wishlist page lists want-to-try shops (R24)', async ({ page }) => {
