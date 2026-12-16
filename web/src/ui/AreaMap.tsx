@@ -82,7 +82,7 @@ export function AreaMap({ boundary, pins, others, onSelect }: Props) {
         ? `${p.shop.name} · want to try`
         : `${p.shop.name} · ${p.bestScore != null ? `best ${p.bestScore}/10` : 'unscored'} · ${p.count} sandwich${p.count === 1 ? '' : 'es'}`;
       marker.bindTooltip(label, { direction: 'top', offset: [0, -6] });
-      marker.on('click', () => onSelect(p.shop.shop_id));
+      marker.on('click', (e) => { L.DomEvent.stopPropagation(e); onSelect(p.shop.shop_id); });
       marker.addTo(g);
     }
   }, [pins, onSelect]);

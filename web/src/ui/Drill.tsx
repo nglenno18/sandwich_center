@@ -8,6 +8,7 @@ import { AreaMap, OTHER_COLOR } from './AreaMap';
 import { CardList } from './CardList';
 import { MapView } from './MapView';
 import { href } from './route';
+import { ShopCard, shopSandwiches } from './ShopCard';
 
 type Load<T> = { state: 'loading' } | { state: 'done'; value: T } | { state: 'error'; message: string };
 
@@ -99,10 +100,9 @@ export function DrillPage({ drill, views, shops }: { drill: Drill; views: Sandwi
   const shopCount = new Set(matching.filter((v) => v.shop).map((v) => v.shop!.shop_id)).size;
   const visitCount = matching.reduce((n, v) => n + v.visits.length, 0);
 
-  const onSelect = useCallback((shopId: string) => {
-    setSelected(shopId);
-    requestAnimationFrame(() => document.querySelector(`.drill [data-shop="${CSS.escape(shopId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
-  }, []);
+  const onSelect = useCallback((shopId: string) => setSelected(shopId), []);
+  const clear = useCallback(() => setSelected(null), []);
+  const selectedShop = selected ? shops.find((s) => s.shop_id === selected) : undefined;
 
   return (
     <section class="page drill" data-testid="drill">
@@ -116,8 +116,9 @@ export function DrillPage({ drill, views, shops }: { drill: Drill; views: Sandwi
       </p>
       {drill.kind === 'area'
         ? <AreaSection area={drill.value} shops={shops} views={matching} onSelect={onSelect} />
-        : pins.length > 0 && <div class="drill-map"><MapView pins={pins} selectedShop={selected} onSelect={onSelect} me={null} /></div>}
+        : pins.length > 0 && <div class="drill-map"><MapView pins={pins} selectedShop={selected} onSelect={onSelect} onClear={clear} me={null} /></div>}
       <CardList groups={groups} me={null} selectedShop={selected} />
+      {selectedShop && <ShopCard shop={selectedShop} views={shopSandwiches(views, selectedShop.shop_id)} onClose={clear} />}
     </section>
   );
 }

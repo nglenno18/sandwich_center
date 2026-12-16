@@ -124,6 +124,9 @@ test('an area opens a shaded map with his shops and other sandwich shops', async
   await page.getByTestId('other-shops').locator('summary').click();
   await expect(page.getByTestId('other-shops')).toContainText('Bari Foods');
   await expect(page.getByTestId('card')).toHaveCount(2);
+  await map.locator('path.pin:not(.pin-other)').click();
+  await expect(page.getByTestId('shop-card').getByRole('heading', { name: 'Red Star' })).toBeVisible();
+  await expect(page.getByTestId('shop-card').getByTestId('shop-item')).toHaveCount(2);
 });
 
 test('a Chicago neighborhood uses the city outline', async ({ page }) => {
