@@ -148,7 +148,12 @@ export function App() {
       : area ? { center: { lat: 0, lng: 0 }, km: 0, places: areaNew, searching: false } : null),
     [discoverOn, me, miles, discover.places, discover.load, area, areaNew],
   );
-  const saveNewPlace = useCallback(async (o: NewPlace) => addShop(await wishlistShop(o, writer.geocode)), [addShop, writer]);
+  // Signed-out visitors see the save buttons too (he may just not be signed in on this phone); saving asks them to sign in.
+  const canSave = auth.status !== 'read-only';
+  const saveNewPlace = useCallback(async (o: NewPlace) => {
+    if (!canEdit) throw new Error('Sign in as the owner first: tap 👤 at the top right.');
+    await addShop(await wishlistShop(o, writer.geocode));
+  }, [addShop, writer, canEdit]);
 
   const onSelect = useCallback((shopId: string) => {
     setSelectedShop(shopId);
@@ -231,7 +236,7 @@ export function App() {
             <MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} onClear={clearShop} me={me}
               onLocate={locateOnMap} locating={locating}
               discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={area ? `area:${area}` : mapMode} outline={area ? areaLook.boundary : null}
-              onSaveNew={canEdit ? saveNewPlace : undefined} />
+              onSaveNew={canSave ? saveNewPlace : undefined} />
             <MapModes mode={mapMode} onChange={changeMode} />
             {discoverOn && (
               <DiscoverMapStatus me={me} locating={locating} onLocate={locateOnMap} miles={miles} load={discover.load} retry={discover.retry}
@@ -244,7 +249,7 @@ export function App() {
             {discoverOn && (
               <DiscoverPanel me={me} locating={locating} onLocate={locateOnMap} miles={miles} setMiles={setMiles}
                 load={discover.load} error={discover.error} retry={discover.retry} places={discover.places} saved={nearbyWish} onShop={onSelect} views={views}
-                focusId={focusPlace} setFocus={setFocusPlace} canEdit={canEdit} onSave={saveNewPlace} onClose={closeDiscover} />
+                focusId={focusPlace} setFocus={setFocusPlace} canEdit={canSave} onSave={saveNewPlace} onClose={closeDiscover} />
             )}
             {mapMode === 'wish' && (
               <WishShopList shops={data.data.shops} views={views} me={me} selectedShop={selectedShop} onSelect={onSelect} />
@@ -254,7 +259,7 @@ export function App() {
               <>
                 <AreaPills areas={areas} active={area} onPick={(a) => { setFocusPlace(null); setPickedArea(a); }} sort={areaSort} setSort={setAreaSort} />
                 {area && (
-                  <AreaContents area={area} views={views} wish={areaWish} others={areaNew} chains={areaChains}
+                  <AreaContents area={area} views={views} wish={areaWish} others={areaNew} chains={areaChains} onSave={canSave ? saveNewPlace : undefined}
                     othersState={areaState} retry={areaLook.retry}
                     me={me} selectedShop={selectedShop} onShop={onSelect} onPlace={setFocusPlace} />
                 )}

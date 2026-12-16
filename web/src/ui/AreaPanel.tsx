@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import type { AreaItem, AreaSort } from '../domain/areaList';
 import type { OtherShop } from '../domain/area';
 import { groupViews, sortViews } from '../domain/logic';
@@ -33,10 +34,18 @@ export function AreaPills({ areas, active, onPick, sort, setSort }: {
 }
 
 /** Everything in one area: sandwiches he's had there, shops he wants to try, and new local spots. */
-export function AreaContents({ area, views, wish, others, chains = [], othersState, retry, me, selectedShop, onShop, onPlace }: {
-  area: string; views: SandwichView[]; wish: Shop[]; others: NewPlace[]; chains?: NewPlace[]; othersState: 'loading' | 'done' | 'error'; retry: () => void;
+export function AreaContents({ area, views, wish, others, chains = [], onSave, othersState, retry, me, selectedShop, onShop, onPlace }: {
+  area: string; views: SandwichView[]; wish: Shop[]; others: NewPlace[]; chains?: NewPlace[]; onSave?: (o: NewPlace) => Promise<void>; othersState: 'loading' | 'done' | 'error'; retry: () => void;
   me: LatLng | null; selectedShop: string | null; onShop: (id: string) => void; onPlace: (id: string) => void;
 }) {
+  const [saving, setSaving] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState('');
+  const save = async (o: NewPlace) => {
+    if (!onSave) return;
+    setSaving(o.id);
+    setSaveError('');
+    try { await onSave(o); } catch (e) { setSaveError((e as Error).message); } finally { setSaving(null); }
+  };
   const eaten = views.filter((v) => v.shop?.geography === area);
   const groups = groupViews(sortViews(eaten, 'score'), 'shop');
   return (
@@ -76,11 +85,19 @@ export function AreaContents({ area, views, wish, others, chains = [], othersSta
                 <strong>{o.name}</strong>
                 <div class="muted small">{[o.kind, formatKm(me ? o.km : null), o.address].filter(Boolean).join(' · ')}</div>
               </div>
-              <a class="shop-row-go small" href={googleMapsUrl(o)} target="_blank" rel="noopener noreferrer">Map</a>
+              <div class="discover-actions">
+                <a class="small" href={googleMapsUrl(o)} target="_blank" rel="noopener noreferrer">Map</a>
+                {onSave && (
+                  <button type="button" class="link" disabled={saving === o.id} onClick={() => save(o)} data-testid="area-save">
+                    {saving === o.id ? 'Saving…' : '+ Want to try'}
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>
       )}
+      {saveError && <p class="error" role="alert">{saveError}</p>}
       {chains.length > 0 && (
         <details class="area-chains" data-testid="area-chains">
           <summary class="discover-sub">Chains here · {chains.length}</summary>
