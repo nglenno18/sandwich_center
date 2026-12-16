@@ -259,3 +259,15 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 @keyframes spin { to { transform: rotate(360deg); } }
 .discover-searching { animation: discover-pulse 1.2s ease-in-out infinite; }
 @keyframes discover-pulse { 50% { stroke-opacity: 0.25; } }
+
+/* Shop page and sandwich editing */
+.shop-link { color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
+.shop-link:hover { border-bottom-color: currentColor; }
+.shop-card-title a { color: inherit; text-decoration: none; }
+.shop-card-title a:hover { text-decoration: underline; }
+.detail-edit { margin: 0.5rem 0 0; }
+.shop-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.shop-map { height: 200px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); margin: 0.75rem 0; position: relative; z-index: 1; }
+.shop-page h2 { font-size: 1rem; margin-top: 1rem; }
+.compare-edit { list-style: none; padding: 0; margin: 0 0 0.5rem; }
+.compare-edit li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.35rem 0; border-bottom: 1px solid var(--line); }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeTables } from './fakes';
 import { readDataset, upsert } from './store';
+import { editableFields, sandwichEditPayload } from '../../web/src/domain/edit';
 import { InputError, saveShop, saveVisit, uniqueId } from './writes';
 
 let t: ReturnType<typeof fakeTables>;
@@ -23,6 +24,20 @@ describe('uniqueId', () => {
 });
 
 describe('saveVisit (R26, R28)', () => {
+  it('edits sandwich details through an existing visit, leaving the visit alone', () => {
+    const before = readDataset(t);
+    const s = before.sandwiches[0];
+    saveVisit(t, sandwichEditPayload(s.sandwich_id, 'red-star-italian-1', { ...editableFields(s), name: 'Italian Sub', shop_id: 'bari', description: 'Mortadella' }));
+    const d = readDataset(t);
+    expect(d.sandwiches).toHaveLength(1);
+    expect(d.sandwiches[0]).toMatchObject({ sandwich_id: 'red-star-italian', shop_id: 'bari', name: 'Italian Sub', description: 'Mortadella' });
+    expect(d.visits).toEqual(before.visits);
+    expect(d.shops.find((x) => x.shop_id === 'bari')?.status).toBe('visited');
+
+    saveVisit(t, sandwichEditPayload(s.sandwich_id, 'red-star-italian-1', { ...editableFields(d.sandwiches[0]), homemade: true }));
+    expect(readDataset(t).sandwiches[0]).toMatchObject({ shop_id: '', homemade: true });
+  });
+
   it('logs a new sandwich at an existing shop', () => {
     const r = saveVisit(t, {
       shop_id: 'red-star',

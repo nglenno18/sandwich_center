@@ -4,6 +4,8 @@ import { DRILL_KINDS, type DrillKind } from '../domain/drill';
 export type Route =
   | { name: 'home' }
   | { name: 'sandwich'; id: string }
+  | { name: 'shop'; id: string }
+  | { name: 'editSandwich'; id: string }
   | { name: 'wishlist' }
   | { name: 'stats' }
   | { name: 'drill'; kind: DrillKind; value: string }
@@ -17,6 +19,8 @@ export function parseHash(hash: string): Route {
   const q = new URLSearchParams(query);
   switch (parts[0]) {
     case 's': return parts[1] ? { name: 'sandwich', id: parts[1] } : { name: 'home' };
+    case 'shop': return parts[1] ? { name: 'shop', id: parts[1] } : { name: 'home' };
+    case 'edit-sandwich': return parts[1] ? { name: 'editSandwich', id: parts[1] } : { name: 'home' };
     case 'wishlist': return { name: 'wishlist' };
     case 'stats': {
       const kind = parts[1] as DrillKind;
@@ -32,6 +36,8 @@ export function parseHash(hash: string): Route {
 export function href(r: Route): string {
   switch (r.name) {
     case 'sandwich': return `#/s/${encodeURIComponent(r.id)}`;
+    case 'shop': return `#/shop/${encodeURIComponent(r.id)}`;
+    case 'editSandwich': return `#/edit-sandwich/${encodeURIComponent(r.id)}`;
     case 'add': {
       const q = new URLSearchParams();
       if (r.shopId) q.set('shop', r.shopId);
