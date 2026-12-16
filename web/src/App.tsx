@@ -30,7 +30,7 @@ import { useArea } from './ui/Drill';
 import { areaList, type AreaSort } from './domain/areaList';
 import { otherShopsInArea, pointInArea } from './domain/area';
 import { distanceKm } from './domain/logic';
-import { DiscoverMapStatus, DiscoverPanel, pickDiscover, useDiscover, wishlistShop } from './ui/Discover';
+import { AreaMapStatus, DiscoverMapStatus, DiscoverPanel, pickDiscover, useDiscover, wishlistShop } from './ui/Discover';
 import { MI_TO_KM, snapCenter, wishlistNear, type NewPlace, type RadiusMi } from './domain/nearby';
 
 const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -114,6 +114,7 @@ export function App() {
     ? otherShopsInArea(areaLook.places.value, areaLook.boundary.geometry, data.data.shops).map((o) => ({ ...o, km: me ? distanceKm(me, o) : 0 }))
     : []), [area, data, areaLook.boundary, areaLook.places, me]);
 
+  const areaState = !areaLook.boundary || areaLook.places.state === 'loading' ? 'loading' as const : areaLook.places.state;
   const nearbyWish = useMemo(() => (discoverOn && me && data ? wishlistNear(data.data.shops, me, miles) : []), [discoverOn, me, miles, data]);
   const pins = useMemo(() => {
     if (!data) return [];
@@ -232,6 +233,7 @@ export function App() {
                 newCount={discover.places.length} savedCount={nearbyWish.length}
                 onPick={() => pickDiscover(discover.places, nearbyWish, focusPlace, setFocusPlace, onSelect)} />
             )}
+            {area && <AreaMapStatus area={area} state={areaState} newCount={areaNew.length} retry={areaLook.retry} />}
           </div>
           <div class="home-list">
             {discoverOn && (
@@ -248,7 +250,7 @@ export function App() {
                 <AreaPills areas={areas} active={area} onPick={(a) => { setFocusPlace(null); setPickedArea(a); }} sort={areaSort} setSort={setAreaSort} />
                 {area && (
                   <AreaContents area={area} views={views} wish={areaWish} others={areaNew}
-                    othersState={!areaLook.boundary || areaLook.places.state === 'loading' ? 'loading' : areaLook.places.state} retry={areaLook.retry}
+                    othersState={areaState} retry={areaLook.retry}
                     me={me} selectedShop={selectedShop} onShop={onSelect} onPlace={setFocusPlace} />
                 )}
               </>

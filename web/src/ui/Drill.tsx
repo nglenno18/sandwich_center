@@ -28,10 +28,10 @@ export function useArea(area: string, shops: Shop[]) {
     setPlaces({ state: 'loading' });
     if (!area) return;
     (async () => {
-      const b = await fetchAreaBoundary(area, areaType, points);
-      if (!live) return;
-      setBoundary(b);
       try {
+        const b = await fetchAreaBoundary(area, areaType, points);
+        if (!live) return;
+        setBoundary(b);
         const found = await fetchSandwichPlaces(b);
         if (live) setPlaces({ state: 'done', value: found });
       } catch (e) {

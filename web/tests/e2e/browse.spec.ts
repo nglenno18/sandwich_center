@@ -365,3 +365,16 @@ test('Areas mode: pick an area to see its visits, want-to-trys and new spots', a
   await page.getByTestId('mode-all').click();
   await expect(page.getByTestId('card')).toHaveCount(4);
 });
+
+test('Areas mode shows on the map that new shops are loading', async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  await page.route(/\/api\/interpreter$/, async (route) => { await gate; await route.fallback(); });
+  await page.getByTestId('mode-area').click();
+  await page.getByTestId('area-pills').getByRole('tab', { name: 'West Town' }).click();
+  await expect(page.getByTestId('area-busy')).toBeVisible();
+  await expect(page.getByTestId('area-map-status')).toContainText('Finding new shops in West Town');
+  release();
+  await expect(page.getByTestId('area-busy')).toHaveCount(0);
+  await expect(page.getByTestId('area-map-status')).toContainText('1 new in West Town');
+});
