@@ -15,11 +15,33 @@ interface Props {
   shop: Shop;
   views: SandwichView[]; // every sandwich from this shop, unfiltered
   onClose: () => void;
+  /** Extra class, e.g. to pin the phone sheet right under the home map. */
+  class?: string;
+  /** On phones, start the sheet where this element's top is on screen, so nothing under it peeks out. */
+  coverFrom?: string;
 }
 
 /** Floating card over the map for the clicked pin: the shop and every sandwich had there. */
-export function ShopCard({ shop, views, onClose }: Props) {
+export function ShopCard({ shop, views, onClose, class: extra, coverFrom }: Props) {
   const closeBtn = useRef<HTMLButtonElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+
+  // The home list scrolls up over the map, so the sheet follows the list's top edge while it's open.
+  useLayoutEffect(() => {
+    if (!coverFrom) return;
+    const place = () => {
+      const el = sheet.current;
+      const anchor = document.querySelector(coverFrom);
+      if (!el) return;
+      if (!anchor || window.innerWidth >= 900) { el.style.top = ''; return; }
+      const header = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
+      el.style.top = `${Math.max(anchor.getBoundingClientRect().top, header + 120)}px`;
+    };
+    place();
+    window.addEventListener('scroll', place, { passive: true });
+    window.addEventListener('resize', place);
+    return () => { window.removeEventListener('scroll', place); window.removeEventListener('resize', place); };
+  }, [coverFrom]);
 
   // Layout effect so Escape works the moment the card is on screen.
   useLayoutEffect(() => {
@@ -34,7 +56,7 @@ export function ShopCard({ shop, views, onClose }: Props) {
   const wishlist = shop.status === 'wishlist';
 
   return (
-    <div class="shop-card" role="dialog" aria-label={shop.name} data-testid="shop-card">
+    <div ref={sheet} class={`shop-card${extra ? ` ${extra}` : ''}`} role="dialog" aria-label={shop.name} data-testid="shop-card">
       <header class="shop-card-head">
         <div>
           <h2 class="shop-card-title">{shop.name}</h2>

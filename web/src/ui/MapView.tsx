@@ -1,13 +1,14 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'preact/hooks';
-import type { AreaShape } from '../data/areas';
 import type { Pin } from '../domain/logic';
 import type { LatLng } from '../domain/types';
 import { addBasemap } from './basemap';
 import { scoreColor } from './format';
 
 const CHICAGO: L.LatLngTuple = [41.88, -87.75];
+/** Zoom for "show me where I am": a few blocks around you, street names visible. */
+const ME_ZOOM = 15;
 
 
 interface Props {
@@ -16,21 +17,23 @@ interface Props {
   onSelect: (shopId: string) => void;
   onClear?: () => void;
   me: LatLng | null;
-  /** Shaded area outlines (the "Areas" toggle); tapping one calls onArea with its name. */
-  areas?: AreaShape[];
-  activeArea?: string | null;
-  onArea?: (name: string) => void;
+  /** Shows a locate-me button under the zoom controls; the map zooms in once `me` arrives. */
+  onLocate?: () => void;
+  locating?: boolean;
 }
 
-export function MapView({ pins, selectedShop, onSelect, onClear, me, areas = [], activeArea = null, onArea }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
-  const areaLayer = useRef<L.LayerGroup | null>(null);
-  const areaRef = useRef(onArea);
-  areaRef.current = onArea;
+  const locateRef = useRef(onLocate);
+  locateRef.current = onLocate;
+  const locateBtn = useRef<HTMLButtonElement | null>(null);
   const meLayer = useRef<L.CircleMarker | null>(null);
   const fitted = useRef(false);
+  const meRef = useRef(me);
+  const shownMe = useRef(me);
+  meRef.current = me;
   const clearRef = useRef(onClear);
   clearRef.current = onClear;
 
@@ -38,9 +41,31 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, areas = [],
     if (!el.current || map.current) return;
     const m = L.map(el.current, { zoomControl: true, attributionControl: true }).setView(CHICAGO, 10);
     addBasemap(m);
-    areaLayer.current = L.layerGroup().addTo(m); // added first so pins draw on top
     layer.current = L.layerGroup().addTo(m);
     m.on('click', () => clearRef.current?.());
+    if (locateRef.current) {
+      const Locate = L.Control.extend({
+        onAdd() {
+          const bar = L.DomUtil.create('div', 'leaflet-bar locate-control');
+          const btn = L.DomUtil.create('button', 'locate-btn', bar);
+          btn.type = 'button';
+          btn.title = 'Show my location';
+          btn.setAttribute('aria-label', 'Show my location');
+          btn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2"/></svg>';
+          L.DomEvent.disableClickPropagation(bar);
+          L.DomEvent.on(btn, 'click', () => {
+            // On phones the list can be scrolled up over the map; bring the whole map back into view.
+            if (window.scrollY > 0 && getComputedStyle(el.current!.parentElement!).position === 'sticky') window.scrollTo({ top: 0, behavior: 'smooth' });
+            const here = meRef.current;
+            if (here) m.flyTo([here.lat, here.lng], Math.max(m.getZoom(), ME_ZOOM));
+            locateRef.current?.(); // refresh the fix; the effect below recenters when it lands
+          });
+          locateBtn.current = btn;
+          return bar;
+        },
+      });
+      new Locate({ position: 'topleft' }).addTo(m);
+    }
     map.current = m;
     return () => {
       m.remove();
@@ -78,35 +103,23 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, areas = [],
   }, [pins, selectedShop, onSelect]);
 
   useEffect(() => {
-    const g = areaLayer.current;
-    if (!g) return;
-    g.clearLayers();
-    for (const a of areas) {
-      const active = a.name === activeArea;
-      const color = scoreColor(Math.round(a.avg));
-      L.geoJSON({ type: 'Feature', properties: {}, geometry: a.geometry } as GeoJSON.Feature, {
-        style: {
-          color: active ? '#1a1a1a' : color, weight: active ? 3 : 1.5, opacity: 0.9,
-          fillColor: color, fillOpacity: active ? 0.5 : 0.3, dashArray: a.approximate ? '5 5' : undefined,
-          className: `area area-${a.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}${active ? ' area-active' : ''}`,
-        },
-      })
-        .bindTooltip(`${a.name} · avg ${a.avg.toFixed(1)} · ${a.count} sandwich${a.count === 1 ? '' : 'es'}`, { sticky: true })
-        .on('click', (e) => { L.DomEvent.stopPropagation(e); areaRef.current?.(a.name); })
-        .addTo(g);
-    }
-  }, [areas, activeArea]);
-
-  useEffect(() => {
     const m = map.current;
     if (!m) return;
     meLayer.current?.remove();
     if (me) {
-      meLayer.current = L.circleMarker([me.lat, me.lng], { radius: 7, color: '#fff', weight: 3, fillColor: '#1a1a1a', fillOpacity: 1 })
+      meLayer.current = L.circleMarker([me.lat, me.lng], { radius: 7, color: '#fff', weight: 3, fillColor: '#1a1a1a', fillOpacity: 1, className: 'me-dot' })
         .bindTooltip('You are here')
         .addTo(m);
+      // A new fix (from the locate button or "Near me"): zoom to you and the blocks around you.
+      // A fix the map already had when it opened doesn't move it.
+      if (me !== shownMe.current) m.flyTo([me.lat, me.lng], Math.max(m.getZoom(), ME_ZOOM));
     }
+    shownMe.current = me;
   }, [me]);
+
+  useEffect(() => {
+    locateBtn.current?.classList.toggle('locating', locating);
+  }, [locating]);
 
   return <div ref={el} class="map" role="region" aria-label="Map of sandwich shops" data-testid="map" />;
 }

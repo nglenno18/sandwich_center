@@ -35,13 +35,14 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .loading, .empty { padding: 2rem 1rem; text-align: center; color: var(--muted); }
 
 .home { display: flex; flex-direction: column; }
-.home-map { height: 42vh; min-height: 240px; position: sticky; top: 49px; z-index: 1; }
+:root { --home-map-h: max(60vh, 280px); }
+.home-map { height: var(--home-map-h); position: sticky; top: 49px; z-index: 1; }
 .map { height: 100%; width: 100%; background: #eeeeee; }
 .home-list { background: var(--bg); position: relative; z-index: 2; }
 @media (min-width: 900px) {
   .home { flex-direction: row-reverse; height: calc(100vh - 49px); }
   .home-map { flex: 1; height: auto; position: relative; top: 0; }
-  .home-list { width: 440px; overflow-y: auto; border-right: 1px solid var(--line); }
+  .home-list { width: 380px; overflow-y: auto; border-right: 1px solid var(--line); }
 }
 /* Mute the OpenStreetMap tiles to a pale, warm grey so pins carry the color. */
 .basemap { filter: grayscale(1) sepia(0.15) contrast(0.85) brightness(1.08); }
@@ -50,6 +51,8 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .shop-card { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; max-height: 60vh; overflow-y: auto;
   background: var(--surface); border-top-left-radius: 16px; border-top-right-radius: 16px;
   box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.18); padding: 0.9rem 1rem 1rem; }
+/* On the home page the sheet fills everything under the map, so no list peeks out above it. */
+.shop-card-home { top: calc(49px + var(--home-map-h)); max-height: none; } /* JS keeps top on the list's edge */
 @media (min-width: 900px) {
   .shop-card { left: auto; right: 1rem; top: calc(49px + 1rem); bottom: auto; width: 340px; max-height: calc(100vh - 49px - 2rem);
     border-radius: var(--radius); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2); }
@@ -211,9 +214,17 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .others ul { padding-left: 1.1rem; margin: 0.5rem 0; columns: 2 16rem; font-size: 0.9rem; }
 .others li { break-inside: avoid; padding: 0.15rem 0; }
 
-/* Home map: shaded-areas toggle */
-.map-toggle { position: absolute; top: 10px; right: 10px; z-index: 500; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
-  border-radius: 999px; padding: 0.35rem 0.8rem; font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
-.map-toggle-on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.map-hint { position: absolute; left: 10px; right: 10px; bottom: 22px; z-index: 500; margin: 0; padding: 0.3rem 0.6rem; font-size: 0.78rem;
-  background: rgba(255,255,255,0.92); border-radius: 8px; text-align: center; pointer-events: none; }
+/* Map overlay toggle ("Want to try" pins) */
+.map-toggle { position: absolute; top: 10px; right: 10px; z-index: 500; display: inline-flex; align-items: center; gap: 0.4rem;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 0.35rem 0.8rem;
+  font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
+.map-toggle-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #3b3b3b; background: #fff; }
+.map-toggle-on { border-color: var(--ink); }
+.map-toggle:not(.map-toggle-on) { color: var(--muted); }
+.map-toggle:not(.map-toggle-on) .map-toggle-dot { border-color: var(--muted); opacity: 0.5; }
+
+/* Home map: locate-me button under the zoom controls */
+.locate-btn { display: grid; place-items: center; width: 30px; height: 30px; border: 0; background: #fff; color: #333; cursor: pointer; border-radius: 4px; padding: 0; }
+.locate-btn:hover { background: #f4f4f4; }
+.locate-btn.locating { color: var(--accent); animation: locate-pulse 1s ease-in-out infinite; }
+@keyframes locate-pulse { 50% { opacity: 0.4; } }
