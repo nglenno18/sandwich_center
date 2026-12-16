@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AreaGeometry } from '../domain/area';
-import { fetchAreaBoundary, fetchSandwichPlaces, NOMINATIM_URL, OVERPASS_MIRROR_URL, OVERPASS_URL } from './osm';
+import { fetchAreaBoundary, fetchSandwichPlaces, NOMINATIM_URL, OVERPASS_URLS } from './osm';
 
 class MemStorage {
   m = new Map<string, string>();
@@ -50,10 +50,21 @@ describe('Chicago neighborhoods', () => {
 });
 
 describe('fetchSandwichPlaces', () => {
-  it('tries the mirror when the main Overpass server fails', async () => {
-    const f = vi.fn(async (url: string) => (url === OVERPASS_URL ? json({}, 504) : json({ elements: [] })));
-    await fetchSandwichPlaces({ geometry: square, approximate: false, source: '' }, f as unknown as typeof fetch, store());
-    expect(f.mock.calls.map((c) => c[0])).toEqual([OVERPASS_URL, OVERPASS_MIRROR_URL]);
+  it('moves to the next server on an error, an XML error page or a network failure', async () => {
+    const xml = new Response('<?xml version="1.0"?><osm><remark>rate_limited</remark></osm>', { status: 200 });
+    const f = vi.fn(async (url: string) => {
+      if (url === OVERPASS_URLS[0]) return xml;
+      if (url === OVERPASS_URLS[1]) throw new TypeError('Failed to fetch');
+      return json({ elements: [{ type: 'node', id: 9, lat: 41.9, lon: -87.66, tags: { name: 'Bari', shop: 'deli' } }] });
+    });
+    const places = await fetchSandwichPlaces({ geometry: square, approximate: false, source: '' }, f as unknown as typeof fetch, store());
+    expect(places.map((p) => p.name)).toEqual(['Bari']);
+    expect(f.mock.calls.map((c) => c[0])).toEqual(OVERPASS_URLS);
+  });
+  it('explains when every server fails', async () => {
+    const f = vi.fn(async () => new Response('<html>busy</html>', { status: 200 }));
+    await expect(fetchSandwichPlaces({ geometry: square, approximate: false, source: '' }, f as unknown as typeof fetch, store()))
+      .rejects.toThrow("map servers didn't answer (sent an error page)");
   });
   it('posts an Overpass query and caches the answer', async () => {
     const s = store();
@@ -61,7 +72,7 @@ describe('fetchSandwichPlaces', () => {
     const places = await fetchSandwichPlaces({ geometry: square, approximate: false, source: '' }, f as typeof fetch, s);
     expect(places.map((p) => p.name)).toEqual(['Bari']);
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe(OVERPASS_URL);
+    expect(url).toBe(OVERPASS_URLS[0]);
     expect(init.method).toBe('POST');
     expect(new URLSearchParams(init.body as string).get('data')).toContain('"shop"="deli"');
     await fetchSandwichPlaces({ geometry: square, approximate: false, source: '' }, f as typeof fetch, s);

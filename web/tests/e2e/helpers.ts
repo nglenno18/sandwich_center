@@ -19,7 +19,7 @@ export async function mockOsm(page: Page) {
     const body = q.startsWith('West Town') ? [{ display_name: 'West Town, Chicago', geojson: WEST_TOWN }] : [];
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
-  await page.route('https://overpass-api.de/**', (route) => route.fulfill({
+  await page.route(/\/api\/interpreter$/, (route) => route.fulfill({
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ elements: [
       { type: 'node', id: 1, lat: 41.9, lon: -87.66, tags: { name: 'Bari Foods', shop: 'deli', 'addr:housenumber': '1120', 'addr:street': 'W Grand Ave' } },

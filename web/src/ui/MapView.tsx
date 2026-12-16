@@ -1,6 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'preact/hooks';
+import type { AreaShape } from '../data/areas';
 import type { Pin } from '../domain/logic';
 import type { LatLng } from '../domain/types';
 import { addBasemap } from './basemap';
@@ -15,12 +16,19 @@ interface Props {
   onSelect: (shopId: string) => void;
   onClear?: () => void;
   me: LatLng | null;
+  /** Shaded area outlines (the "Areas" toggle); tapping one calls onArea with its name. */
+  areas?: AreaShape[];
+  activeArea?: string | null;
+  onArea?: (name: string) => void;
 }
 
-export function MapView({ pins, selectedShop, onSelect, onClear, me }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me, areas = [], activeArea = null, onArea }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
+  const areaLayer = useRef<L.LayerGroup | null>(null);
+  const areaRef = useRef(onArea);
+  areaRef.current = onArea;
   const meLayer = useRef<L.CircleMarker | null>(null);
   const fitted = useRef(false);
   const clearRef = useRef(onClear);
@@ -30,6 +38,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me }: Props) {
     if (!el.current || map.current) return;
     const m = L.map(el.current, { zoomControl: true, attributionControl: true }).setView(CHICAGO, 10);
     addBasemap(m);
+    areaLayer.current = L.layerGroup().addTo(m); // added first so pins draw on top
     layer.current = L.layerGroup().addTo(m);
     m.on('click', () => clearRef.current?.());
     map.current = m;
@@ -67,6 +76,26 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me }: Props) {
       fitted.current = true;
     }
   }, [pins, selectedShop, onSelect]);
+
+  useEffect(() => {
+    const g = areaLayer.current;
+    if (!g) return;
+    g.clearLayers();
+    for (const a of areas) {
+      const active = a.name === activeArea;
+      const color = scoreColor(Math.round(a.avg));
+      L.geoJSON({ type: 'Feature', properties: {}, geometry: a.geometry } as GeoJSON.Feature, {
+        style: {
+          color: active ? '#3b2a20' : color, weight: active ? 3 : 1.5, opacity: 0.9,
+          fillColor: color, fillOpacity: active ? 0.5 : 0.3, dashArray: a.approximate ? '5 5' : undefined,
+          className: `area area-${a.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}${active ? ' area-active' : ''}`,
+        },
+      })
+        .bindTooltip(`${a.name} · avg ${a.avg.toFixed(1)} · ${a.count} sandwich${a.count === 1 ? '' : 'es'}`, { sticky: true })
+        .on('click', (e) => { L.DomEvent.stopPropagation(e); areaRef.current?.(a.name); })
+        .addTo(g);
+    }
+  }, [areas, activeArea]);
 
   useEffect(() => {
     const m = map.current;

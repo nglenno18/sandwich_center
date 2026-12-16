@@ -13,6 +13,7 @@ import { Detail } from './ui/Detail';
 import { DrillPage } from './ui/Drill';
 import { FilterBar } from './ui/Filters';
 import { MapView } from './ui/MapView';
+import { useAreaShapes } from './data/areas';
 import { href, useRoute } from './ui/route';
 import { AccountMenu } from './ui/AccountMenu';
 import { Review } from './ui/Review';
@@ -33,6 +34,7 @@ export function App() {
   const [me, setMe] = useState<LatLng | null>(null);
   const [locating, setLocating] = useState(false);
   const [selectedShop, setSelectedShop] = useState<string | null>(null);
+  const [showAreas, setShowAreas] = useState(false);
   const auth = useAuth();
   const canEdit = auth.status === 'owner';
 
@@ -87,6 +89,12 @@ export function App() {
     meat: uniq([...(data?.data.lists.meat ?? []), ...views.map((v) => v.sandwich.meat)]),
     geography: uniq((data?.data.shops ?? []).map((s) => s.geography)),
   }), [data, views]);
+
+  const areaShapes = useAreaShapes(showAreas, data?.data.shops ?? [], views);
+  const activeArea = filters.geography.length === 1 ? filters.geography[0] : null;
+  const onArea = useCallback((name: string) => {
+    setFilters((f) => ({ ...f, geography: f.geography.length === 1 && f.geography[0] === name ? [] : [name] }));
+  }, []);
 
   const onSelect = useCallback((shopId: string) => {
     setSelectedShop(shopId);
@@ -148,7 +156,15 @@ export function App() {
       )}
       {data && route.name === 'home' && (
         <main class="home">
-          <div class="home-map"><MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} onClear={clearShop} me={me} /></div>
+          <div class="home-map">
+            <MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} onClear={clearShop} me={me}
+              areas={areaShapes} activeArea={activeArea} onArea={onArea} />
+            <button type="button" class={`map-toggle${showAreas ? ' map-toggle-on' : ''}`} aria-pressed={showAreas}
+              onClick={() => setShowAreas((v) => !v)} data-testid="areas-toggle">
+              {showAreas ? 'Areas on' : 'Areas'}
+            </button>
+            {showAreas && <p class="map-hint">Shaded by average score. Tap an area to show only its sandwiches.</p>}
+          </div>
           <div class="home-list">
             <FilterBar filters={filters} setFilters={setFilters} options={options} groupBy={groupBy} setGroupBy={setGroupBy}
               sortBy={sortBy} setSortBy={setSortBy} onNearMe={nearMe} locating={locating} hasLocation={!!me} resultCount={filtered.length} />
