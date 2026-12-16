@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import chicago from '../data/chicago-neighborhoods.json';
 import {
-  areaQuery, matchCityNeighborhood, circleAround, geometryBbox, normalizeName, otherShopsInArea, overpassQuery, parseOverpass, pickBoundary, pointInArea,
+  areaQuery, isSandwichPlace, matchCityNeighborhood, circleAround, geometryBbox, normalizeName, otherShopsInArea, overpassQuery, parseOverpass, pickBoundary, pointInArea,
   type AreaGeometry, type OtherShop,
 } from './area';
 import { fixture } from './fixtures';
@@ -76,6 +76,19 @@ describe('other sandwich shops', () => {
       { id: 'way/2', name: 'Banh Mi Spot', lat: 41.901, lng: -87.661, kind: 'Bánh mì', address: '', website: '' },
       { id: 'node/6', name: 'Johnnie Beef', lat: 41.9, lng: -87.66, kind: 'Italian beef', address: '', website: '' },
     ]); // branded and known chains are left out
+  });
+  it('keeps real sandwich places and drops cafés and diners that only list sandwiches', () => {
+    const keep = (tags: Record<string, string>) => isSandwichPlace({ name: 'X', ...tags });
+    expect(keep({ shop: 'deli' })).toBe(true);
+    expect(keep({ name: "Tony's Italian Deli", amenity: 'restaurant' })).toBe(true);
+    expect(keep({ name: 'Mr. Beef', amenity: 'fast_food' })).toBe(true);
+    expect(keep({ amenity: 'fast_food', cuisine: 'sandwich' })).toBe(true);
+    expect(keep({ amenity: 'restaurant', cuisine: 'italian;deli' })).toBe(true);
+    expect(keep({ amenity: 'fast_food', cuisine: 'vietnamese;banh_mi' })).toBe(true);
+    expect(keep({ name: 'Allen Cafe', amenity: 'cafe', cuisine: 'coffee_shop;sandwich' })).toBe(false);
+    expect(keep({ name: 'Allen Cafe', amenity: 'cafe', cuisine: 'sandwich' })).toBe(false);
+    expect(keep({ name: 'Corner Diner', amenity: 'restaurant', cuisine: 'american;breakfast;sandwich' })).toBe(false);
+    expect(keep({ name: 'Bean Bar', amenity: 'restaurant', cuisine: 'coffee_shop;sandwich' })).toBe(false);
   });
   it('normalizes names', () => {
     expect(normalizeName("Rosie's Sidekick Sandwich Shop")).toBe('rosie sidekick sandwich');

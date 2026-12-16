@@ -139,6 +139,23 @@ export function describe(tags: Record<string, string>): string {
   return tags.amenity === 'cafe' ? 'Café' : tags.amenity === 'restaurant' ? 'Restaurant' : 'Sandwiches';
 }
 
+const NAME_WORDS = new RegExp(`\\b(${SANDWICH_WORDS})`, 'i');
+const SANDWICH_CUISINE = /^(sandwich|sub|subs|deli|delicatessen|panini|hoagie|banh_mi|italian_beef|beef_sandwich)$/;
+const SPECIFIC_CUISINE = /^(deli|delicatessen|banh_mi|italian_beef|beef_sandwich|hoagie|sub|subs)$/;
+
+/**
+ * Whether a place is really about deli sandwiches, not just a café or diner that lists "sandwich" among
+ * its cuisines: a deli shop, a sandwich word in its name, or (for anything but a café) sandwiches as its
+ * main cuisine, or a cuisine only sandwich places have.
+ */
+export function isSandwichPlace(tags: Record<string, string>): boolean {
+  if (tags.shop === 'deli') return true;
+  if (NAME_WORDS.test(tags.name ?? '')) return true;
+  const cuisines = (tags.cuisine ?? '').toLowerCase().split(/[;,]/).map((c) => c.trim()).filter(Boolean);
+  if (!cuisines.length || tags.amenity === 'cafe' || cuisines.includes('coffee_shop')) return false;
+  return SANDWICH_CUISINE.test(cuisines[0]) || cuisines.some((c) => SPECIFIC_CUISINE.test(c));
+}
+
 export function parseOverpass(json: { elements?: OverpassElement[] }): OtherShop[] {
   const out: OtherShop[] = [];
   for (const e of json.elements ?? []) {
@@ -147,6 +164,7 @@ export function parseOverpass(json: { elements?: OverpassElement[] }): OtherShop
     const tags = e.tags ?? {};
     if (lat == null || lng == null || !tags.name) continue;
     if (tags.brand || tags['brand:wikidata'] || CHAIN_NAMES.test(tags.name)) continue; // locals only
+    if (!isSandwichPlace(tags)) continue;
     const street = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
     out.push({
       id: `${e.type}/${e.id}`, name: tags.name, lat, lng, kind: describe(tags),
