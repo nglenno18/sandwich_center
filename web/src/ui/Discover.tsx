@@ -177,13 +177,11 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
       </p>
       {focused && (
         <div class="discover-pick" data-testid="discover-focus">
-          <span class="muted small">Try this one</span>
           <div class="discover-pick-row">{row(focused)}</div>
         </div>
       )}
       {focusedSaved && (
         <div class="discover-pick" data-testid="discover-focus">
-          <span class="muted small">Try this one</span>
           <div class="discover-pick-row">{savedRow(focusedSaved)}</div>
         </div>
       )}
