@@ -164,3 +164,15 @@ test('shop card closes with the close button and Escape; wishlist shops show the
   await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
 });
+
+test('home map Areas toggle shades areas and filters the list by tapping one', async ({ page }) => {
+  await expect(page.locator('path.area')).toHaveCount(0);
+  await page.getByTestId('areas-toggle').click();
+  await expect(page.getByTestId('areas-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('path.area')).toHaveCount(3, { timeout: 8000 }); // West Town, Loop, Downers Grove (circle)
+  await page.locator('path.area-downers-grove').dispatchEvent('click');
+  await expect(page.getByTestId('card')).toHaveCount(1);
+  await expect(page.locator('path.area-active')).toHaveCount(1);
+  await page.getByTestId('areas-toggle').click();
+  await expect(page.locator('path.area')).toHaveCount(0);
+});

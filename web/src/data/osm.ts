@@ -13,9 +13,16 @@ import type { LatLng, Shop } from '../domain/types';
  *   Overpass (shops in the area): https://wiki.openstreetmap.org/wiki/Overpass_API
  */
 export const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
-export const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
-/** A second public Overpass server, tried when the main one is busy or down. */
-export const OVERPASS_MIRROR_URL = 'https://overpass.kumi.systems/api/interpreter';
+/**
+ * Public Overpass servers, tried in order until one answers with data. private.coffee and VK allow use from apps
+ * with no rate limit; the main FOSSGIS server discourages app traffic and now often answers app requests with an
+ * XML/HTML error page, so it is last.
+ */
+export const OVERPASS_URLS = [
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.vk.com/osm/tools/overpass/api/interpreter',
+  'https://overpass-api.de/api/interpreter',
+];
 export const CITY_SOURCE = 'City of Chicago neighborhood boundaries';
 const WEEK = 7 * 24 * 3600 * 1000;
 const PREFIX = 'sandwich-log:osm:v1:';
@@ -92,22 +99,27 @@ export async function fetchSandwichPlaces(
   const query = overpassQuery(geometryBbox(boundary.geometry));
   const hit = cached<OtherShop[]>(`shops:${query}`, storage);
   if (hit) return hit;
-  const ask = (url: string) => fetchFn(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ data: query }).toString(),
-  });
-  let res: Response | null = null;
-  for (const url of [OVERPASS_URL, OVERPASS_MIRROR_URL]) {
+  const problems: string[] = [];
+  for (const url of OVERPASS_URLS) {
     try {
-      res = await ask(url);
-      if (res.ok) break;
-    } catch (e) {
-      if (url === OVERPASS_MIRROR_URL) throw e;
+      const res = await fetchFn(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: new URLSearchParams({ data: query }).toString(),
+      });
+      const text = await res.text();
+      let json: { elements?: unknown[]; remark?: string } | null = null;
+      try { json = JSON.parse(text); } catch { /* an HTML or XML error page */ }
+      if (!res.ok || !json || !Array.isArray(json.elements) || /error/i.test(json.remark ?? '')) {
+        problems.push(res.status === 429 ? 'busy' : !res.ok ? `error ${res.status}` : 'sent an error page');
+        continue;
+      }
+      const places = parseOverpass(json as Parameters<typeof parseOverpass>[0]);
+      remember(`shops:${query}`, places, storage);
+      return places;
+    } catch {
+      problems.push('unreachable');
     }
   }
-  if (!res?.ok) throw new Error(res?.status === 429 ? 'The map service is busy. Try again in a minute.' : `Map service error ${res?.status ?? ''}`.trim());
-  const places = parseOverpass(await res.json());
-  remember(`shops:${query}`, places, storage);
-  return places;
+  throw new Error(`the map servers didn't answer (${[...new Set(problems)].join(', ')}). Try again in a minute.`);
 }
