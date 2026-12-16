@@ -305,3 +305,7 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .reasons li { padding: 0.1rem 0; }
 .reasons .up, .reasons .down { display: inline-block; min-width: 2.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .wish-guess { font-size: 0.85rem; margin-top: 0.2rem; }
+.map-busy { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 650; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding: 1rem 1.3rem; border-radius: 16px;
+  background: rgba(255,255,255,0.92); box-shadow: 0 4px 18px rgba(0,0,0,0.25); font-weight: 600; font-size: 0.95rem; }
+.spinner-lg { width: 40px; height: 40px; border-width: 4px; margin: 0; }
