@@ -266,6 +266,8 @@ test('find something new lists local spots near him that are not on his lists', 
   await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
   await page.getByTestId('discover-toggle').click();
   await expect(page.getByTestId('discover-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('discover-busy')).toBeVisible(); // a big spinner on the map while it searches
+  await expect(page.getByTestId('discover-busy')).toHaveCount(0);
   // Bari Foods is new; Red Star is already logged and Jimmy John's is a chain.
   await expect(page.getByTestId('discover-map-status')).toContainText('1 new');
   await expect(page.getByTestId('discover-status')).toContainText('1 local spot within 1 mi');

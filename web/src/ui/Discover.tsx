@@ -18,6 +18,8 @@ export function pickDiscover(places: NewPlace[], saved: { shop: Shop }[], focusI
   if (id?.startsWith('shop:')) onShop(id.slice(5));
 }
 
+export const MIN_SPIN_MS = 900;
+
 type Load = { state: 'idle' } | { state: 'loading' } | { state: 'done'; found: OtherShop[] } | { state: 'error'; message: string };
 
 /** Looks up sandwich places around him while "Find something new" is on. Re-filters without a new lookup when his lists change. */
@@ -29,8 +31,10 @@ export function useDiscover(on: boolean, me: LatLng | null, miles: RadiusMi, sho
     if (!area) { setLoad({ state: 'idle' }); return; }
     let live = true;
     setLoad({ state: 'loading' });
-    fetchSandwichPlaces(area)
-      .then((found) => live && setLoad({ state: 'done', found }))
+    // Even a cached answer keeps the spinner up for a moment, so a tap visibly does something.
+    const minWait = new Promise((r) => setTimeout(r, MIN_SPIN_MS));
+    Promise.all([fetchSandwichPlaces(area), minWait])
+      .then(([found]) => live && setLoad({ state: 'done', found }))
       .catch((e: Error) => live && setLoad({ state: 'error', message: e.message }));
     return () => { live = false; };
   }, [area, attempt]);
@@ -219,5 +223,16 @@ export function DiscoverMapStatus({ me, locating, onLocate, miles, load, retry, 
       </>
     );
   }
-  return <div class="map-status" role="status" aria-live="polite" data-testid="discover-map-status">{body}</div>;
+  const busy = locating && !me ? 'Finding where you are…' : me && (load === 'loading' || load === 'idle') ? `Searching within ${miles} mi…` : '';
+  return (
+    <>
+      {busy && (
+        <div class="map-busy" data-testid="discover-busy" aria-hidden="true">
+          <span class="spinner spinner-lg" />
+          <span>{busy}</span>
+        </div>
+      )}
+      <div class="map-status" role="status" aria-live="polite" data-testid="discover-map-status">{body}</div>
+    </>
+  );
 }
