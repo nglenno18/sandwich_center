@@ -251,7 +251,7 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .new-pin { display: grid; place-items: center; }
 .new-pin span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #1a1a1a; color: #fff;
   border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.35); font-size: 13px; line-height: 1; cursor: pointer; }
-.map-status { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 600; display: flex; align-items: center; gap: 0.7rem;
+.map-status { overflow: hidden; position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 600; display: flex; align-items: center; gap: 0.7rem;
   max-width: calc(100% - 20px); white-space: nowrap; background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
   padding: 0.45rem 0.9rem; font-size: 0.88rem; box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
 .map-status .link { font-weight: 600; }
@@ -340,9 +340,11 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 
 /* Home map mode switch: My visits / Want to try / Something new */
 .map-modes { position: absolute; top: 10px; left: 54px; right: 10px; z-index: 500; display: flex; max-width: 420px; margin-left: auto;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px; box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px; box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+  overflow: hidden; /* never wider than the screen, whatever the font */ }
 .map-modes button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; border: 0; background: transparent;
-  border-radius: 999px; padding: 0.4rem 0.3rem; font: inherit; font-size: 0.8rem; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  border-radius: 999px; padding: 0.4rem 0.3rem; font: inherit; font-size: 0.8rem; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .map-modes button.on { background: var(--accent); color: #fff; }
 .mode-key { width: 12px; height: 12px; border-radius: 50%; flex: none; display: inline-grid; place-items: center; font-size: 8px; line-height: 1; }
 .mode-key-visits { background: #c93a1c; border: 2px solid #fff; box-shadow: 0 0 0 1px #888; }

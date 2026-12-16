@@ -7,6 +7,10 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('card').first()).toBeVisible();
 });
 
+test('the home page never scrolls sideways on a phone', async ({ page }) => {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test('map pins and cards render, homemade hidden by default (R13, R14)', async ({ page }) => {
   await expect(page.getByTestId('card')).toHaveCount(4);
   // Few pins, so each carries its shop name (and best score) as a label.
