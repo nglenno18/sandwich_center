@@ -164,7 +164,7 @@ export function App() {
       {data && route.name === 'shop' && (() => {
         const shop = data.data.shops.find((x) => x.shop_id === route.id);
         return shop
-          ? <ShopPage key={shop.shop_id} shop={shop} views={shopSandwiches(views, shop.shop_id)} canEdit={canEdit} onSaveShop={addShop} geocode={writer.geocode} />
+          ? <ShopPage key={shop.shop_id} shop={shop} views={shopSandwiches(views, shop.shop_id)} all={views} canEdit={canEdit} onSaveShop={addShop} geocode={writer.geocode} />
           : <p class="empty">Shop not found. <a href="#/">Back</a></p>;
       })()}
       {data && canEdit && route.name === 'editSandwich' && (() => {
@@ -174,7 +174,7 @@ export function App() {
           : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
       })()}
       {data && route.name === 'wishlist' && (
-        <Wishlist shops={data.data.shops} me={me} onNearMe={nearMe} locating={locating} canEdit={canEdit} onAddShop={addShop} geocode={writer.geocode} />
+        <Wishlist shops={data.data.shops} views={views} me={me} onNearMe={nearMe} locating={locating} canEdit={canEdit} onAddShop={addShop} geocode={writer.geocode} />
       )}
       {data && needsOwner && !canEdit && (
         <p class="empty">{auth.status === 'checking' ? 'Checking sign-in…' : 'Sign in as the owner to add or edit sandwiches.'}</p>

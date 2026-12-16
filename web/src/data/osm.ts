@@ -2,6 +2,7 @@ import {
   areaQuery, matchCityNeighborhood, circleAround, geometryBbox, overpassQuery, parseOverpass, pickBoundary,
   type AreaBoundary, type OtherShop,
 } from '../domain/area';
+import { pickPlace, placeQuery, type OverpassPlace, type PlaceDetails } from '../domain/place';
 import type { LatLng, Shop } from '../domain/types';
 
 /**
@@ -99,6 +100,13 @@ export async function fetchSandwichPlaces(
   const query = overpassQuery(geometryBbox(boundary.geometry));
   const hit = cached<OtherShop[]>(`shops:${query}`, storage);
   if (hit) return hit;
+  const places = parseOverpass(await overpass(query, fetchFn) as Parameters<typeof parseOverpass>[0]);
+  remember(`shops:${query}`, places, storage);
+  return places;
+}
+
+/** Run an Overpass query on the first server that answers with data. Throws if none do. */
+export async function overpass(query: string, fetchFn: typeof fetch = fetch): Promise<{ elements: unknown[] }> {
   const problems: string[] = [];
   for (const url of OVERPASS_URLS) {
     try {
@@ -114,12 +122,25 @@ export async function fetchSandwichPlaces(
         problems.push(res.status === 429 ? 'busy' : !res.ok ? `error ${res.status}` : 'sent an error page');
         continue;
       }
-      const places = parseOverpass(json as Parameters<typeof parseOverpass>[0]);
-      remember(`shops:${query}`, places, storage);
-      return places;
+      return json as { elements: unknown[] };
     } catch {
       problems.push('unreachable');
     }
   }
   throw new Error(`the map servers didn't answer (${[...new Set(problems)].join(', ')}). Try again in a minute.`);
+}
+
+/** Hours, phone and website for a shop, from the OpenStreetMap place at its pin. Null if OSM doesn't have it. */
+export async function fetchPlaceDetails(
+  shop: Pick<Shop, 'name' | 'lat' | 'lng'>, fetchFn: typeof fetch = fetch, storage: Storage | undefined = defaultStorage(),
+): Promise<PlaceDetails | null> {
+  if (shop.lat == null || shop.lng == null) return null;
+  const at = { lat: shop.lat, lng: shop.lng };
+  const key = `place:${shop.name}:${at.lat.toFixed(5)},${at.lng.toFixed(5)}`;
+  const hit = cached<PlaceDetails | 'none'>(key, storage);
+  if (hit) return hit === 'none' ? null : hit;
+  const json = await overpass(placeQuery(at), fetchFn);
+  const found = pickPlace(json.elements as OverpassPlace[], shop.name, at);
+  remember(key, found ?? 'none', storage);
+  return found;
 }

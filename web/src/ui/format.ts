@@ -39,3 +39,9 @@ export function directionsUrl(shop: Shop): string {
   const q = shop.address || `${shop.name} ${shop.geography}`;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${shop.name}, ${q}`)}`;
 }
+
+/** Google Maps turn-by-turn directions to the shop. */
+export function directionsTo(shop: Shop): string {
+  const dest = shop.lat != null && shop.lng != null && !shop.address ? `${shop.lat},${shop.lng}` : `${shop.name}, ${shop.address || shop.geography}`;
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`;
+}

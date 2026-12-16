@@ -150,8 +150,8 @@ test('owner edits a shop from its page', async ({ page }) => {
   const posts: Record<string, unknown>[] = [];
   await signedIn(page, (body) => { posts.push(body); return { ok: true, email: 'owner@example.com', shop_id: 'red-star' }; });
   await page.goto('/#/shop/red-star');
-  await expect(page.getByRole('link', { name: 'Log a sandwich here' })).toHaveAttribute('href', '#/add?shop=red-star');
-  await page.getByRole('button', { name: 'Edit shop' }).click();
+  await expect(page.getByTestId('act-log')).toHaveAttribute('href', '#/add?shop=red-star');
+  await page.getByTestId('act-edit').click();
   await page.getByLabel('Neighborhood or suburb').fill('Ukrainian Village');
   await page.getByRole('button', { name: 'Save shop' }).click();
   await expect.poll(() => posts.find((p) => p.action === 'saveShop')).toMatchObject({ data: { shop_id: 'red-star', name: 'Red Star', geography: 'Ukrainian Village' } });

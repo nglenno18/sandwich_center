@@ -82,7 +82,22 @@ test('"also tried here" opens the shop page with every sandwich from that shop',
   await expect(page.locator('.detail-sandwich')).toHaveText('Italian');
   await page.getByTestId('shop-link').click();
   await expect(page.getByTestId('shop-page')).toBeVisible();
-  await expect(page.getByText('Edit shop')).toHaveCount(0);
+  await expect(page.getByTestId('act-edit')).toHaveCount(0);
+});
+
+test('shop page reads like a listing: details from OpenStreetMap, quick actions and Claude\'s rating', async ({ page }) => {
+  await page.goto('/#/shop/red-star');
+  await expect(page.getByTestId('shop-page')).toContainText('Deli · Local · West Town');
+  await expect(page.getByTestId('shop-info')).toContainText('OpenStreetMap');
+  await expect(page.getByTestId('act-directions')).toHaveAttribute('href', /google\.com\/maps\/dir/);
+  await expect(page.getByTestId('act-google')).toHaveAttribute('href', /google\.com\/maps\/search/);
+  await expect(page.getByTestId('shop-rating')).toContainText('7.5');
+  // Red Star alone leaves too few other scored sandwiches in the fixture; the untried shop has enough.
+  await page.goto('/#/shop/wish');
+  await page.getByTestId('claude-rating').locator('summary').click();
+  await expect(page.getByTestId('claude-rating')).toContainText('Local shops');
+  await page.getByRole('link', { name: 'Want to try' }).click();
+  await expect(page.getByTestId('wish-guess').first()).toContainText("Claude's rating for you");
 });
 
 test('read-only: no edit controls when signed out (R29)', async ({ page }) => {
