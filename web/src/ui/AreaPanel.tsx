@@ -33,8 +33,8 @@ export function AreaPills({ areas, active, onPick, sort, setSort }: {
 }
 
 /** Everything in one area: sandwiches he's had there, shops he wants to try, and new local spots. */
-export function AreaContents({ area, views, wish, others, othersState, retry, me, selectedShop, onShop, onPlace }: {
-  area: string; views: SandwichView[]; wish: Shop[]; others: NewPlace[]; othersState: 'loading' | 'done' | 'error'; retry: () => void;
+export function AreaContents({ area, views, wish, others, chains = [], othersState, retry, me, selectedShop, onShop, onPlace }: {
+  area: string; views: SandwichView[]; wish: Shop[]; others: NewPlace[]; chains?: NewPlace[]; othersState: 'loading' | 'done' | 'error'; retry: () => void;
   me: LatLng | null; selectedShop: string | null; onShop: (id: string) => void; onPlace: (id: string) => void;
 }) {
   const eaten = views.filter((v) => v.shop?.geography === area);
@@ -80,6 +80,22 @@ export function AreaContents({ area, views, wish, others, othersState, retry, me
             </li>
           ))}
         </ul>
+      )}
+      {chains.length > 0 && (
+        <details class="area-chains" data-testid="area-chains">
+          <summary class="discover-sub">Chains here · {chains.length}</summary>
+          <ul class="shop-rows">
+            {chains.map((o) => (
+              <li key={o.id} class="shop-row" data-testid="area-chain">
+                <div class="shop-row-body">
+                  <strong>{o.name}</strong>
+                  <div class="muted small">{[formatKm(me ? o.km : null), o.address].filter(Boolean).join(' · ')}</div>
+                </div>
+                <a class="shop-row-go small" href={googleMapsUrl(o)} target="_blank" rel="noopener noreferrer">Map</a>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   );

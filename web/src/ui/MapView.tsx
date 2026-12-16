@@ -47,9 +47,11 @@ interface Props {
   fitKey?: string;
   /** Areas mode: the selected area's outline, shaded. */
   outline?: AreaBoundary | null;
+  /** Adds a new place to his want-to-try list; when given, new-place popups get a "Want to try" button. */
+  onSaveNew?: (o: NewPlace) => Promise<void>;
 }
 
-export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -61,6 +63,9 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
   const newMarkers = useRef(new Map<string, L.Marker>());
   const placeRef = useRef(onPlace);
   placeRef.current = onPlace;
+  const saveNewRef = useRef(onSaveNew);
+  saveNewRef.current = onSaveNew;
+  const canSaveNew = !!onSaveNew;
   const discoverRef = useRef(discover);
   discoverRef.current = discover;
   const fitted = useRef(false);
@@ -221,7 +226,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
         title: o.name, keyboard: true,
       })
         .bindTooltip(esc(shortName(o.name)), { permanent: true, direction: 'right', offset: [10, 0], className: 'pin-label pin-label-new' })
-        .bindPopup(otherPopup(o))
+        .bindPopup(() => newPlacePopup(o, canSaveNew ? (p) => saveNewRef.current!(p) : undefined))
         .on('click', (e) => { L.DomEvent.stopPropagation(e); placeRef.current?.(o.id); })
         .addTo(g);
       newMarkers.current.set(o.id, marker);
@@ -234,7 +239,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       for (const lg of [layer.current, g]) lg?.eachLayer((l) => { if ('getLatLng' in l) pts.push((l as L.Marker).getLatLng()); });
       if (pts.length) fitAfterZoom(m, L.latLngBounds(pts), { ...LABEL_ROOM, maxZoom: 15, animate: false }); // two animated fits in a row can leave pins undrawn
     }
-  }, [newPlaces]);
+  }, [newPlaces, canSaveNew]);
 
   useEffect(() => {
     const m = map.current;
@@ -245,4 +250,34 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
   }, [focusPlace, newPlaces]);
 
   return <div ref={el} class="map" role="region" aria-label="Map of sandwich shops" data-testid="map" />;
+}
+
+/** A new place's popup: its details, plus a "Want to try" button when he can save it. */
+function newPlacePopup(o: NewPlace, save?: (o: NewPlace) => Promise<void>): HTMLElement {
+  const box = document.createElement('div');
+  box.innerHTML = otherPopup(o);
+  if (!save) return box;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'popup-save';
+  btn.dataset.testid = 'popup-save';
+  btn.textContent = '＋ Want to try';
+  const err = document.createElement('div');
+  err.className = 'small popup-error';
+  btn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+    err.textContent = '';
+    try {
+      await save(o);
+      btn.textContent = '✓ Added to Want to try';
+    } catch (ex) {
+      btn.disabled = false;
+      btn.textContent = '＋ Want to try';
+      err.textContent = `Couldn't save: ${(ex as Error).message}`;
+    }
+  });
+  box.append(btn, err);
+  return box;
 }

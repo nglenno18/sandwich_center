@@ -55,7 +55,7 @@ function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
     return mapPins(here, views, { showWishlist: showWish });
   }, [shops, area, views, boundary, showWish]);
   const others = useMemo(
-    () => (boundary && places.state === 'done' ? otherShopsInArea(places.value, boundary.geometry, shops) : []),
+    () => (boundary && places.state === 'done' ? otherShopsInArea(places.value.filter((o) => !o.chain), boundary.geometry, shops) : []),
     [boundary, places, shops],
   );
   const eaten = pins.filter((p) => !p.wishlist).length;

@@ -24,6 +24,7 @@ export interface OtherShop {
   kind: string; // short description such as "Deli" or "Sandwiches"
   address: string;
   website: string;
+  chain?: boolean; // a chain (brand tag or a known chain name), kept apart from local shops
 }
 
 const polygons = (g: AreaGeometry): Ring[][] => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates);
@@ -99,7 +100,7 @@ export function pickBoundary(results: NominatimResult[], shops: LatLng[]): AreaB
 }
 
 /** Words in a name that mark a sandwich place. */
-const SANDWICH_WORDS = 'sandwich|subs|deli|panini|hoagie|banh mi|italian beef|beef stand|mr.? beef';
+const SANDWICH_WORDS = 'sandwich|subs|sub shop|submarine|deli|panin|hoagie|banh mi|beef|grinder|hero|po.?boy|torta|cheesesteak|philly|salumeria|italian market|italian foods';
 
 /**
  * Chains to leave out even when OpenStreetMap has no brand tag on them. Only local shops are suggested;
@@ -112,9 +113,10 @@ export function overpassQuery(b: Bbox): string {
   const box = `(${b.south.toFixed(5)},${b.west.toFixed(5)},${b.north.toFixed(5)},${b.east.toFixed(5)})`;
   return `[out:json][timeout:25];
 (
-  nwr["cuisine"~"sandwich|sub|deli|panini|hoagie|banh_mi|italian_beef|beef_sandwich",i]${box};
+  nwr["cuisine"~"sandwich|sub|deli|panini|hoagie|banh_mi|italian_beef|beef_sandwich|hot_dog|cheesesteak",i]${box};
   nwr["shop"="deli"]${box};
   nwr["amenity"~"^(fast_food|cafe|restaurant)$"]["name"~"${SANDWICH_WORDS}",i]${box};
+  nwr["shop"~"^(butcher|convenience|supermarket|greengrocer|food|bakery)$"]["name"~"deli|salumeria|italian market|italian foods|sandwich|subs",i]${box};
 );
 out center tags;`;
 }
@@ -135,13 +137,18 @@ export function describe(tags: Record<string, string>): string {
   if (/italian_beef|beef_sandwich/.test(c)) return 'Italian beef';
   if (/sandwich|sub|hoagie|panini/.test(c)) return 'Sandwiches';
   if (/deli/.test(c)) return 'Deli';
-  if (/italian beef|beef stand|mr.? beef/i.test(tags.name ?? '')) return 'Italian beef';
+  if (/cheesesteak/.test(c)) return 'Cheesesteaks';
+  if (/\bbeef\b/i.test(tags.name ?? '')) return 'Italian beef';
+  if (/hot_dog/.test(c)) return 'Hot dogs & beef';
+  if (/deli|salumeria|italian (market|foods)/i.test(tags.name ?? '')) return 'Deli';
   return tags.amenity === 'cafe' ? 'Café' : tags.amenity === 'restaurant' ? 'Restaurant' : 'Sandwiches';
 }
 
-const NAME_WORDS = new RegExp(`\\b(${SANDWICH_WORDS})`, 'i');
-const SANDWICH_CUISINE = /^(sandwich|sub|subs|deli|delicatessen|panini|hoagie|banh_mi|italian_beef|beef_sandwich)$/;
-const SPECIFIC_CUISINE = /^(deli|delicatessen|banh_mi|italian_beef|beef_sandwich|hoagie|sub|subs)$/;
+/** Sandwich words in a name, matched as whole words so "Delight" or "Suburban" don't count. */
+const NAME_WORDS = /\b(sandwich(es)?|subs?|submarine|deli|delicatessen|panin[io]|hoagies?|banh mi|bánh mì|beef|grinders?|hero(es)?|po'? ?boys?|tortas?|cheesesteaks?|philly|salumeria|italian (market|foods|grocery|specialties))\b/i;
+const SANDWICH_CUISINE = /^(sandwich|sub|subs|deli|delicatessen|panini|hoagie|banh_mi|italian_beef|beef_sandwich|cheesesteak|hot_dog)$/;
+// Hot dog stands count: around Chicago nearly every one serves Italian beef.
+const SPECIFIC_CUISINE = /^(deli|delicatessen|banh_mi|italian_beef|beef_sandwich|hoagie|sub|subs|cheesesteak|hot_dog)$/;
 
 /**
  * Whether a place is really about deli sandwiches, not just a café or diner that lists "sandwich" among
@@ -153,7 +160,9 @@ export function isSandwichPlace(tags: Record<string, string>): boolean {
   if (NAME_WORDS.test(tags.name ?? '')) return true;
   const cuisines = (tags.cuisine ?? '').toLowerCase().split(/[;,]/).map((c) => c.trim()).filter(Boolean);
   if (!cuisines.length || tags.amenity === 'cafe' || cuisines.includes('coffee_shop')) return false;
-  return SANDWICH_CUISINE.test(cuisines[0]) || cuisines.some((c) => SPECIFIC_CUISINE.test(c));
+  if (SANDWICH_CUISINE.test(cuisines[0]) || cuisines.some((c) => SPECIFIC_CUISINE.test(c))) return true;
+  // A counter-service spot that lists sandwiches at all (e.g. "burger;sandwich") is a sandwich stop; a sit-down diner isn't.
+  return tags.amenity === 'fast_food' && cuisines.includes('sandwich');
 }
 
 export function parseOverpass(json: { elements?: OverpassElement[] }): OtherShop[] {
@@ -163,12 +172,13 @@ export function parseOverpass(json: { elements?: OverpassElement[] }): OtherShop
     const lng = e.lon ?? e.center?.lon;
     const tags = e.tags ?? {};
     if (lat == null || lng == null || !tags.name) continue;
-    if (tags.brand || tags['brand:wikidata'] || CHAIN_NAMES.test(tags.name)) continue; // locals only
-    if (!isSandwichPlace(tags)) continue;
+    const chain = !!(tags.brand || tags['brand:wikidata'] || CHAIN_NAMES.test(tags.name));
+    if (!chain && !isSandwichPlace(tags) && !(tags.amenity === 'fast_food' && /sandwich|sub/.test(tags.cuisine ?? ''))) continue;
     const street = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
     out.push({
       id: `${e.type}/${e.id}`, name: tags.name, lat, lng, kind: describe(tags),
       address: street, website: tags.website ?? tags['contact:website'] ?? '',
+      ...(chain ? { chain: true } : {}),
     });
   }
   return out;

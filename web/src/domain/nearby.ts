@@ -43,7 +43,7 @@ export function searchArea(me: LatLng, miles: number): AreaBoundary {
 /** Places within the radius that he hasn't eaten at or saved, nearest first. */
 export function newPlacesNear(found: OtherShop[], me: LatLng, miles: number, known: Shop[]): NewPlace[] {
   const km = miles * MI_TO_KM;
-  return otherShopsInArea(found, circleGeometry(me, km), known)
+  return otherShopsInArea(found.filter((o) => !o.chain), circleGeometry(me, km), known) // locals only
     .map((o) => ({ ...o, km: distanceKm(me, o) }))
     .filter((o) => o.km <= km)
     .sort((a, b) => a.km - b.km || a.name.localeCompare(b.name));
