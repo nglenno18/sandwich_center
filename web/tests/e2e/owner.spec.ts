@@ -203,3 +203,18 @@ test('owner moves imported photos to the sandwich they belong to', async ({ page
   expect(cheba.data.visit.photo_id).toBe('photo-of-cheba-hut-the-kind-1');
   for (const p of posts) expect(['', `photo-of-${p.data.visit.visit_id}`]).toContain(p.data.visit.photo_id);
 });
+
+test('owner adds a new spot to want-to-try from the Areas list', async ({ page }) => {
+  const posts: Record<string, unknown>[] = [];
+  await signedIn(page, (body) => {
+    posts.push(body);
+    if (body.action === 'geocode') return { ok: true, lat: 41.9001, lng: -87.6601, formatted_address: '1120 W Grand Ave, Chicago, IL', neighborhood: 'West Town', locality: 'Chicago' };
+    if (body.action === 'saveShop') return { ok: true, shop_id: 'bari-foods' };
+    return { ok: true, email: 'owner@example.com' };
+  });
+  await page.goto('/');
+  await page.getByTestId('mode-area').click();
+  await page.getByTestId('area-pills').getByRole('tab', { name: 'West Town' }).click();
+  await page.getByTestId('area-new').getByTestId('area-save').click();
+  await expect.poll(() => posts.find((p) => p.action === 'saveShop')).toMatchObject({ data: { name: 'Bari Foods', status: 'wishlist' } });
+});
