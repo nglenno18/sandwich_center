@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { Shop, SandwichView } from '../domain/types';
 import { directionsUrl, formatDate, photoUrl } from './format';
+import { predictShopScore } from '../domain/predict';
+import { GuessBadge } from './RatingInfo';
 import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
 
@@ -19,10 +21,12 @@ interface Props {
   class?: string;
   /** On phones, start the sheet where this element's top is on screen, so nothing under it peeks out. */
   coverFrom?: string;
+  /** Every sandwich he's logged, for Claude's rating on want-to-try shops. */
+  all?: SandwichView[];
 }
 
 /** Floating card over the map for the clicked pin: the shop and every sandwich had there. */
-export function ShopCard({ shop, views, onClose, class: extra, coverFrom }: Props) {
+export function ShopCard({ shop, views, onClose, class: extra, coverFrom, all }: Props) {
   const closeBtn = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
 
@@ -69,6 +73,7 @@ export function ShopCard({ shop, views, onClose, class: extra, coverFrom }: Prop
       {wishlist && (
         <p class="shop-card-wish"><span class="tag">Want to try</span>{shop.wishlist_note ? ` ${shop.wishlist_note}` : ''}</p>
       )}
+      {wishlist && all && <div class="shop-card-guess"><GuessBadge p={predictShopScore(shop, all)} name={shop.name} label /></div>}
       {views.length > 0 && (
         <>
           <div class="shop-card-count muted">{views.length} sandwich{views.length === 1 ? '' : 'es'}</div>

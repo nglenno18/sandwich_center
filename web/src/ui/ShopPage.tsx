@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { fetchPlaceDetails } from '../data/osm';
-import { predictShopScore, type Prediction } from '../domain/predict';
+import { predictShopScore } from '../domain/predict';
+import { GuessBadge } from './RatingInfo';
 import { formatHours, siteLabel, telHref, type PlaceDetails } from '../domain/place';
 import type { GeocodeResult, ShopInput } from '../domain/api-types';
 import { shopSummary } from '../domain/edit';
 import { mapPins, sortViews } from '../domain/logic';
 import type { Shop, SandwichView } from '../domain/types';
 import { CardList } from './CardList';
-import { directionsTo, directionsUrl, photoUrl, scoreColor, scoreTextColor } from './format';
+import { directionsTo, directionsUrl, photoUrl, scoreColor } from './format';
 import { MapView } from './MapView';
 import { href } from './route';
 import { ShopFields } from './ShopFields';
@@ -71,27 +72,6 @@ function Action({ href: to, icon, label, external, onClick, testid }: { href?: s
     : <a class="action" href={to} data-testid={testid} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{body}</a>;
 }
 
-const sign = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(1)}`;
-
-/** The score Claude would give this shop from Nolan's other entries, with the reasons behind it. */
-function ClaudeRating({ p, tried }: { p: Prediction; tried: boolean }) {
-  return (
-    <details class="claude-rating" data-testid="claude-rating">
-      <summary>
-        <span class="claude-score" style={{ background: scoreColor(p.score), color: scoreTextColor(p.score) }}>{p.score.toFixed(1)}</span>
-        <span><strong>Claude's rating</strong> <span class="muted">· {tried ? 'what your other entries predicted' : 'what you\'d likely give it'} · {p.confidence} confidence</span></span>
-      </summary>
-      <p class="muted small">Starts from your average across {p.basis} scored sandwiches{tried ? ' at other shops' : ''}, then adjusts for how you score places like this:</p>
-      <ul class="reasons">
-        {p.reasons.slice(0, 5).map((r) => (
-          <li key={r.label}><span class={r.effect >= 0 ? 'up' : 'down'}>{sign(r.effect)}</span> {r.label} <span class="muted">({r.n} sandwich{r.n === 1 ? '' : 'es'})</span></li>
-        ))}
-        {!p.reasons.length && <li class="muted">Nothing here moves it far from your average.</li>}
-      </ul>
-    </details>
-  );
-}
-
 /** Everything about one shop, laid out like a map listing: photos, score, quick actions, hours and contact, then every sandwich tried there. */
 export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode }: {
   shop: Shop; views: SandwichView[]; all: SandwichView[]; canEdit: boolean;
@@ -139,7 +119,7 @@ export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode }: {
           </p>
         )}
         <p class="muted">{sub}</p>
-        {guess && <ClaudeRating p={guess} tried={sum.avg != null} />}
+        {guess && <div class="claude-rating" data-testid="claude-rating"><GuessBadge p={guess} name={shop.name} tried={sum.avg != null} label /></div>}
         {shop.status === 'wishlist' && <p><span class="tag">Want to try</span>{shop.wishlist_note ? ` ${shop.wishlist_note}` : ''}</p>}
       </header>
 

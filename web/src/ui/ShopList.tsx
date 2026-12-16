@@ -1,18 +1,12 @@
 import { useMemo, useState } from 'preact/hooks';
 import { distanceKm } from '../domain/logic';
-import { predictShopScore, type Prediction } from '../domain/predict';
+import { predictShopScore } from '../domain/predict';
+import { GuessBadge } from './RatingInfo';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
-import { directionsUrl, formatKm, scoreColor, scoreTextColor } from './format';
+import { directionsUrl, formatKm } from './format';
 import { href } from './route';
 
-/** Claude's rating as a dotted badge: the score he'd likely give a shop he hasn't tried. */
-export function GuessBadge({ p }: { p: Prediction | null }) {
-  if (!p) return <span class="claude-score claude-score-none" title="Not enough scored sandwiches to guess">–</span>;
-  return (
-    <span class="claude-score" style={{ background: scoreColor(p.score), color: scoreTextColor(p.score) }}
-      title={`Claude's rating for you · ${p.confidence} confidence`}>{p.score.toFixed(1)}</span>
-  );
-}
+export { GuessBadge } from './RatingInfo';
 
 type Sort = 'rating' | 'distance' | 'name';
 
@@ -52,7 +46,7 @@ export function WishShopList({ shops, views, me, selectedShop, onSelect }: {
         {rows.map(({ shop, guess, km }) => (
           <li key={shop.shop_id} class={`shop-row${shop.shop_id === selectedShop ? ' shop-row-on' : ''}`} data-testid="wish-row"
             onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) onSelect(shop.shop_id); }}>
-            <GuessBadge p={guess} />
+            <GuessBadge p={guess} name={shop.name} />
             <div class="shop-row-body">
               <a class="shop-row-name" href={href({ name: 'shop', id: shop.shop_id })}>{shop.name}</a>
               <div class="muted small">{[shop.geography, shop.chain === 'chain' ? 'Chain' : 'Local', formatKm(km)].filter(Boolean).join(' · ')}</div>
