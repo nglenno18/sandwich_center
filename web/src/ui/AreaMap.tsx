@@ -6,7 +6,7 @@ import type { Pin } from '../domain/logic';
 import { addBasemap } from './basemap';
 import { scoreColor } from './format';
 
-export const OTHER_COLOR = '#4f6d7a';
+export const OTHER_COLOR = '#9e9e9e';
 
 interface Props {
   boundary: AreaBoundary | null;
@@ -57,7 +57,7 @@ export function AreaMap({ boundary, pins, others, onSelect }: Props) {
     }
     const layer = L.geoJSON({ type: 'Feature', properties: {}, geometry: boundary.geometry } as GeoJSON.Feature, {
       style: {
-        color: '#b0432a', weight: 2, opacity: 0.9, fillColor: '#e8a465', fillOpacity: 0.22,
+        color: '#1a1a1a', weight: 2, opacity: 0.9, fillColor: '#808080', fillOpacity: 0.15,
         dashArray: boundary.approximate ? '6 6' : undefined,
       },
       interactive: false,
@@ -72,7 +72,7 @@ export function AreaMap({ boundary, pins, others, onSelect }: Props) {
     for (const p of pins) {
       const marker = L.circleMarker([p.lat, p.lng], {
         radius: 9,
-        color: p.wishlist ? '#3b3b3b' : '#fff',
+        color: p.wishlist ? '#3b3b3b' : '#555555',
         weight: p.wishlist ? 2.5 : 2,
         fillColor: p.wishlist ? '#fff' : scoreColor(p.bestScore),
         fillOpacity: 1,

@@ -57,7 +57,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, areas = [],
       const selected = p.shop.shop_id === selectedShop;
       const marker = L.circleMarker([p.lat, p.lng], {
         radius: selected ? 11 : 8,
-        color: p.wishlist ? '#3b3b3b' : '#fff',
+        color: p.wishlist ? '#3b3b3b' : '#555555',
         weight: p.wishlist ? 2.5 : 2,
         fillColor: p.wishlist ? '#fff' : scoreColor(p.bestScore),
         fillOpacity: p.wishlist ? 0.9 : 1,
@@ -86,7 +86,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, areas = [],
       const color = scoreColor(Math.round(a.avg));
       L.geoJSON({ type: 'Feature', properties: {}, geometry: a.geometry } as GeoJSON.Feature, {
         style: {
-          color: active ? '#3b2a20' : color, weight: active ? 3 : 1.5, opacity: 0.9,
+          color: active ? '#1a1a1a' : color, weight: active ? 3 : 1.5, opacity: 0.9,
           fillColor: color, fillOpacity: active ? 0.5 : 0.3, dashArray: a.approximate ? '5 5' : undefined,
           className: `area area-${a.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}${active ? ' area-active' : ''}`,
         },
@@ -102,7 +102,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, areas = [],
     if (!m) return;
     meLayer.current?.remove();
     if (me) {
-      meLayer.current = L.circleMarker([me.lat, me.lng], { radius: 7, color: '#fff', weight: 3, fillColor: '#2b6cb0', fillOpacity: 1 })
+      meLayer.current = L.circleMarker([me.lat, me.lng], { radius: 7, color: '#fff', weight: 3, fillColor: '#1a1a1a', fillOpacity: 1 })
         .bindTooltip('You are here')
         .addTo(m);
     }

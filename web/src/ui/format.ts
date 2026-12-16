@@ -5,9 +5,9 @@ export function photoUrl(id: string, width = 800): string {
   return id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${width}` : '';
 }
 
-/** Sequential warm ramp: higher score = darker. Grey = unscored. */
-export const SCORE_RAMP = ['#f3d5b0', '#e8a465', '#d4733a', '#b0432a', '#6f1f14'];
-export const UNSCORED = '#9aa0a6';
+/** The one spot of color in a neutral UI: grey for weak, then mustard to tomato red as scores climb. Unscored is white. */
+export const SCORE_RAMP = ['#d6d3cc', '#f2c14e', '#d9661c', '#c93a1c', '#9e1f14'];
+export const UNSCORED = '#ffffff';
 
 export function scoreColor(score: number | null): string {
   if (score == null) return UNSCORED;
@@ -20,7 +20,7 @@ export function scoreColor(score: number | null): string {
 
 /** Text color that stays readable on a scoreColor background. */
 export function scoreTextColor(score: number | null): string {
-  return score != null && score >= 7 ? '#fff' : '#1f1f1f';
+  return score != null && score >= 7 ? '#fff' : '#1a1a1a';
 }
 
 export function formatDate(d: string | null): string {
