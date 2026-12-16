@@ -7,8 +7,15 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('card').first()).toBeVisible();
 });
 
+test('the home page never scrolls sideways on a phone', async ({ page }) => {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test('map pins and cards render, homemade hidden by default (R13, R14)', async ({ page }) => {
   await expect(page.getByTestId('card')).toHaveCount(4);
+  // Few pins, so each carries its shop name (and best score) as a label.
+  await expect(page.locator('.pin-label').filter({ hasText: 'Red Star' })).toBeVisible();
+  await expect(page.locator('.pin-label').filter({ hasText: 'Wish Deli' })).toBeVisible();
   // 3 visited shops with sandwiches + 1 wishlist pin; the shop without coordinates has none.
   await expect(page.locator('path.pin')).toHaveCount(4);
   await expect(page.locator('path.pin-wishlist')).toHaveCount(1);
@@ -222,7 +229,7 @@ test('locate button zooms the map to where you are, without re-sorting the list'
   await expect(page.getByLabel('Sort by')).toHaveValue('score');
 });
 
-test('"Want to try" toggle on the map shows only want-to-try shops', async ({ page }) => {
+test('"Want to try" mode shows only want-to-try shops, on the map and as the list', async ({ page }) => {
   const toggle = page.getByTestId('map').locator('..').getByTestId('wish-toggle');
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('path.pin')).toHaveCount(4);
@@ -230,8 +237,21 @@ test('"Want to try" toggle on the map shows only want-to-try shops', async ({ pa
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('path.pin')).toHaveCount(1);
   await expect(page.locator('path.pin-wishlist')).toHaveCount(1);
-  await toggle.click();
+  // The map zooms to the want-to-try shops: the only one ends up in the middle.
+  const map = (await page.getByTestId('map').boundingBox())!;
+  await expect.poll(async () => {
+    const pin = (await page.locator('path.pin-wishlist').boundingBox())!;
+    return Math.abs(pin.x + pin.width / 2 - (map.x + map.width / 2)) < 20 && Math.abs(pin.y + pin.height / 2 - (map.y + map.height / 2)) < 20;
+  }).toBe(true);
+  // The list becomes the want-to-try shops with Claude's rating.
+  await expect(page.getByTestId('card')).toHaveCount(0);
+  await expect(page.getByTestId('wish-row')).toHaveCount(1);
+  await expect(page.getByTestId('wish-row')).toContainText('Wish Deli');
+  await expect(page.getByTestId('wish-row').locator('.claude-score')).toBeVisible();
+  await page.getByTestId('mode-all').click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('path.pin')).toHaveCount(4);
+  await expect(page.getByTestId('card')).toHaveCount(4);
 });
 
 test('stats maps have the "Want to try" toggle too', async ({ page }) => {
@@ -245,6 +265,9 @@ test('stats maps have the "Want to try" toggle too', async ({ page }) => {
 
 test('on a phone the shop card fills everything under the map, so the list never peeks out', async ({ page }) => {
   await page.locator('path.pin-wishlist').click(); // a shop with no sandwiches: the shortest card
+  // The card's edges are set from the list's position after it opens: wait for them to settle.
+  const viewportH = page.viewportSize()!.height;
+  await expect.poll(async () => { const b = (await page.getByTestId('shop-card').boundingBox())!; return Math.abs(b.y + b.height - viewportH) < 2; }).toBe(true);
   const card = (await page.getByTestId('shop-card').boundingBox())!;
   const map = (await page.getByTestId('map').boundingBox())!;
   const viewport = page.viewportSize()!;
@@ -288,8 +311,10 @@ test('find something new lists local spots near him that are not on his lists', 
   await expect(page.getByTestId('discover-status')).toContainText('plus 1 from your want-to-try list');
   await expect(page.locator('path.pin-wishlist')).toHaveCount(1);
   await expect(page.locator('path.pin:not(.pin-wishlist)')).toHaveCount(0);
-  await page.getByTestId('discover-toggle').click();
+  await expect(page.getByTestId('card')).toHaveCount(0); // its list replaces the sandwiches
+  await page.getByTestId('mode-all').click();
   await expect(page.getByTestId('discover')).toHaveCount(0);
+  await expect(page.getByTestId('card')).toHaveCount(4);
   await expect(page.locator('.new-pin')).toHaveCount(0);
   await expect(page.locator('path.pin')).toHaveCount(4);
 });
