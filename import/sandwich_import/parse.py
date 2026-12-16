@@ -4,7 +4,9 @@ Doc layout (as found):
 - "TODOs:" then a list of items; struck-through items were visited.
 - Then entries. An entry starts with a plain (non-list) paragraph: the heading.
   Bullets (list paragraphs, or paragraphs starting with a ☐ checkbox) are notes.
-  A photo paragraph belongs to the current entry, whether it comes before or after the bullets.
+  Older entries put the photo after their notes, just above the next entry's heading: there it belongs to
+  that next entry. Newer entries put it right under their own heading, before any notes or description.
+  So a photo goes to the current entry only while that entry has no notes or description yet.
   A plain paragraph right after an entry's photo, before any bullet, is the menu description.
   "2nd time:" as a plain paragraph, or a bullet starting "2nd time :" / "2nd order :", starts a second visit.
 """
@@ -88,6 +90,7 @@ def parse_docx(path: str) -> ParsedDoc:
     entries: list[RawEntry] = []
     in_todos = False
     cur: RawEntry | None = None
+    pending: list[str] = []  # photos waiting for the next entry's heading
 
     for p in d.paragraphs:
         text = p.text
@@ -107,8 +110,10 @@ def parse_docx(path: str) -> ParsedDoc:
             in_todos = False
 
         if imgs:
-            if cur is not None:
+            if cur is not None and not cur.description and not any(v.notes for v in cur.visits):
                 cur.images.extend(imgs)
+            else:
+                pending.extend(imgs)
         if not clean:
             continue
 
@@ -129,7 +134,8 @@ def parse_docx(path: str) -> ParsedDoc:
         if cur is not None and cur.images and not cur.description and not any(v.notes for v in cur.visits):
             cur.description = clean
             continue
-        cur = RawEntry(heading=clean, order=len(entries) + 1)
+        cur = RawEntry(heading=clean, order=len(entries) + 1, images=pending)
+        pending = []
         entries.append(cur)
 
     return ParsedDoc(todos=todos, entries=entries)

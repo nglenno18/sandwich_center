@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fixture } from '../../src/domain/fixtures';
+import { fixture, sandwich, visit } from '../../src/domain/fixtures';
+import { PHOTO_MOVES } from '../../src/domain/photoFix';
 import { API, mockApi } from './helpers';
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const TOKEN = `h.${b64({ email: 'owner@example.com', exp: Math.floor(Date.now() / 1000) + 3600 })}.s`;
 
-async function signedIn(page: Page, onPost: (body: Record<string, unknown>) => unknown) {
+async function signedIn(page: Page, onPost: (body: Record<string, unknown>) => unknown, data: unknown = fixture) {
   await mockApi(page);
   await page.route(`${API}**`, async (route) => {
     const req = route.request();
@@ -13,7 +14,7 @@ async function signedIn(page: Page, onPost: (body: Record<string, unknown>) => u
       const body = JSON.parse(req.postData() ?? '{}');
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify(onPost(body)) });
     }
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...fixture }) });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...(data as object) }) });
   });
   await page.addInitScript((tok) => {
     localStorage.setItem('sandwich-log:auth:v1', JSON.stringify({ token: tok, email: 'owner@example.com', exp: Math.floor(Date.now() / 1000) + 3600 }));
@@ -179,4 +180,26 @@ test('owner adds a new spot to want-to-try straight from its pin on the New map'
   await expect(page.locator('.leaflet-popup')).toContainText('Bari Foods');
   await page.locator('.leaflet-popup').getByTestId('popup-save').click();
   await expect.poll(() => posts.find((p) => p.action === 'saveShop')).toMatchObject({ data: { name: 'Bari Foods', status: 'wishlist' } });
+});
+
+test('owner moves imported photos to the sandwich they belong to', async ({ page }) => {
+  const ids = [...new Set(PHOTO_MOVES.flat())];
+  const photoOf = new Map(PHOTO_MOVES.map(([f, t]) => [f, `photo-of-${t}`]));
+  const data = {
+    ...fixture,
+    sandwiches: [...fixture.sandwiches, ...ids.map((id) => sandwich({ sandwich_id: id.replace(/-1$/, ''), shop_id: 'red-star' }))],
+    visits: [...fixture.visits, ...ids.map((id) => visit({ visit_id: id, sandwich_id: id.replace(/-1$/, ''), photo_id: photoOf.get(id) ?? '' }))],
+  };
+  const posts: { data: { visit: { visit_id: string; photo_id: string } } }[] = [];
+  await signedIn(page, (body) => {
+    if (body.action === 'saveVisit') posts.push(body as never);
+    return { ok: true, email: 'owner@example.com', shop_id: 'red-star', sandwich_id: 'x', visit_id: 'x' };
+  }, data);
+  await page.goto('/#/review');
+  await expect(page.getByTestId('photo-fix')).toContainText('Photos on the wrong sandwich (38)');
+  await page.getByTestId('photo-fix-apply').click();
+  await expect.poll(() => posts.length).toBe(38);
+  const cheba = posts.find((p) => p.data.visit.visit_id === 'cheba-hut-the-kind-1')!;
+  expect(cheba.data.visit.photo_id).toBe('photo-of-cheba-hut-the-kind-1');
+  for (const p of posts) expect(['', `photo-of-${p.data.visit.visit_id}`]).toContain(p.data.visit.photo_id);
 });
