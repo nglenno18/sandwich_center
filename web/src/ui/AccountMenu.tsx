@@ -1,20 +1,10 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { CLIENT_ID, loadGis, type Auth } from '../data/auth';
+import { useCallback, useState } from 'preact/hooks';
+import { CLIENT_ID, type Auth } from '../data/auth';
+import { GoogleButton } from './SignIn';
 
 export function AccountMenu({ auth }: { auth: Auth }) {
   const [open, setOpen] = useState(false);
-  const btn = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open || auth.session || !CLIENT_ID || !btn.current) return;
-    let live = true;
-    loadGis().then(() => {
-      if (!live || !btn.current || !window.google) return;
-      window.google.accounts.id.initialize({ client_id: CLIENT_ID, callback: (r) => { auth.signIn(r.credential); setOpen(false); } });
-      window.google.accounts.id.renderButton(btn.current, { theme: 'outline', size: 'medium', text: 'signin_with' });
-    }).catch(() => {});
-    return () => { live = false; };
-  }, [open, auth]);
+  const close = useCallback(() => setOpen(false), []);
 
   return (
     <div class="account">
@@ -32,7 +22,7 @@ export function AccountMenu({ auth }: { auth: Auth }) {
           ) : CLIENT_ID ? (
             <>
               <p class="muted">Only the log's owner can add sandwiches.</p>
-              <div ref={btn} />
+              <GoogleButton auth={auth} onDone={close} />
             </>
           ) : (
             <p class="muted">Sign-in is not set up yet (VITE_GOOGLE_CLIENT_ID).</p>

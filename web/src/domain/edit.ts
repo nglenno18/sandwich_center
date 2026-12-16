@@ -13,9 +13,9 @@ export function editableFields(s: Sandwich): SandwichEdit {
 
 /**
  * Save sandwich details through saveVisit, naming an existing visit with no visit fields, so the visit
- * itself is left as it is. This works with the Apps Script that's already deployed.
+ * itself is left as it is (apart from a new photo, if one is given). This works with the Apps Script that's already deployed.
  */
-export function sandwichEditPayload(sandwichId: string, visitId: string, e: SandwichEdit): SaveVisitInput {
+export function sandwichEditPayload(sandwichId: string, visitId: string, e: SandwichEdit, photoId?: string): SaveVisitInput {
   const shopId = e.homemade ? '' : e.shop_id;
   return {
     shop_id: e.homemade ? undefined : shopId,
@@ -24,7 +24,7 @@ export function sandwichEditPayload(sandwichId: string, visitId: string, e: Sand
       shape: e.shape, prep: e.prep, bread: e.bread.trim(), meat: e.meat.trim(),
       compare_to: e.compare_to.filter((id) => id && id !== sandwichId), compare_text: e.compare_text,
     },
-    visit: { visit_id: visitId },
+    visit: photoId ? { visit_id: visitId, photo_id: photoId } : { visit_id: visitId },
   };
 }
 
