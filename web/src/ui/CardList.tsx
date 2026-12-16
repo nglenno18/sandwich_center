@@ -19,8 +19,9 @@ export function Card({ v, me, highlighted }: { v: SandwichView; me: LatLng | nul
       <div class="card-body">
         <div class="card-top">
           <div>
-            <div class="card-title">{s.name}</div>
-            <div class="card-shop">{s.homemade ? 'Homemade' : v.shop?.name}{v.shop?.geography ? ` · ${v.shop.geography}` : ''}{km != null ? ` · ${formatKm(km)}` : ''}</div>
+            <div class="card-title">{s.homemade ? 'Homemade' : v.shop?.name}</div>
+            <div class="card-sandwich">{s.name}</div>
+            <div class="card-shop">{[v.shop?.geography, km != null ? formatKm(km) : ''].filter(Boolean).join(' · ')}</div>
           </div>
           <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} />
         </div>

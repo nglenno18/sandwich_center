@@ -90,7 +90,6 @@ export function App() {
 
   const onSelect = useCallback((shopId: string) => {
     setSelectedShop(shopId);
-    requestAnimationFrame(() => document.querySelector(`[data-shop="${CSS.escape(shopId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
   }, []);
 
   const clearShop = useCallback(() => setSelectedShop(null), []);

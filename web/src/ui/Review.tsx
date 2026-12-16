@@ -29,8 +29,8 @@ export function Review({ views, shops, confirmVisit, confirmShop }: {
         {drafts.map(({ v, x }) => (
           <li key={x.visit_id} data-testid="draft">
             <ScoreBadge score={x.overall} draft />
-            <div class="grow"><a href={href({ name: 'sandwich', id: v.sandwich.sandwich_id })}>{v.sandwich.name}</a>
-              <div class="muted">{v.shop?.name ?? 'Homemade'}</div></div>
+            <div class="grow"><strong>{v.shop?.name ?? 'Homemade'}</strong>
+              <div><a href={href({ name: 'sandwich', id: v.sandwich.sandwich_id })}>{v.sandwich.name}</a></div></div>
             <a href={href({ name: 'edit', visitId: x.visit_id })}>Edit</a>
             <button type="button" class="button" disabled={busy === x.visit_id || x.overall == null}
               onClick={() => run(x.visit_id, () => confirmVisit(v.sandwich.sandwich_id, x.visit_id))}>Confirm</button>
