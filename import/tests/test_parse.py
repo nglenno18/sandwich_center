@@ -19,9 +19,11 @@ def test_second_visits(fixture_docx):
     assert [v.notes for v in lunch.visits] == [["Good solid sub"], ["An absolute mess"]]
 
 
-def test_photos_belong_to_current_entry_in_both_styles(fixture_docx):
+def test_photos_go_to_the_right_entry_in_both_styles(fixture_docx):
     e = parse_docx(fixture_docx).entries
-    assert [len(x.images) for x in e] == [1, 0, 1, 1]
+    # Early style: the photo after Red Star's notes sits above Lunch Spot's heading, so it is Lunch Spot's.
+    # Late style: the photo right under a heading is that entry's.
+    assert [len(x.images) for x in e] == [0, 1, 1, 1]
 
 
 def test_description_paragraph_after_photo(fixture_docx):
