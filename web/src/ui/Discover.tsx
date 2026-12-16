@@ -6,6 +6,18 @@ import { newPlacesNear, pickOne, RADII_MI, searchArea, type NewPlace, type Radiu
 import type { LatLng, Shop } from '../domain/types';
 import { directionsUrl, formatKm } from './format';
 
+export function discoverPool(places: NewPlace[], saved: { shop: Shop }[]): { id: string }[] {
+  return [...places.map((p) => ({ id: p.id })), ...saved.map((w) => ({ id: `shop:${w.shop.shop_id}` }))];
+}
+
+/** Random pick across new places and want-to-trys; a want-to-try opens its shop card. */
+export function pickDiscover(places: NewPlace[], saved: { shop: Shop }[], focusId: string | null,
+  setFocus: (id: string | null) => void, onShop: (shopId: string) => void) {
+  const id = pickOne(discoverPool(places, saved), focusId)?.id ?? null;
+  setFocus(id);
+  if (id?.startsWith('shop:')) onShop(id.slice(5));
+}
+
 type Load = { state: 'idle' } | { state: 'loading' } | { state: 'done'; found: OtherShop[] } | { state: 'error'; message: string };
 
 /** Looks up sandwich places around him while "Find something new" is on. Re-filters without a new lookup when his lists change. */
@@ -77,12 +89,8 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
   const [saveError, setSaveError] = useState('');
   const focused = places.find((p) => p.id === focusId) ?? null;
   const focusedSaved = saved.find((w) => `shop:${w.shop.shop_id}` === focusId) ?? null;
-  const pickPool = [...places.map((p) => ({ id: p.id })), ...saved.map((w) => ({ id: `shop:${w.shop.shop_id}` }))];
-  const pick = () => {
-    const id = pickOne(pickPool, focusId)?.id ?? null;
-    setFocus(id);
-    if (id?.startsWith('shop:')) onShop(id.slice(5));
-  };
+  const pickPool = discoverPool(places, saved);
+  const pick = () => pickDiscover(places, saved, focusId, setFocus, onShop);
 
   const save = async (o: NewPlace) => {
     if (!onSave) return;
@@ -188,4 +196,28 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
       )}
     </section>
   );
+}
+
+/** A status pill over the map while "Find something new" is on, so the search shows right where he tapped. */
+export function DiscoverMapStatus({ me, locating, onLocate, miles, load, retry, newCount, savedCount, onPick }: {
+  me: LatLng | null; locating: boolean; onLocate: () => void; miles: number; load: 'idle' | 'loading' | 'done' | 'error';
+  retry: () => void; newCount: number; savedCount: number; onPick: () => void;
+}) {
+  const toList = () => document.querySelector('[data-testid="discover"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  let body;
+  if (!me && locating) body = <><span class="spinner" aria-hidden="true" />Finding where you are…</>;
+  else if (!me) body = <>Location is off. <button type="button" class="link" onClick={onLocate}>Use my location</button></>;
+  else if (load === 'loading' || load === 'idle') body = <><span class="spinner" aria-hidden="true" />Searching for sandwich shops within {miles} mi…</>;
+  else if (load === 'error') body = <>Search failed. <button type="button" class="link" onClick={retry}>Retry</button></>;
+  else if (!newCount && !savedCount) body = <>Nothing new within {miles} mi. <button type="button" class="link" onClick={toList}>Widen</button></>;
+  else {
+    body = (
+      <>
+        <span><strong>{newCount}</strong> new{savedCount ? <> · <strong>{savedCount}</strong> want to try</> : null}</span>
+        <button type="button" class="link" onClick={onPick}>🎲 Pick</button>
+        <button type="button" class="link" onClick={toList}>List</button>
+      </>
+    );
+  }
+  return <div class="map-status" role="status" aria-live="polite" data-testid="discover-map-status">{body}</div>;
 }

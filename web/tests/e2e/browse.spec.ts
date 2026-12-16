@@ -267,13 +267,14 @@ test('find something new lists local spots near him that are not on his lists', 
   await page.getByTestId('discover-toggle').click();
   await expect(page.getByTestId('discover-toggle')).toHaveAttribute('aria-pressed', 'true');
   // Bari Foods is new; Red Star is already logged and Jimmy John's is a chain.
+  await expect(page.getByTestId('discover-map-status')).toContainText('1 new');
   await expect(page.getByTestId('discover-status')).toContainText('1 local spot within 1 mi');
   await expect(page.getByTestId('discover-item')).toHaveCount(1);
   await expect(page.getByTestId('discover-item')).toContainText('Bari Foods');
-  await expect(page.locator('path.pin-new')).toHaveCount(1);
+  await expect(page.locator('.new-pin')).toHaveCount(1);
   await expect(page.locator('path.discover-circle')).toHaveCount(1);
   // Only new places on the map: shops he's eaten at are hidden, and his want-to-try shop is outside 1 mi.
-  await expect(page.locator('path.pin:not(.pin-new)')).toHaveCount(0);
+  await expect(page.locator('path.pin')).toHaveCount(0);
   await expect(page.getByTestId('discover-saved')).toHaveCount(0);
   await page.getByTestId('discover-pick').click();
   await expect(page.getByTestId('discover-focus')).toContainText('Bari Foods');
@@ -284,9 +285,9 @@ test('find something new lists local spots near him that are not on his lists', 
   await expect(page.getByTestId('discover-saved')).toContainText('Wish Deli');
   await expect(page.getByTestId('discover-status')).toContainText('plus 1 from your want-to-try list');
   await expect(page.locator('path.pin-wishlist')).toHaveCount(1);
-  await expect(page.locator('path.pin:not(.pin-new):not(.pin-wishlist)')).toHaveCount(0);
+  await expect(page.locator('path.pin:not(.pin-wishlist)')).toHaveCount(0);
   await page.getByTestId('discover-toggle').click();
   await expect(page.getByTestId('discover')).toHaveCount(0);
-  await expect(page.locator('path.pin-new')).toHaveCount(0);
+  await expect(page.locator('.new-pin')).toHaveCount(0);
   await expect(page.locator('path.pin')).toHaveCount(4);
 });

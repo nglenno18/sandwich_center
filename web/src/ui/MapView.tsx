@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { Pin } from '../domain/logic';
 import type { NewPlace } from '../domain/nearby';
 import type { LatLng } from '../domain/types';
-import { otherPopup, OTHER_COLOR } from './AreaMap';
+import { otherPopup } from './AreaMap';
 import { addBasemap } from './basemap';
 import { scoreColor } from './format';
 
@@ -23,7 +23,7 @@ interface Props {
   onLocate?: () => void;
   locating?: boolean;
   /** "Find something new": the search circle and the new places in it, as small grey dots. */
-  discover?: { center: LatLng; km: number; places: NewPlace[] } | null;
+  discover?: { center: LatLng; km: number; places: NewPlace[]; searching: boolean } | null;
   focusPlace?: string | null;
   onPlace?: (id: string) => void;
 }
@@ -37,7 +37,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
   const locateBtn = useRef<HTMLButtonElement | null>(null);
   const meLayer = useRef<L.CircleMarker | null>(null);
   const newLayer = useRef<L.LayerGroup | null>(null);
-  const newMarkers = useRef(new Map<string, L.CircleMarker>());
+  const newMarkers = useRef(new Map<string, L.Marker>());
   const placeRef = useRef(onPlace);
   placeRef.current = onPlace;
   const discoverRef = useRef(discover);
@@ -146,7 +146,13 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       radius: discover.km * 1000, color: '#1a1a1a', weight: 1.5, dashArray: '6 6', fill: false, interactive: false, className: 'discover-circle',
     }).addTo(m);
     m.fitBounds(circleLayer.current.getBounds(), { padding: [12, 12] });
+    circleLayer.current.getElement()?.classList.toggle('discover-searching', discover.searching);
   }, [circleKey]); // redraw and refit only when the circle moves, not when places change
+
+  const searching = !!discover?.searching;
+  useEffect(() => {
+    circleLayer.current?.getElement()?.classList.toggle('discover-searching', searching);
+  }, [searching, circleKey]);
 
   const newPlaces = discover?.places;
   useEffect(() => {
@@ -155,7 +161,10 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     g.clearLayers();
     newMarkers.current.clear();
     for (const o of newPlaces ?? []) {
-      const marker = L.circleMarker([o.lat, o.lng], { radius: 6, color: '#fff', weight: 1.5, fillColor: OTHER_COLOR, fillOpacity: 0.95, className: 'pin pin-other pin-new' })
+      const marker = L.marker([o.lat, o.lng], {
+        icon: L.divIcon({ className: 'new-pin', html: '<span>✦</span>', iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12], tooltipAnchor: [0, -12] }),
+        title: o.name, keyboard: true,
+      })
         .bindTooltip(o.name, { direction: 'top', offset: [0, -4] })
         .bindPopup(otherPopup(o))
         .on('click', (e) => { L.DomEvent.stopPropagation(e); placeRef.current?.(o.id); })
@@ -168,7 +177,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     const m = map.current;
     const marker = focusPlace ? newMarkers.current.get(focusPlace) : undefined;
     if (!m || !marker) return;
-    marker.bringToFront().openPopup();
+    marker.setZIndexOffset(1000).openPopup();
     if (!m.getBounds().pad(-0.1).contains(marker.getLatLng())) m.panTo(marker.getLatLng());
   }, [focusPlace, newPlaces]);
 
