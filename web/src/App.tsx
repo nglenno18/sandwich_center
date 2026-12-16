@@ -261,7 +261,7 @@ export function App() {
               </>
             )}
           </div>
-          {selected && <ShopCard shop={selected.shop} views={selected.views} onClose={clearShop} class="shop-card-home" coverFrom=".home-list" />}
+          {selected && <ShopCard shop={selected.shop} views={selected.views} all={views} onClose={clearShop} class="shop-card-home" coverFrom=".home-list" />}
         </main>
       )}
     </div>

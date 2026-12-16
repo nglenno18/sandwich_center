@@ -119,7 +119,7 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
   const guesses = useMemo(() => new Map(places.map((o) => [o.id, predictShopScore(placeAsShop(o), views)])), [places, views]);
   const row = (o: NewPlace) => (
     <>
-      <GuessBadge p={guesses.get(o.id) ?? null} />
+      <GuessBadge p={guesses.get(o.id) ?? null} name={o.name} />
       <div class="shop-row-body">
         <strong>{o.name}</strong>
         <div class="muted small">{[o.kind, formatKm(o.km), o.address].filter(Boolean).join(' · ')}</div>
@@ -138,7 +138,7 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
 
   const savedRow = ({ shop, km }: { shop: Shop; km: number }) => (
     <>
-      <GuessBadge p={predictShopScore(shop, views)} />
+      <GuessBadge p={predictShopScore(shop, views)} name={shop.name} />
       <div class="shop-row-body">
         <a class="shop-row-name" href={href({ name: 'shop', id: shop.shop_id })}>{shop.name}</a>
         <div class="muted small">{['On your want-to-try list', formatKm(km), shop.wishlist_note].filter(Boolean).join(' · ')}</div>
@@ -177,13 +177,11 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
       </p>
       {focused && (
         <div class="discover-pick" data-testid="discover-focus">
-          <span class="muted small">Try this one</span>
           <div class="discover-pick-row">{row(focused)}</div>
         </div>
       )}
       {focusedSaved && (
         <div class="discover-pick" data-testid="discover-focus">
-          <span class="muted small">Try this one</span>
           <div class="discover-pick-row">{savedRow(focusedSaved)}</div>
         </div>
       )}

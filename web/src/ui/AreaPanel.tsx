@@ -51,7 +51,7 @@ export function AreaContents({ area, views, wish, others, othersState, retry, me
           <ul class="shop-rows">
             {wish.map((shop) => (
               <li key={shop.shop_id} class="shop-row" data-testid="area-wish" onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) onShop(shop.shop_id); }}>
-                <GuessBadge p={predictShopScore(shop, views)} />
+                <GuessBadge p={predictShopScore(shop, views)} name={shop.name} />
                 <div class="shop-row-body">
                   <a class="shop-row-name" href={href({ name: 'shop', id: shop.shop_id })}>{shop.name}</a>
                   {shop.wishlist_note && <div class="small">{shop.wishlist_note}</div>}
@@ -71,7 +71,7 @@ export function AreaContents({ area, views, wish, others, othersState, retry, me
         <ul class="shop-rows">
           {others.map((o: OtherShop & { km: number }) => (
             <li key={o.id} class="shop-row" data-testid="area-new" onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) onPlace(o.id); }}>
-              <GuessBadge p={predictShopScore(placeAsShop(o), views)} />
+              <GuessBadge p={predictShopScore(placeAsShop(o), views)} name={o.name} />
               <div class="shop-row-body">
                 <strong>{o.name}</strong>
                 <div class="muted small">{[o.kind, formatKm(me ? o.km : null), o.address].filter(Boolean).join(' · ')}</div>

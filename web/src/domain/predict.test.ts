@@ -37,6 +37,12 @@ describe('predictShopScore', () => {
     expect(p.reasons.map((r) => r.label)).toContain('Baguette');
   });
   it('needs a few scored sandwiches', () => expect(predictShopScore(byId('a'), views.slice(0, 2))).toBeNull());
+  it('adds up: average plus listed reasons and small ones', () => {
+    const p = predictShopScore(byId('new-local'), views)!;
+    const sum = p.base + p.reasons.reduce((n, r) => n + r.effect, 0) + p.small;
+    expect(Math.round(sum * 10) / 10).toBe(p.score);
+    expect(p.reasons.find((r) => r.label === 'West Town')!.avg).toBe(8.5);
+  });
   it('stays on the 1–10 scale', () => {
     const p = predictShopScore(byId('new-local'), views)!;
     expect(p.score).toBeGreaterThanOrEqual(1);

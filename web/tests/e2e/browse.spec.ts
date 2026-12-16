@@ -101,10 +101,25 @@ test('shop page reads like a listing: details from OpenStreetMap, quick actions 
   await expect(page.getByTestId('shop-rating')).toContainText('7.5');
   // Red Star alone leaves too few other scored sandwiches in the fixture; the untried shop has enough.
   await page.goto('/#/shop/wish');
-  await page.getByTestId('claude-rating').locator('summary').click();
-  await expect(page.getByTestId('claude-rating')).toContainText('Local shops');
+  await page.getByTestId('claude-rating').getByTestId('guess-badge').click();
+  const popup = page.getByTestId('rating-popup');
+  await expect(popup).toContainText('Your average across 4 sandwiches');
+  await expect(popup).toContainText('Local shops');
+  await expect(popup).toContainText('confidence');
+  await page.keyboard.press('Escape');
+  await expect(popup).toHaveCount(0);
+});
+
+test('tapping Claude\'s rating anywhere opens the explainer pop-up', async ({ page }) => {
+  // The Want to try page.
   await page.getByRole('link', { name: 'Want to try' }).click();
-  await expect(page.getByTestId('wish-guess').first()).toContainText("Claude's rating for you");
+  await page.getByTestId('wish-guess').first().getByTestId('guess-badge').click();
+  await expect(page.getByTestId('rating-popup')).toContainText('Wish Deli');
+  await page.getByTestId('rating-popup').getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByTestId('rating-popup')).toHaveCount(0);
+  // A shop page with too little to go on explains why there's no rating.
+  await page.goto('/#/shop/red-star');
+  await expect(page.getByTestId('claude-rating')).toHaveCount(0);
 });
 
 test('read-only: no edit controls when signed out (R29)', async ({ page }) => {
@@ -248,6 +263,12 @@ test('"Want to try" mode shows only want-to-try shops, on the map and as the lis
   await expect(page.getByTestId('wish-row')).toHaveCount(1);
   await expect(page.getByTestId('wish-row')).toContainText('Wish Deli');
   await expect(page.getByTestId('wish-row').locator('.claude-score')).toBeVisible();
+  // Tapping the badge in the list explains it, without selecting the row.
+  await page.getByTestId('wish-row').getByTestId('guess-badge').click();
+  await expect(page.getByTestId('rating-popup')).toContainText('Your average across');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('rating-popup')).toHaveCount(0);
+  await expect(page.getByTestId('shop-card')).toHaveCount(0);
   await page.getByTestId('mode-all').click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('path.pin')).toHaveCount(4);
