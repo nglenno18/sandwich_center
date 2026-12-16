@@ -128,7 +128,7 @@ interface OverpassElement {
   tags?: Record<string, string>;
 }
 
-function describe(tags: Record<string, string>): string {
+export function describe(tags: Record<string, string>): string {
   if (tags.shop === 'deli') return 'Deli';
   const c = (tags.cuisine ?? '').toLowerCase();
   if (/banh_mi/.test(c)) return 'Bánh mì';
@@ -165,7 +165,7 @@ export function normalizeName(name: string): string {
     .split(' ').filter((w) => w && !STOP.has(w)).join(' ');
 }
 
-function sameName(a: string, b: string): boolean {
+export function sameName(a: string, b: string): boolean {
   if (!a || !b) return false;
   if (a === b) return true;
   const [short, long] = a.length < b.length ? [a, b] : [b, a];

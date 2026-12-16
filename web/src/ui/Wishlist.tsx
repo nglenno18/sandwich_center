@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import type { GeocodeResult, ShopInput } from '../domain/api-types';
 import { sortWishlist } from '../domain/logic';
-import type { LatLng, Shop } from '../domain/types';
+import { predictShopScore } from '../domain/predict';
+import type { LatLng, SandwichView, Shop } from '../domain/types';
 import { directionsUrl, formatKm } from './format';
 import { href } from './route';
 import { ShopFields } from './ShopFields';
@@ -35,8 +36,8 @@ function AddShop({ onAdd, geocode }: { onAdd: (s: ShopInput) => Promise<void>; g
   );
 }
 
-export function Wishlist({ shops, me, onNearMe, locating, canEdit, onAddShop, geocode }: {
-  shops: Shop[]; me: LatLng | null; onNearMe: () => void; locating: boolean; canEdit: boolean;
+export function Wishlist({ shops, views = [], me, onNearMe, locating, canEdit, onAddShop, geocode }: {
+  shops: Shop[]; views?: SandwichView[]; me: LatLng | null; onNearMe: () => void; locating: boolean; canEdit: boolean;
   onAddShop?: (s: ShopInput) => Promise<void>; geocode?: (q: string) => Promise<GeocodeResult>;
 }) {
   const list = sortWishlist(shops, me);
@@ -52,9 +53,13 @@ export function Wishlist({ shops, me, onNearMe, locating, canEdit, onAddShop, ge
         {list.map(({ shop, km }) => (
           <li key={shop.shop_id} class="wish" data-testid="wish">
             <div>
-              <strong>{shop.name}</strong>
+              <strong><a href={href({ name: 'shop', id: shop.shop_id })}>{shop.name}</a></strong>
               <div class="muted">{[shop.geography, formatKm(km)].filter(Boolean).join(' · ')}</div>
               {shop.wishlist_note && <div>{shop.wishlist_note}</div>}
+              {(() => {
+                const g = predictShopScore(shop, views);
+                return g && <div class="wish-guess" data-testid="wish-guess">Claude's rating for you: <strong>{g.score.toFixed(1)}</strong> <span class="muted">({g.confidence} confidence)</span></div>;
+              })()}
             </div>
             <div class="wish-actions">
               <a href={directionsUrl(shop)} target="_blank" rel="noopener noreferrer">Map</a>
