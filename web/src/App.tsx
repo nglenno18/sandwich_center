@@ -21,7 +21,7 @@ import { WishToggle } from './ui/WishToggle';
 import { Stats } from './ui/Stats';
 import { VisitForm, type Writer } from './ui/VisitForm';
 import { Wishlist } from './ui/Wishlist';
-import { DiscoverPanel, useDiscover, wishlistShop } from './ui/Discover';
+import { DiscoverMapStatus, DiscoverPanel, pickDiscover, useDiscover, wishlistShop } from './ui/Discover';
 import { MI_TO_KM, snapCenter, wishlistNear, type NewPlace, type RadiusMi } from './domain/nearby';
 
 const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -113,8 +113,8 @@ export function App() {
     setMapMode(discoverOn ? 'all' : 'new');
   }, [discoverOn, me, locateOnMap]);
   const discoverMap = useMemo(
-    () => (discoverOn && me ? { center: snapCenter(me), km: miles * MI_TO_KM, places: discover.places } : null),
-    [discoverOn, me, miles, discover.places],
+    () => (discoverOn && me ? { center: snapCenter(me), km: miles * MI_TO_KM, places: discover.places, searching: discover.load !== 'done' && discover.load !== 'error' } : null),
+    [discoverOn, me, miles, discover.places, discover.load],
   );
   const saveNewPlace = useCallback(async (o: NewPlace) => addShop(await wishlistShop(o, writer.geocode)), [addShop, writer]);
 
@@ -186,6 +186,11 @@ export function App() {
               onClick={toggleDiscover} data-testid="discover-toggle">
               {discoverOn ? '✦ Something new: on' : '✦ Find something new'}
             </button>
+            {discoverOn && (
+              <DiscoverMapStatus me={me} locating={locating} onLocate={locateOnMap} miles={miles} load={discover.load} retry={discover.retry}
+                newCount={discover.places.length} savedCount={nearbyWish.length}
+                onPick={() => pickDiscover(discover.places, nearbyWish, focusPlace, setFocusPlace, onSelect)} />
+            )}
           </div>
           <div class="home-list">
             {discoverOn && (

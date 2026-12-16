@@ -246,3 +246,16 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .discover-pick .discover-actions { justify-content: flex-start; }
 .pin-new { cursor: pointer; }
 .discover-sub { font-size: 0.85rem; margin: 0.6rem 0 0.1rem; color: var(--muted); font-weight: 600; }
+
+/* "Find something new" on the map: star pins, a status pill, and a pulsing circle while it searches */
+.new-pin { display: grid; place-items: center; }
+.new-pin span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #1a1a1a; color: #fff;
+  border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.35); font-size: 13px; line-height: 1; cursor: pointer; }
+.map-status { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 600; display: flex; align-items: center; gap: 0.7rem;
+  max-width: calc(100% - 20px); white-space: nowrap; background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+  padding: 0.45rem 0.9rem; font-size: 0.88rem; box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+.map-status .link { font-weight: 600; }
+.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--ink); animation: spin 0.8s linear infinite; flex: none; margin-right: 0.1rem; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.discover-searching { animation: discover-pulse 1.2s ease-in-out infinite; }
+@keyframes discover-pulse { 50% { stroke-opacity: 0.25; } }
