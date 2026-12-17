@@ -27,7 +27,7 @@ import { ShopCard, shopSandwiches } from './ui/ShopCard';
 import { MapModes, type MapMode } from './ui/MapModes';
 import { Stats } from './ui/Stats';
 import { VisitForm, type Writer } from './ui/VisitForm';
-import { Wishlist } from './ui/Wishlist';
+import { AddShop } from './ui/Wishlist';
 import { WishShopList } from './ui/ShopList';
 import { AreaContents, AreaPills } from './ui/AreaPanel';
 import { useArea } from './ui/Drill';
@@ -261,6 +261,12 @@ export function App() {
     setMapMode(m);
   }, [me, locateOnMap]);
   const closeDiscover = useCallback(() => changeMode('all'), [changeMode]);
+  // The Want to try tab is gone (the map has a Want to try mode); old links land there.
+  useEffect(() => {
+    if (route.name !== 'wishlist') return;
+    changeMode('wish');
+    location.replace('#/');
+  }, [route.name, changeMode]);
   const discoverMap = useMemo(
     () => (discoverOn && searchBox ? { center: boxCenter(searchBox), km: 0, places: discover.places, searching: discoverBusy }
       : discoverOn && me ? { center: snapCenter(me), km: miles * MI_TO_KM, places: discover.places, searching: discoverBusy }
@@ -298,7 +304,6 @@ export function App() {
         <a class="brand" href={href({ name: "home" })}>🥪 <span class="brand-text">Sandwich Log</span></a>
         <nav class="tabs" aria-label="Sections">
           <a href={href({ name: 'home' })} aria-current={tab === 'home' ? 'page' : undefined}>Sandwiches</a>
-          <a href={href({ name: 'wishlist' })} aria-current={tab === 'wishlist' ? 'page' : undefined}>Want to try</a>
           <a href={href({ name: 'stats' })} aria-current={tab === 'stats' ? 'page' : undefined}>Stats</a>
           {canEdit && <a href={href({ name: 'review' })} aria-current={tab === 'review' ? 'page' : undefined}>Review</a>}
         </nav>
@@ -327,9 +332,6 @@ export function App() {
           ? <SandwichForm key={route.id} v={v} data={data.data} all={views} writer={writer} onSaved={afterSandwichEdit} />
           : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
       })()}
-      {data && route.name === 'wishlist' && (
-        <Wishlist shops={data.data.shops} views={views} me={me} onNearMe={nearMe} locating={locating} canEdit={canEdit} onAddShop={addShop} geocode={writer.geocode} />
-      )}
       {data && needsOwner && !canEdit && (
         <div class="empty">{auth.status === 'checking' ? 'Checking sign-in…' : <><p>Sign in as the owner to add or edit sandwiches.</p>{auth.status === 'signed-out' && <GoogleButton auth={auth} />}</>}</div>
       )}
@@ -371,6 +373,8 @@ export function App() {
             {area && <AreaMapStatus area={areaInView ? 'this map view' : area} state={areaState} newCount={areaNew.length} retry={areaInView ? discover.retry : areaLook.retry} />}
           </div>
           <div class="home-list">
+            {/* Phones: the card sits at the top of the list, so the list scrolls up under it. Wide screens: it floats over the map. */}
+            {selected && <ShopCard shop={selected.shop} views={selected.views} all={views} onClose={clearShop} class="shop-card-home" />}
             {discoverOn && (
               <DiscoverPanel me={me} locating={locating} onLocate={locateOnMap} miles={miles} inView={!!searchBox}
                 setMiles={(m) => { setMiles(m); setSearchBox(null); setViewBox(null); }}
@@ -378,7 +382,10 @@ export function App() {
                 focusId={focusPlace} setFocus={setFocusPlace} canEdit={canSave} onSave={saveNewPlace} onClose={closeDiscover} />
             )}
             {mapMode === 'wish' && (
-              <WishShopList shops={data.data.shops} views={views} me={me} selectedShop={selectedShop} onSelect={onSelect} />
+              <>
+                {canEdit && <div class="wish-add"><AddShop onAdd={addShop} geocode={writer.geocode} /></div>}
+                <WishShopList shops={data.data.shops} views={views} me={me} selectedShop={selectedShop} onSelect={onSelect} />
+              </>
             )}
             {/* The sandwich list steps aside while a toggle's own list is showing. */}
             {mapMode === 'area' && (
@@ -401,7 +408,6 @@ export function App() {
               </>
             )}
           </div>
-          {selected && <ShopCard shop={selected.shop} views={selected.views} all={views} onClose={clearShop} class="shop-card-home" coverFrom=".home-list" />}
         </main>
       )}
     </div>

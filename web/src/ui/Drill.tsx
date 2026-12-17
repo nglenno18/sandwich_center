@@ -72,13 +72,23 @@ function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
     document.querySelector('.drill-map')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
   const othersLoad = searchBox ? inView.load : places.state;
+  // Said on the map itself, like the home map: a spinner while the outline or the shops are still coming in.
+  const busy = !boundary ? `Finding ${area}…`
+    : searchBox ? (othersLoad === 'loading' ? 'Searching this area…' : '')
+    : places.state === 'loading' ? 'Finding sandwich shops…' : '';
   const eaten = pins.filter((p) => !p.wishlist).length;
   const wanted = pins.length - eaten;
 
   return (
     <>
       <div class="drill-map">
-        <AreaMap boundary={boundary} pins={pins} others={others} onSelect={onSelect} onUserMove={setViewBox} focusOther={focusOther} />
+        <AreaMap boundary={boundary} pins={pins} others={others} onSelect={onSelect} onUserMove={setViewBox} focusOther={focusOther} loading={!!busy} />
+        {busy && (
+          <div class="map-busy" data-testid="drill-busy" aria-hidden="true">
+            <span class="spinner spinner-lg" />
+            <span>{busy}</span>
+          </div>
+        )}
         <WishToggle on={showWish} onChange={setShowWish} />
         {viewBox && viewBox !== searchBox && (
           <button type="button" class="search-here search-here-drill" data-testid="search-here" onClick={() => setSearchBox(viewBox)}>

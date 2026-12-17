@@ -114,9 +114,9 @@ test('shop page reads like a listing: details from OpenStreetMap, quick actions 
 });
 
 test('tapping Claude\'s rating anywhere opens the explainer pop-up', async ({ page }) => {
-  // The Want to try page.
-  await page.getByRole('link', { name: 'Want to try' }).click();
-  await page.getByTestId('wish-guess').first().getByTestId('guess-badge').click();
+  // The map's Want to try list.
+  await page.getByTestId('wish-toggle').first().click();
+  await page.getByTestId('wish-row').first().getByTestId('guess-badge').click();
   await expect(page.getByTestId('rating-popup')).toContainText('Wish Deli');
   await page.getByTestId('rating-popup').getByRole('button', { name: 'Close' }).click();
   await expect(page.getByTestId('rating-popup')).toHaveCount(0);
@@ -132,10 +132,12 @@ test('read-only: no edit controls when signed out (R29)', async ({ page }) => {
   await expect(page.getByText('Edit sandwich')).toHaveCount(0);
 });
 
-test('wishlist page lists want-to-try shops (R24)', async ({ page }) => {
-  await page.getByRole('link', { name: 'Want to try' }).click();
-  await expect(page.getByTestId('wish')).toHaveCount(1);
-  await expect(page.getByTestId('wish')).toContainText('own bread');
+test('want-to-try shops are listed under the map, and the old tab link opens that mode (R24)', async ({ page }) => {
+  await expect(page.getByRole('link', { name: 'Want to try' })).toHaveCount(0); // no separate tab
+  await page.goto('/#/wishlist');
+  await expect(page.getByTestId('wish-row')).toHaveCount(1);
+  await expect(page.getByTestId('wish-row')).toContainText('own bread');
+  await expect(page).toHaveURL(/#\/$/);
 });
 
 test('cached data shows when the API is down (D10)', async ({ page }) => {
@@ -291,25 +293,22 @@ test('stats maps have the "Want to try" toggle too', async ({ page }) => {
   await expect(page.getByTestId('area-map').locator('path.pin-wishlist')).toHaveCount(0);
 });
 
-test('on a phone the shop card fills everything under the map, so the list never peeks out', async ({ page }) => {
-  await page.locator('path.pin-wishlist').click(); // a shop with no sandwiches: the shortest card
-  // The card's edges are set from the list's position after it opens: wait for them to settle.
-  const viewportH = page.viewportSize()!.height;
-  await expect.poll(async () => { const b = (await page.getByTestId('shop-card').boundingBox())!; return Math.abs(b.y + b.height - viewportH) < 2; }).toBe(true);
-  const card = (await page.getByTestId('shop-card').boundingBox())!;
+test('on a phone the shop card sits at the top of the list, and the list still scrolls below it', async ({ page }) => {
+  await page.locator('path.pin').first().click({ force: true });
+  const card = page.getByTestId('shop-card');
+  await expect(card).toBeVisible();
   const map = (await page.getByTestId('map').boundingBox())!;
-  const viewport = page.viewportSize()!;
-  const listTop = (await page.locator('.home-list').boundingBox())!.y;
-  expect(Math.abs(card.y - Math.min(listTop, map.y + map.height))).toBeLessThan(2); // starts where the list starts
-  expect(Math.abs(card.y + card.height - viewport.height)).toBeLessThan(2);
-  expect(map.height).toBeGreaterThan(viewport.height * 0.55);
-  // After scrolling, the list slides up over the map; the open card follows its edge.
-  await page.mouse.wheel(0, 200);
-  await page.evaluate(() => window.scrollTo(0, 200));
-  await page.waitForTimeout(200);
-  const list = (await page.locator('.home-list').boundingBox())!;
-  const card2 = (await page.getByTestId('shop-card').boundingBox())!;
-  expect(Math.abs(card2.y - list.y)).toBeLessThan(2);
+  const box = (await card.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(map.y + map.height - 2); // under the map, not over it
+  // Every sandwich line shows in full, nothing cut off with "…".
+  for (const meta of await card.locator('.shop-item-meta').all()) {
+    expect(await meta.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  // Scrolling the page brings the list up past the card.
+  const firstCard = page.getByTestId('card').first();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(firstCard).toBeInViewport();
+  await expect(card).toBeVisible();
 });
 
 test('find something new lists local spots near him that are not on his lists', async ({ page, context }) => {
@@ -528,4 +527,15 @@ test('the latest visit sits right under the sandwich, older ones further down', 
   await expect(page.getByTestId('latest-visit')).toContainText('Latest visit');
   await expect(page.getByTestId('latest-visit')).toContainText('Visit 2 · Jan 5, 2024');
   await expect(page.getByRole('heading', { name: 'Earlier visits' })).toBeVisible();
+});
+
+test('the Stats area map shows it is loading, like the home map', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route(/\/api\/interpreter$/, async (route) => { await held; await route.fallback(); });
+  await page.goto('/#/stats/area/West%20Town');
+  await expect(page.getByTestId('drill-busy')).toBeVisible();
+  release();
+  await expect(page.getByTestId('drill-busy')).toHaveCount(0);
+  await expect(page.getByTestId('area-map').locator('.pin-other')).toHaveCount(1);
 });

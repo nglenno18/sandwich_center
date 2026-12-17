@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { Pin } from '../domain/logic';
 import { homeRadiusKm, type NewPlace } from '../domain/nearby';
 import type { AreaBoundary, Bbox } from '../domain/area';
-import { watchUserMoves } from './mapMoves';
+import { keepClearOfCard, watchUserMoves } from './mapMoves';
 import type { LatLng } from '../domain/types';
 import { otherPopup } from './AreaMap';
 import { addBasemap } from './basemap';
@@ -156,12 +156,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       marker.on('click', (e) => {
         L.DomEvent.stopPropagation(e);
         onSelect(p.shop.shop_id);
-        // On wide screens the shop card sits over the map's right side: slide the dot out from under it.
-        if (window.innerWidth >= 900) {
-          const x = m.latLngToContainerPoint([p.lat, p.lng]).x;
-          const open = m.getSize().x - 340 - 32;
-          if (x > open) m.panBy([x - open / 2, 0]);
-        }
+        keepClearOfCard(m, [p.lat, p.lng]);
       });
       marker.addTo(g);
       if (selected) marker.bringToFront();
