@@ -26,7 +26,7 @@ export const OVERPASS_URLS = [
 ];
 export const CITY_SOURCE = 'City of Chicago neighborhood boundaries';
 const WEEK = 7 * 24 * 3600 * 1000;
-const PREFIX = 'sandwich-log:osm:v4:'; // v4: burger and hot dog joints out again, so drop answers cached under older ones
+const PREFIX = 'sandwich-log:osm:v5:'; // v5: no Italian beef stands, so drop answers cached under older ones
 
 function cached<T>(key: string, storage: Storage | undefined): T | null {
   try {

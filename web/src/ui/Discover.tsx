@@ -104,8 +104,9 @@ interface Props {
 export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, views, focusId, setFocus, canEdit, onSave, onClose }: Props) {
   const [saving, setSaving] = useState<string | null>(null);
   const [saveError, setSaveError] = useState('');
-  const focused = places.find((p) => p.id === focusId) ?? null;
-  const focusedSaved = saved.find((w) => `shop:${w.shop.shop_id}` === focusId) ?? null;
+  const [sort, setSort] = useState<NewSort>('distance');
+  // Spots he just saved, shown as want-to-trys until the reloaded list has them.
+  const [justSaved, setJustSaved] = useState<NewPlace[]>([]);
   const pickPool = discoverPool(places, saved);
   const pick = () => pickDiscover(places, saved, focusId, setFocus, onShop);
 
@@ -113,12 +114,31 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
     if (!onSave) return;
     setSaving(o.id);
     setSaveError('');
-    try { await onSave(o); setFocus(null); } catch (e) { setSaveError((e as Error).message); } finally { setSaving(null); }
+    // The spot stays in the list: it comes back in the same place as one of his want-to-trys.
+    try { await onSave(o); setJustSaved((j) => [...j, o]); } catch (e) { setSaveError((e as Error).message); } finally { setSaving(null); }
   };
 
   const guesses = useMemo(() => new Map(places.map((o) => [o.id, predictShopScore(placeAsShop(o), views)])), [places, views]);
+  const savedGuesses = useMemo(() => new Map(saved.map((w) => [w.shop.shop_id, predictShopScore(w.shop, views)])), [saved, views]);
+  // New spots and his want-to-trys in one list, so a spot he saves stays where it was.
+  type Item = { id: string; name: string; km: number; place?: NewPlace; wish?: { shop: Shop; km: number } };
+  const items = useMemo<Item[]>(() => [
+    ...places.filter((o) => !justSaved.some((j) => j.id === o.id)).map((o) => ({ id: o.id, name: o.name, km: o.km, place: o })),
+    ...saved.map((w) => ({ id: `shop:${w.shop.shop_id}`, name: w.shop.name, km: w.km, wish: w })),
+    ...justSaved.filter((o) => !saved.some((w) => w.shop.name === o.name))
+      .map((o) => ({ id: o.id, name: o.name, km: o.km, wish: { shop: placeAsShop(o), km: o.km } })),
+  ], [places, saved, justSaved]);
+  const scoreOf = (it: Item) => (it.place ? guesses.get(it.id)?.score : savedGuesses.get(it.wish!.shop.shop_id)?.score) ?? null;
+  const sorted = sortNewPlaces(items, sort, scoreOf);
+  const toggle = (id: string) => setFocus(id === focusId ? null : id);
+
+  useEffect(() => {
+    if (focusId) document.querySelector(`[data-item="${CSS.escape(focusId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [focusId]);
+
   const row = (o: NewPlace) => (
     <>
+      <span class="mode-key mode-key-new row-key" title="New spot" aria-hidden="true">✦</span>
       <GuessBadge p={guesses.get(o.id) ?? null} name={o.name} />
       <div class="shop-row-body">
         <strong>{o.name}</strong>
@@ -126,7 +146,6 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
       </div>
       <div class="discover-actions">
         <a href={googleMapsUrl(o)} target="_blank" rel="noopener noreferrer">Map</a>
-        {/^https?:\/\//.test(o.website) && <a href={o.website} target="_blank" rel="noopener noreferrer">Website</a>}
         {canEdit && onSave && (
           <button type="button" class="link" disabled={saving === o.id} onClick={() => save(o)} data-testid="discover-save">
             {saving === o.id ? 'Saving…' : '+ Want to try'}
@@ -136,18 +155,57 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
     </>
   );
 
+  const details = (o: NewPlace) => {
+    const g = guesses.get(o.id);
+    const cuisine = (o.cuisine ?? '').split(';').map((c) => c.trim().replace(/_/g, ' ')).filter(Boolean).join(', ');
+    return (
+      <div class="discover-details" data-testid="discover-details">
+        {g && <div class="discover-detail-rating"><GuessBadge p={g} name={o.name} label /></div>}
+        <dl>
+          {cuisine && <><dt>Serves</dt><dd>{cuisine}</dd></>}
+          <dt>Address</dt><dd>{o.address ? <a href={googleMapsUrl(o)} target="_blank" rel="noopener noreferrer">{o.address}</a> : <span class="muted">Not listed</span>}{o.km ? ` · ${formatKm(o.km)}` : ''}</dd>
+          {o.hours && <><dt>Hours</dt><dd>{o.hours}</dd></>}
+          {o.phone && <><dt>Phone</dt><dd><a href={`tel:${o.phone.replace(/[^+\d]/g, '')}`}>{o.phone}</a></dd></>}
+          {/^https?:\/\//.test(o.website) && <><dt>Website</dt><dd><a href={o.website} target="_blank" rel="noopener noreferrer">{o.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a></dd></>}
+        </dl>
+        <div class="discover-detail-links">
+          <a class="button" href={googleMapsUrl(o)} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
+          <a class="small" href={`https://www.openstreetmap.org/${o.id}`} target="_blank" rel="noopener noreferrer">Fix details on OpenStreetMap</a>
+        </div>
+      </div>
+    );
+  };
+
   const savedRow = ({ shop, km }: { shop: Shop; km: number }) => (
     <>
-      <GuessBadge p={predictShopScore(shop, views)} name={shop.name} />
+      <span class="mode-key mode-key-wish row-key" title="On your want-to-try list" aria-hidden="true" />
+      <GuessBadge p={savedGuesses.get(shop.shop_id) ?? null} name={shop.name} />
       <div class="shop-row-body">
-        <a class="shop-row-name" href={href({ name: 'shop', id: shop.shop_id })}>{shop.name}</a>
-        <div class="muted small">{['On your want-to-try list', formatKm(km), shop.wishlist_note].filter(Boolean).join(' · ')}</div>
+        <strong>{shop.name}</strong>
+        <div class="muted small">{[formatKm(km), shop.address].filter(Boolean).join(' · ')}</div>
       </div>
       <div class="discover-actions">
-        <a href={directionsUrl(shop)} target="_blank" rel="noopener noreferrer">Map</a>
+        <span class="wish-tag" data-testid="discover-wish-tag">★ Want to try</span>
       </div>
     </>
   );
+
+  const savedDetails = ({ shop }: { shop: Shop }) => {
+    const g = savedGuesses.get(shop.shop_id);
+    return (
+      <div class="discover-details" data-testid="discover-details">
+        {g && <div class="discover-detail-rating"><GuessBadge p={g} name={shop.name} label /></div>}
+        <dl>
+          <dt>Address</dt><dd>{shop.address ? <a href={directionsUrl(shop)} target="_blank" rel="noopener noreferrer">{shop.address}</a> : <span class="muted">Not listed</span>}</dd>
+          {shop.wishlist_note && <><dt>Why</dt><dd>{shop.wishlist_note}</dd></>}
+        </dl>
+        <div class="discover-detail-links">
+          <a class="button" href={href({ name: 'shop', id: shop.shop_id })}>Open shop page</a>
+          <a class="small" href={directionsUrl(shop)} target="_blank" rel="noopener noreferrer">Directions</a>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <section class="discover" data-testid="discover" aria-label="Find something new">
@@ -175,42 +233,26 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
         {me && load === 'done' && (saved.length ? `, plus ${saved.length} from your want-to-try list.` : '.')}
         {me && load === 'done' && !places.length && !saved.length && miles < RADII_MI[RADII_MI.length - 1] && ' Try a wider circle.'}
       </p>
-      {focused && (
-        <div class="discover-pick" data-testid="discover-focus">
-          <div class="discover-pick-row">{row(focused)}</div>
-        </div>
-      )}
-      {focusedSaved && (
-        <div class="discover-pick" data-testid="discover-focus">
-          <div class="discover-pick-row">{savedRow(focusedSaved)}</div>
-        </div>
-      )}
       {saveError && <p class="error" role="alert">{saveError}</p>}
-      {places.length > 0 && (
+      {items.length > 1 && <div class="new-sort-row"><NewSortSelect sort={sort} setSort={setSort} hasMe={!!me} /></div>}
+      {items.length > 0 && (
         <ul class="discover-list">
-          {places.map((o) => (
-            <li key={o.id} class={`discover-item${o.id === focusId ? ' discover-item-on' : ''}`} data-testid="discover-item"
-              onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) setFocus(o.id); }}>
-              {row(o)}
-            </li>
-          ))}
+          {sorted.map((it) => {
+            const on = it.id === focusId;
+            const inner = it.place ? <><div class="discover-item-row">{row(it.place)}</div>{on && details(it.place)}</>
+              : <><div class="discover-item-row">{savedRow(it.wish!)}</div>{on && savedDetails(it.wish!)}</>;
+            return (
+              <li key={it.id} data-item={it.id} class={`discover-item${on ? ' discover-item-on' : ''}${it.wish ? ' discover-item-wish' : ''}`}
+                data-testid={it.place ? 'discover-item' : 'discover-saved'} aria-expanded={on}
+                onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) toggle(it.id); }}>
+                {on ? <div data-testid="discover-focus">{inner}</div> : inner}
+              </li>
+            );
+          })}
         </ul>
       )}
-      {saved.length > 0 && (
-        <>
-          <h3 class="discover-sub">From your want-to-try list</h3>
-          <ul class="discover-list">
-            {saved.map((w) => (
-              <li key={w.shop.shop_id} class={`discover-item${`shop:${w.shop.shop_id}` === focusId ? ' discover-item-on' : ''}`} data-testid="discover-saved"
-                onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) { setFocus(`shop:${w.shop.shop_id}`); onShop(w.shop.shop_id); } }}>
-                {savedRow(w)}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
       {load === 'done' && (
-        <p class="muted small">New spots are local only, with chains left out. They come from OpenStreetMap, so some may be missing or closed.</p>
+        <p class="muted small">New spots are local only, with chains left out. They come from OpenStreetMap, so some may be missing or closed. Tap a spot for more.</p>
       )}
     </section>
   );
@@ -269,5 +311,24 @@ export function AreaMapStatus({ area, state, newCount, retry }: {
       )}
       <div class="map-status" role="status" aria-live="polite" data-testid="area-map-status">{body}</div>
     </>
+  );
+}
+
+export type NewSort = 'distance' | 'rating';
+
+/** New spots nearest first, or by Claude's projected rating (unrated last); ties by name. */
+export function sortNewPlaces<T extends { km: number; name: string }>(list: T[], sort: NewSort, guessOf: (o: T) => number | null): T[] {
+  const rated = (o: T) => guessOf(o) ?? -1;
+  return [...list].sort((a, b) => (sort === 'rating' ? rated(b) - rated(a) : a.km - b.km) || a.name.localeCompare(b.name));
+}
+
+export function NewSortSelect({ sort, setSort, hasMe }: { sort: NewSort; setSort: (s: NewSort) => void; hasMe: boolean }) {
+  return (
+    <label class="option new-sort">Sort
+      <select value={sort} data-testid="new-sort" onChange={(e) => setSort((e.target as HTMLSelectElement).value as NewSort)}>
+        <option value="distance" disabled={!hasMe}>Distance</option>
+        <option value="rating">Claude's rating</option>
+      </select>
+    </label>
   );
 }

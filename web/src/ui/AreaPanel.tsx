@@ -1,11 +1,11 @@
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import type { AreaItem, AreaSort } from '../domain/areaList';
 import type { OtherShop } from '../domain/area';
 import { groupViews, sortViews } from '../domain/logic';
 import { predictShopScore } from '../domain/predict';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
 import { CardList } from './CardList';
-import { googleMapsUrl, placeAsShop } from './Discover';
+import { googleMapsUrl, NewSortSelect, placeAsShop, sortNewPlaces, type NewSort } from './Discover';
 import { directionsUrl, formatKm } from './format';
 import { href } from './route';
 import { GuessBadge } from './ShopList';
@@ -40,6 +40,10 @@ export function AreaContents({ area, views, wish, others, chains = [], onSave, o
 }) {
   const [saving, setSaving] = useState<string | null>(null);
   const [saveError, setSaveError] = useState('');
+  const [sort, setSort] = useState<NewSort>(me ? 'distance' : 'rating');
+  const newSort: NewSort = me ? sort : 'rating';
+  const guesses = useMemo(() => new Map(others.map((o) => [o.id, predictShopScore(placeAsShop(o), views)])), [others, views]);
+  const sortedOthers = useMemo(() => sortNewPlaces(others, newSort, (o) => guesses.get(o.id)?.score ?? null), [others, newSort, guesses]);
   const save = async (o: NewPlace) => {
     if (!onSave) return;
     setSaving(o.id);
@@ -72,15 +76,18 @@ export function AreaContents({ area, views, wish, others, chains = [], onSave, o
         </>
       )}
 
-      <h3 class="discover-sub">New here{othersState === 'done' ? ` · ${others.length}` : ''}</h3>
+      <div class="area-new-head">
+        <h3 class="discover-sub">New here{othersState === 'done' ? ` · ${others.length}` : ''}</h3>
+        {others.length > 1 && <NewSortSelect sort={newSort} setSort={setSort} hasMe={!!me} />}
+      </div>
       {othersState === 'loading' && <p class="muted small"><span class="spinner" aria-hidden="true" /> Looking for local sandwich shops here…</p>}
       {othersState === 'error' && <p class="muted small">Couldn't search here. <button type="button" class="link" onClick={retry}>Retry</button></p>}
       {othersState === 'done' && !others.length && <p class="muted small">No other local sandwich shops found here.</p>}
       {others.length > 0 && (
         <ul class="shop-rows">
-          {others.map((o: OtherShop & { km: number }) => (
+          {sortedOthers.map((o: OtherShop & { km: number }) => (
             <li key={o.id} class="shop-row" data-testid="area-new" onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) onPlace(o.id); }}>
-              <GuessBadge p={predictShopScore(placeAsShop(o), views)} name={o.name} />
+              <GuessBadge p={guesses.get(o.id) ?? null} name={o.name} />
               <div class="shop-row-body">
                 <strong>{o.name}</strong>
                 <div class="muted small">{[o.kind, formatKm(me ? o.km : null), o.address].filter(Boolean).join(' · ')}</div>
