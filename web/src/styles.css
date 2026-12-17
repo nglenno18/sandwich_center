@@ -454,16 +454,21 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .my-photo img { width: 112px; height: 112px; object-fit: cover; border-radius: 10px; display: block; background: #e8e8e8; }
 .my-photo span { display: block; font-size: 0.75rem; margin-top: 0.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Sandwich page: the shop, one obvious tap away. */
-.shop-teaser { display: flex; gap: 0.75rem; align-items: center; margin: 0.5rem 0 1rem; padding: 0.6rem; border: 1px solid var(--line); border-radius: var(--radius);
-  background: var(--surface); color: inherit; text-decoration: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06); }
-.shop-teaser:hover, .shop-teaser:focus-visible { border-color: var(--accent); }
-.shop-teaser-photo { flex: none; width: 72px; height: 72px; border-radius: 10px; overflow: hidden; background: #efefef; display: grid; place-items: center; font-size: 1.8rem; }
-.shop-teaser-photo img { width: 100%; height: 100%; object-fit: cover; }
-.shop-teaser-body { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; font-size: 0.9rem; }
-.shop-teaser-body strong { font-size: 1.05rem; }
-.shop-teaser-others { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shop-teaser-cta { color: var(--accent); font-weight: 600; margin-top: 0.15rem; }
+/* Sandwich page: shop name on top, photo under it, and the way to the shop laid over the photo. */
+.detail-head-top { margin: 0.25rem 0 0.6rem; }
+.detail-hero { position: relative; margin-bottom: 0.75rem; }
+.detail-hero .detail-photos { margin-bottom: 0; }
+.shop-on-photo { position: absolute; right: 0.6rem; bottom: 0.6rem; display: flex; align-items: center; gap: 0.6rem; max-width: calc(100% - 1.2rem);
+  padding: 0.5rem 0.55rem 0.5rem 0.9rem; border-radius: 999px; background: rgba(20, 20, 20, 0.78); color: #fff; text-decoration: none;
+  backdrop-filter: blur(4px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); animation: sop-nudge 2.4s ease-in-out 0.6s 2; }
+.shop-on-photo:hover, .shop-on-photo:focus-visible { background: rgba(0, 0, 0, 0.9); }
+.sop-text { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.sop-text strong { font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sop-text span { font-size: 0.75rem; opacity: 0.85; white-space: nowrap; }
+.sop-arrow { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--accent); color: #fff; font-size: 1.1rem; font-weight: 700; }
+.detail-hero-empty .shop-on-photo { position: static; display: inline-flex; }
+@keyframes sop-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-6px); } }
+@media (prefers-reduced-motion: reduce) { .shop-on-photo { animation: none; } }
 .move-badge { position: absolute; right: 0.6rem; top: 3rem; font-size: 0.75rem; padding: 0.1rem 0.45rem; border-radius: 999px; pointer-events: none;
   font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
 .move-up { background: #e3f4e6; color: #1d6b32; }
