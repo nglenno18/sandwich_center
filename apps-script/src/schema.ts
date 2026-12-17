@@ -5,7 +5,7 @@ export const TABS = {
   Sandwiches: ['sandwich_id', 'shop_id', 'name', 'homemade', 'description', 'shape', 'prep', 'bread', 'meat',
     'compare_to', 'compare_text', 'rank'],
   Visits: ['visit_id', 'sandwich_id', 'date', 'date_quality', 'overall', 'bread_score', 'fillings_score', 'value_score',
-    'score_status', 'mods', 'notes', 'price', 'photo_id', 'source_order'],
+    'score_status', 'mods', 'notes', 'price', 'photo_id', 'source_order', 'original_overall'],
   Lists: ['bread', 'meat'],
 } as const;
 

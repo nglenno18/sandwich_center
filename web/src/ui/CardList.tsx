@@ -36,8 +36,6 @@ export function Card({ v, me, highlighted }: { v: SandwichView; me: LatLng | nul
 export interface Reorder {
   /** He dropped `id` just before `beforeId`, or after `afterId` at the end of the list. */
   onMove: (id: string, target: { beforeId?: string; afterId?: string }) => void;
-  onReset: () => void;
-  ranked: boolean;
   note: string;
   /** Cards moved this session: list position before and after (1 = top). */
   moves: Map<string, { from: number; to: number }>;
@@ -150,8 +148,7 @@ function RankList({ items, me, selectedShop, reorder }: { items: SandwichView[];
   return (
     <div class={`cards rank-list${drag ? ' rank-dragging' : ''}`} ref={list}>
       <p class="rank-hint" data-testid="rank-hint">
-        {reorder.ranked ? 'Your own order. ' : ''}Drag <span aria-hidden="true">⠿</span> to rank them.
-        {reorder.ranked && <> <button type="button" class="link" onClick={reorder.onReset} data-testid="rank-reset">Back to score order</button></>}
+        Drag <span aria-hidden="true">⠿</span> to rank them. Its score changes to fit between its new neighbors.
       </p>
       {reorder.note && <p class="rank-note" role="status">{reorder.note}</p>}
       {items.map((v, i) => {

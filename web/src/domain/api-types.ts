@@ -30,7 +30,8 @@ export type WriteRequest =
   | { action: 'saveShop'; data: ShopInput }
   | { action: 'uploadPhoto'; data: UploadPhotoInput }
   | { action: 'geocode'; data: { query: string } }
-  | { action: 'saveRanking'; data: { order: string[] } };
+  | { action: 'saveRanking'; data: { order: string[] } }
+  | { action: 'saveScores'; data: { scores: { visit_id: string; overall: number }[] } };
 
 export interface GeocodeResult {
   lat: number;

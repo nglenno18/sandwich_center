@@ -1,8 +1,9 @@
+import { rowsToObjects } from './rows';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeTables } from './fakes';
 import { readDataset, upsert } from './store';
 import { editableFields, sandwichEditPayload } from '../../web/src/domain/edit';
-import { InputError, saveRanking, saveShop, saveVisit, uniqueId } from './writes';
+import { InputError, saveRanking, saveScores, saveShop, saveVisit, uniqueId } from './writes';
 
 let t: ReturnType<typeof fakeTables>;
 beforeEach(() => {
@@ -139,5 +140,31 @@ describe('saveRanking', () => {
     expect(() => saveRanking(t, ['nope'])).toThrow(InputError);
     expect(() => saveRanking(t, ['bari-sub', 'bari-sub'])).toThrow('twice');
     expect(() => saveRanking(t, 'bari-sub')).toThrow(InputError);
+  });
+});
+
+describe('saveScores', () => {
+  const visit = () => rowsToObjects(t.Visits.read()).find((r) => r.visit_id === 'red-star-italian-1')!;
+
+  it('sets the score, keeps the first original quietly, and clears hand ranks', () => {
+    upsert(t.Sandwiches, 'Sandwiches', [{ sandwich_id: 'red-star-italian', rank: 2 }]);
+    expect(saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 8.456 }] })).toBe(1);
+    expect(visit()).toMatchObject({ overall: 8.46, original_overall: 7, notes: 'old' });
+    saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 9 }] });
+    expect(visit()).toMatchObject({ overall: 9, original_overall: 7 });
+    expect(readDataset(t).sandwiches[0].rank).toBeNull();
+    expect(readDataset(t).visits[0].overall).toBe(9);
+  });
+
+  it('marks a visit that had no score', () => {
+    upsert(t.Visits, 'Visits', [{ visit_id: 'v2', sandwich_id: 'red-star-italian', overall: '' }]);
+    saveScores(t, { scores: [{ visit_id: 'v2', overall: 5 }] });
+    expect(rowsToObjects(t.Visits.read()).find((r) => r.visit_id === 'v2')).toMatchObject({ overall: 5, original_overall: 'none' });
+  });
+
+  it('rejects unknown visits and scores outside 1–10', () => {
+    expect(() => saveScores(t, { scores: [{ visit_id: 'nope', overall: 5 }] })).toThrow(InputError);
+    expect(() => saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 11 }] })).toThrow('1–10');
+    expect(() => saveScores(t, { scores: 'x' })).toThrow(InputError);
   });
 });
