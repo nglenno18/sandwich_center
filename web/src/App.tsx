@@ -279,7 +279,7 @@ export function App() {
   // Signed-out visitors see the save buttons too (he may just not be signed in on this phone); saving asks them to sign in.
   const canSave = auth.status !== 'read-only';
   const saveNewPlace = useCallback(async (o: NewPlace) => {
-    if (!canEdit) throw new Error('Sign in as the owner first: tap 👤 at the top right.');
+    if (!canEdit) throw new Error('Sign in as the owner first: tap the profile icon at the top right.');
     await addShop(await wishlistShop(o, writer.geocode));
   }, [addShop, writer, canEdit]);
 
