@@ -6,9 +6,9 @@ import { formatHours, siteLabel, telHref, type PlaceDetails } from '../domain/pl
 import type { GeocodeResult, ShopInput } from '../domain/api-types';
 import { shopSummary } from '../domain/edit';
 import { mapPins, sortViews } from '../domain/logic';
-import type { Shop, SandwichView } from '../domain/types';
+import type { LatLng, Shop, SandwichView } from '../domain/types';
 import { CardList } from './CardList';
-import { directionsTo, directionsUrl, photoUrl, scoreColor } from './format';
+import { awayFrom, directionsTo, directionsUrl, photoUrl, scoreColor } from './format';
 import { MapView } from './MapView';
 import { href } from './route';
 import { ShopFields } from './ShopFields';
@@ -73,8 +73,8 @@ function Action({ href: to, icon, label, external, onClick, testid }: { href?: s
 }
 
 /** Everything about one shop, laid out like a map listing: photos, score, quick actions, hours and contact, then every sandwich tried there. */
-export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode }: {
-  shop: Shop; views: SandwichView[]; all: SandwichView[]; canEdit: boolean;
+export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode, me }: {
+  shop: Shop; views: SandwichView[]; all: SandwichView[]; canEdit: boolean; me?: LatLng | null;
   onSaveShop?: (s: ShopInput) => Promise<void>; geocode?: (q: string) => Promise<GeocodeResult>;
 }) {
   const [editing, setEditing] = useState(false);
@@ -87,6 +87,7 @@ export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode }: {
   const sum = shopSummary(views);
   const hours = formatHours(place?.hours ?? '');
   const address = shop.address || place?.address || '';
+  const away = awayFrom(me, shop);
   const sub = [place?.kind, shop.chain === 'chain' ? 'Chain' : 'Local', shop.geography].filter(Boolean).join(' · ');
   const counts = [
     `${sum.sandwiches} sandwich${sum.sandwiches === 1 ? '' : 'es'} tried`,
@@ -118,7 +119,7 @@ export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode }: {
             <span class="muted">your avg · {counts}{sum.best != null && sum.sandwiches > 1 ? ` · best ${sum.best}` : ''}</span>
           </p>
         )}
-        <p class="muted">{sub}</p>
+        <p class="muted">{sub}{away && <> · <strong class="away" data-testid="shop-away">{away}</strong></>}</p>
         {guess && <div class="claude-rating" data-testid="claude-rating"><GuessBadge p={guess} name={shop.name} tried={sum.avg != null} label /></div>}
         {shop.status === 'wishlist' && <p><span class="tag">Want to try</span>{shop.wishlist_note ? ` ${shop.wishlist_note}` : ''}</p>}
       </header>

@@ -92,3 +92,19 @@ export function wishlistNear(shops: Shop[], me: LatLng, miles: number): { shop: 
     .filter((s) => s.km <= km)
     .sort((a, b) => a.km - b.km);
 }
+
+/** Radii tried, smallest first, for the map's opening view around him. */
+export const HOME_RADII_KM = [4, 6, 10, 20, 50];
+/** How many of his visits the opening view should take in before it stops widening. */
+export const HOME_MIN_VISITS = 10;
+
+/**
+ * How far around him the map should open: the smallest radius that takes in enough of his visits,
+ * so a dense neighborhood opens close up and a sparse one widens. Null when even the widest doesn't.
+ */
+export function homeRadiusKm(me: LatLng, visits: LatLng[], minCount = HOME_MIN_VISITS): number | null {
+  const need = Math.min(minCount, visits.length);
+  if (!need) return null;
+  const dists = visits.map((p) => distanceKm(me, p)).sort((a, b) => a - b);
+  return HOME_RADII_KM.find((r) => dists[need - 1] <= r) ?? null;
+}

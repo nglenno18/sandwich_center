@@ -444,3 +444,4 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .rank-gap::before, .rank-gap-end::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--accent); }
 .rank-gap::before { top: -0.4rem; }
 .rank-gap-end::after { bottom: 0.15rem; }
+.away { color: var(--accent, #1a73e8); font-weight: 600; }

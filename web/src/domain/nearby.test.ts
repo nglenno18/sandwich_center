@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OtherShop } from './area';
-import { newPlacesInBox, newPlacesNear, pickOne, searchArea, snapCenter, wishlistNear } from './nearby';
+import { homeRadiusKm, newPlacesInBox, newPlacesNear, pickOne, searchArea, snapCenter, wishlistNear } from './nearby';
 import type { Shop } from './types';
 
 const me = { lat: 41.9, lng: -87.67 };
@@ -70,5 +70,20 @@ describe('search this area', () => {
   });
   it('measures from the middle of the view when his location is off', () => {
     expect(newPlacesInBox(found, box, null, [])[0].km).toBeCloseTo(0, 3);
+  });
+});
+
+describe('homeRadiusKm', () => {
+  const me = { lat: 41.92, lng: -87.65 };
+  const at = (km: number) => ({ lat: me.lat + km / 111.32, lng: me.lng });
+  it('opens close up when enough visits are near him', () => {
+    expect(homeRadiusKm(me, Array.from({ length: 12 }, (_, i) => at(0.2 * i)))).toBe(4);
+  });
+  it('widens when visits nearby are few', () => {
+    expect(homeRadiusKm(me, [...Array.from({ length: 5 }, () => at(1)), ...Array.from({ length: 5 }, () => at(9))])).toBe(10);
+  });
+  it('gives up (fit everything) when they are all far away', () => {
+    expect(homeRadiusKm(me, [at(300)])).toBeNull();
+    expect(homeRadiusKm(me, [])).toBeNull();
   });
 });

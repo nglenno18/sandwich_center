@@ -2,7 +2,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Pin } from '../domain/logic';
-import type { NewPlace } from '../domain/nearby';
+import { homeRadiusKm, type NewPlace } from '../domain/nearby';
 import type { AreaBoundary, Bbox } from '../domain/area';
 import { watchUserMoves } from './mapMoves';
 import type { LatLng } from '../domain/types';
@@ -72,6 +72,9 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
   const discoverRef = useRef(discover);
   discoverRef.current = discover;
   const fitted = useRef(false);
+  const movedByHand = useRef(false);
+  const pinsRef = useRef(pins);
+  pinsRef.current = pins;
   const updateLabelsRef = useRef(() => {});
   updateLabelsRef.current = () => {
     const m = map.current;
@@ -100,7 +103,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     layer.current = L.layerGroup().addTo(m);
     m.on('click', () => clearRef.current?.());
     m.on('zoomend moveend', () => updateLabelsRef.current());
-    watchUserMoves(m, (b) => userMoveRef.current?.(b));
+    watchUserMoves(m, (b) => { movedByHand.current = true; userMoveRef.current?.(b); });
     if (locateRef.current) {
       const Locate = L.Control.extend({
         onAdd() {
@@ -158,7 +161,9 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     fitKeyRef.current = fitKey;
     // "Find something new" (fitKey 'new') fits its own circle instead; an area also fits its new places once they load.
     if (pins.length && (!fitted.current || (switched && fitKey !== 'new'))) {
-      fitAfterZoom(m, L.latLngBounds(pins.map((p) => [p.lat, p.lng] as L.LatLngTuple)), { ...LABEL_ROOM, maxZoom: fitted.current ? 14 : 13, animate: !fitKey.startsWith('area:') });
+      // Visits around him open at his neighborhood; everything else fits all its pins.
+      if (fitKey === 'all' && meRef.current) homeFit(m, meRef.current, pins);
+      else fitAfterZoom(m, L.latLngBounds(pins.map((p) => [p.lat, p.lng] as L.LatLngTuple)), { ...LABEL_ROOM, maxZoom: fitted.current ? 14 : 13, animate: !fitKey.startsWith('area:') });
       fitted.current = true;
     }
     updateLabelsRef.current();
@@ -179,7 +184,11 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       // A new fix (from the locate button or "Near me"): zoom to you and the blocks around you.
       // A fix the map already had when it opened doesn't move it.
       // With "Find something new" on, the search circle sets the view instead.
-      if (me !== shownMe.current && !discoverRef.current) m.flyTo([me.lat, me.lng], Math.max(m.getZoom(), ME_ZOOM));
+      // The first fix after opening (and before he moves the map) frames his neighborhood's visits instead.
+      if (me !== shownMe.current && !discoverRef.current) {
+        if (!shownMe.current && fitKeyRef.current === 'all' && !movedByHand.current && pinsRef.current.length) homeFit(m, me, pinsRef.current);
+        else m.flyTo([me.lat, me.lng], Math.max(m.getZoom(), ME_ZOOM));
+      }
     }
     shownMe.current = me;
   }, [me]);
@@ -290,4 +299,13 @@ function newPlacePopup(o: NewPlace, save?: (o: NewPlace) => Promise<void>): HTML
   });
   box.append(btn, err);
   return box;
+}
+
+/** Open on him: the smallest circle around him that takes in enough of his visits, or every pin if none does. */
+function homeFit(m: L.Map, me: LatLng, pins: Pin[]) {
+  const visits = pins.filter((p) => !p.wishlist).map((p) => ({ lat: p.lat, lng: p.lng }));
+  const km = homeRadiusKm(me, visits);
+  const b = km ? L.latLng(me.lat, me.lng).toBounds(km * 2000)
+    : L.latLngBounds([...pins.map((p) => [p.lat, p.lng] as L.LatLngTuple), [me.lat, me.lng]]);
+  fitAfterZoom(m, b, { padding: [8, 8], maxZoom: 15 });
 }
