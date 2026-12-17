@@ -418,3 +418,19 @@ test('after moving the map, "Search this area" looks in the map view (New and Ar
   await page.getByTestId('back-to-area').click();
   await expect(page.getByTestId('area-contents')).toContainText('New here');
 });
+
+test('area stats page: "Search this area" after moving the map', async ({ page }) => {
+  await page.goto('/#/stats/area/West%20Town');
+  await expect(page.getByTestId('other-shops')).toContainText('1 other local sandwich shop here');
+  await page.waitForTimeout(500);
+  const box = (await page.locator('.drill-map').boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 40, y + 30, { steps: 5 });
+  await page.mouse.up();
+  await page.getByTestId('search-here').click();
+  await expect(page.getByTestId('other-shops')).toContainText('in this map view');
+  await page.getByTestId('back-to-area').click();
+  await expect(page.getByTestId('other-shops')).toContainText('here');
+});
