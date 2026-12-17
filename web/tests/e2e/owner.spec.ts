@@ -244,6 +244,7 @@ test('owner drags a sandwich to rank it in the score list, and it saves to the S
   const to = (await rows.nth(1).boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
+  await expect(page.locator('.rank-dragging')).toHaveCount(1);
   await page.mouse.move(from.x + from.width / 2, to.y + 10, { steps: 12 });
   await page.mouse.up();
 

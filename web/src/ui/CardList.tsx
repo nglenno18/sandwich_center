@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Group } from '../domain/logic';
 import { shopDistance } from '../domain/logic';
 import type { LatLng, SandwichView } from '../domain/types';
@@ -74,7 +74,8 @@ function RankList({ items, me, selectedShop, reorder }: { items: SandwichView[];
     return i;
   };
 
-  useEffect(() => {
+  // Layout effect: the listeners must be on before the next pointer event, or a quick flick could be missed.
+  useLayoutEffect(() => {
     if (!drag) return;
     let raf = 0;
     let lastY = drag.startY;

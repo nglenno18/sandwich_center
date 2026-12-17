@@ -119,9 +119,11 @@ export function App() {
   // His own order for the score sort, set by dragging. Kept on this device until the Sheet has it.
   const [localOrder, setLocalOrder] = useState<string[] | null>(() => readLocalOrder());
   const [rankNote, setRankNote] = useState('');
+  const pendingAtStart = useRef(localOrder);
   const rank = useMemo(() => rankMap(views, localOrder), [views, localOrder]);
   const fullOrder = useMemo(() => sortViews(views, 'score', null, rank).map((v) => v.sandwich.sandwich_id), [views, rank]);
   const saveOrder = useCallback(async (order: string[]) => {
+    pendingAtStart.current = null;
     setLocalOrder(order);
     writeLocalOrder(order);
     setRankNote('');
@@ -141,13 +143,14 @@ export function App() {
     const sheet = [...rankMap(views, null).entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
     if (sheet.join() === localOrder.join()) { setLocalOrder(null); writeLocalOrder(null); }
   }, [views, localOrder, data]);
-  // An order left on this device from an earlier save that didn't reach the Sheet: try once more.
-  const retried = useRef(false);
+  // An order left on this device by an earlier visit that didn't reach the Sheet: try once more. Only the one
+  // found at startup, and not once he has saved a newer one.
   useEffect(() => {
-    if (retried.current || !localOrder || !canEdit || !data) return;
-    retried.current = true;
-    void saveOrder(localOrder);
-  }, [localOrder, canEdit, data, saveOrder]);
+    const pending = pendingAtStart.current;
+    if (!pending || !canEdit || !data) return;
+    pendingAtStart.current = null;
+    void saveOrder(pending);
+  }, [canEdit, data, saveOrder]);
   const reorder = canEdit && sortBy === 'score' && groupBy === 'none' ? {
     onMove: (id: string, target: { beforeId?: string; afterId?: string }) => void saveOrder(moveTo(fullOrder, id, target)),
     onReset: () => void saveOrder([]),

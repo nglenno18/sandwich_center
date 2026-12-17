@@ -5,6 +5,8 @@ import { awayFrom, directionsUrl, formatDate, photoUrl } from './format';
 import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
 import { ScoreTrend } from './ScoreTrend';
+import { shopSummary } from '../domain/edit';
+import type { Shop } from '../domain/types';
 
 function SubScore({ label, value }: { label: string; value: number | null }) {
   if (value == null) return null;
@@ -14,6 +16,35 @@ function SubScore({ label, value }: { label: string; value: number | null }) {
       <span class="bar" aria-hidden="true"><span style={{ width: `${(value / 5) * 100}%` }} /></span>
       <span>{value}/5</span>
     </div>
+  );
+}
+
+/** A tappable preview of the shop, near the top, so the shop page is one obvious tap away. */
+function ShopTeaser({ shop, here, others, me }: { shop: Shop; here: SandwichView; others: SandwichView[]; me?: LatLng | null }) {
+  const sum = shopSummary([here, ...others]);
+  const photo = shop.place_photos?.[0]?.id
+    ?? others.flatMap((o) => o.visits.map((x) => x.photo_id)).find(Boolean)
+    ?? here.visits.map((x) => x.photo_id).find(Boolean) ?? '';
+  const away = awayFrom(me, shop);
+  const line = [
+    sum.avg != null ? `Your avg ${sum.avg.toFixed(1)}` : '',
+    `${sum.sandwiches} sandwich${sum.sandwiches === 1 ? '' : 'es'} tried`,
+    away,
+  ].filter(Boolean).join(' · ');
+  return (
+    <a class="shop-teaser" href={href({ name: 'shop', id: shop.shop_id })} data-testid="also-tried">
+      <span class="shop-teaser-photo">{photo ? <img src={photoUrl(photo, 300)} alt="" loading="lazy" /> : <span aria-hidden="true">🏪</span>}</span>
+      <span class="shop-teaser-body">
+        <strong>{shop.name}</strong>
+        <span class="muted">{line}</span>
+        {others.length > 0 && (
+          <span class="shop-teaser-others">
+            Also tried here: {others.slice(0, 3).map((o) => o.sandwich.name).join(', ')}{others.length > 3 ? ` +${others.length - 3}` : ''}
+          </span>
+        )}
+        <span class="shop-teaser-cta">{others.length > 0 ? `See all ${others.length + 1} sandwiches, hours & photos` : 'See the shop: hours, photos & directions'} →</span>
+      </span>
+    </a>
   );
 }
 
@@ -45,6 +76,7 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
         <p class="detail-edit"><a class="button button-secondary" href={href({ name: 'editSandwich', id: s.sandwich_id })}>Edit sandwich or add a photo</a></p>
       )}
       {!canEdit && auth && <SignInToEdit auth={auth} />}
+      {v.shop && !s.homemade && <ShopTeaser shop={v.shop} here={v} others={others} me={me} />}
       {v.latest?.score_status === 'draft' && <p class="note">Draft score, read from the notes. {canEdit ? 'Edit the visit to confirm it.' : ''}</p>}
 
       <dl class="tag-grid">
@@ -59,12 +91,6 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
           <p>{v.shop.address || 'Address not confirmed'}{!v.shop.location_confirmed && ' (location to confirm)'}
             {awayFrom(me, v.shop) && <> · <strong class="away" data-testid="sandwich-away">{awayFrom(me, v.shop)}</strong></>}</p>
           <p><a href={directionsUrl(v.shop)} target="_blank" rel="noopener noreferrer">Open in Google Maps</a></p>
-          <p>
-            {others.length > 0 && <span class="muted">Also tried here: {others.map((o) => o.sandwich.name).join(', ')}. </span>}
-            <a href={href({ name: 'shop', id: v.shop.shop_id })} data-testid="also-tried">
-              {others.length > 0 ? `See all ${others.length + 1} from ${v.shop.name} →` : `${v.shop.name} shop page →`}
-            </a>
-          </p>
         </section>
       )}
 

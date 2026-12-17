@@ -445,3 +445,22 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .rank-gap::before { top: -0.4rem; }
 .rank-gap-end::after { bottom: 0.15rem; }
 .away { color: var(--accent, #1a73e8); font-weight: 600; }
+
+/* Shop page: Google storefront photos on top, his sandwich photos underneath. */
+.photo-credit { font-size: 0.75rem; color: var(--muted); margin: -0.5rem 0 0.6rem; }
+.photo-credit a { color: inherit; }
+.my-photos { display: flex; gap: 0.5rem; overflow-x: auto; margin: 0 -1rem 0.75rem; padding: 0 1rem 0.25rem; scroll-snap-type: x proximity; }
+.my-photo { flex: none; width: 112px; scroll-snap-align: start; color: inherit; text-decoration: none; }
+.my-photo img { width: 112px; height: 112px; object-fit: cover; border-radius: 10px; display: block; background: #e8e8e8; }
+.my-photo span { display: block; font-size: 0.75rem; margin-top: 0.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Sandwich page: the shop, one obvious tap away. */
+.shop-teaser { display: flex; gap: 0.75rem; align-items: center; margin: 0.5rem 0 1rem; padding: 0.6rem; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); color: inherit; text-decoration: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06); }
+.shop-teaser:hover, .shop-teaser:focus-visible { border-color: var(--accent); }
+.shop-teaser-photo { flex: none; width: 72px; height: 72px; border-radius: 10px; overflow: hidden; background: #efefef; display: grid; place-items: center; font-size: 1.8rem; }
+.shop-teaser-photo img { width: 100%; height: 100%; object-fit: cover; }
+.shop-teaser-body { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; font-size: 0.9rem; }
+.shop-teaser-body strong { font-size: 1.05rem; }
+.shop-teaser-others { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shop-teaser-cta { color: var(--accent); font-weight: 600; margin-top: 0.15rem; }
