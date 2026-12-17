@@ -8,7 +8,7 @@ import { ShopFields } from './ShopFields';
 
 export interface Writer {
   saveVisit: (d: SaveVisitInput) => Promise<SaveVisitResult>;
-  uploadPhoto: (f: File) => Promise<string>;
+  uploadPhoto: (f: Blob) => Promise<string>;
   geocode: (q: string) => Promise<GeocodeResult>;
 }
 

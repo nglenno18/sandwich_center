@@ -11,14 +11,18 @@ function Thumb({ id }: { id: string }) {
 }
 
 /** One-time repair: photos the import put on the sandwich above the right one in the doc. */
-function PhotoFix({ data, views, setPhoto, onDone }: {
-  data: Dataset; views: SandwichView[]; setPhoto: (sandwichId: string, visitId: string, photoId: string) => Promise<void>; onDone: () => void;
+function PhotoFix({ data, views, setPhoto, uploadPhoto, onDone }: {
+  data: Dataset; views: SandwichView[];
+  setPhoto: (sandwichId: string, visitId: string, photoId: string) => Promise<void>;
+  uploadPhoto: (photo: Blob) => Promise<string>;
+  onDone: () => void;
 }) {
-  const plan = useMemo(() => planPhotoFix(data), [data]);
-  const [done, setDone] = useState(0);
+  const rows = useMemo(() => planPhotoFix(data), [data]);
+  const [done, setDone] = useState<Set<string>>(new Set());
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
-  if (!plan.rows.length) return null;
+  if (!rows.length) return null;
+  const left = rows.filter((r) => !done.has(r.visit.visit_id));
   const name = (sid: string) => {
     const v = views.find((x) => x.sandwich.sandwich_id === sid);
     return v ? `${v.sandwich.homemade ? 'Homemade' : v.shop?.name ?? ''} · ${v.sandwich.name}` : sid;
@@ -27,36 +31,43 @@ function PhotoFix({ data, views, setPhoto, onDone }: {
     setRunning(true);
     setError('');
     try {
-      // Every new value was read before the first save, so the order doesn't matter.
-      for (const [i, r] of plan.rows.entries()) {
-        if (i < done) continue;
-        await setPhoto(r.sandwichId, r.visit.visit_id, r.next);
-        setDone(i + 1);
+      // Each visit's photo is fixed in advance, so the order doesn't matter and a stop loses nothing.
+      for (const r of left) {
+        let photoId = r.next;
+        if (r.asset) {
+          const res = await fetch(r.asset);
+          if (!res.ok) throw new Error(`Could not load the photo for ${name(r.sandwichId)}`);
+          photoId = await uploadPhoto(await res.blob());
+        }
+        await setPhoto(r.sandwichId, r.visit.visit_id, photoId);
+        setDone((d) => new Set(d).add(r.visit.visit_id));
       }
       onDone();
     } catch (e) {
-      setError(`${(e as Error).message}. Tap Fix again to carry on from where it stopped.`);
+      setError(`${(e as Error).message}. Tap Fix again to finish the rest.`);
     } finally {
       setRunning(false);
     }
   };
+  const fixed = rows.length - left.length;
   return (
     <section class="photo-fix" data-testid="photo-fix">
-      <h2>Photos on the wrong sandwich ({plan.rows.length})</h2>
+      <h2>Photos still to fix ({left.length})</h2>
       <p>
-        In the older part of your log doc, each photo sits just above the next sandwich's name, and the import gave it to
-        the sandwich above instead. This moves each photo down to the sandwich it belongs to.
+        The last photo fix stopped partway. These sandwiches still have the photo of the one next to them, or none.
+        Keep this screen open until it finishes; if it stops again, tapping Fix carries on where it left off.
       </p>
-      <button type="button" class="button" disabled={running} onClick={apply} data-testid="photo-fix-apply">
-        {running ? `Fixing… ${done} of ${plan.rows.length}` : done ? 'Fix the rest' : `Fix ${plan.rows.length} photos`}
+      <button type="button" class="button" disabled={running || !left.length} onClick={apply} data-testid="photo-fix-apply">
+        {running ? `Fixing… ${fixed} of ${rows.length}` : `Fix ${left.length} photos`}
       </button>
       {error && <p class="error" role="alert">{error}</p>}
       <details class="small">
         <summary>See every change</summary>
         <ul class="fix-list">
-          {plan.rows.map((r, i) => (
-            <li key={r.visit.visit_id} class={i < done ? 'fix-done' : ''}>
-              <Thumb id={r.current} /><span aria-hidden="true">→</span><Thumb id={r.next} />
+          {rows.map((r) => (
+            <li key={r.visit.visit_id} class={done.has(r.visit.visit_id) ? 'fix-done' : ''}>
+              <Thumb id={r.current} /><span aria-hidden="true">→</span>
+              {r.asset ? <img class="fix-thumb" src={r.asset} alt="" loading="lazy" /> : <Thumb id={r.next} />}
               <a href={href({ name: 'sandwich', id: r.sandwichId })}>{name(r.sandwichId)}</a>
             </li>
           ))}
@@ -66,11 +77,12 @@ function PhotoFix({ data, views, setPhoto, onDone }: {
   );
 }
 
-export function Review({ data, views, shops, confirmVisit, confirmShop, setPhoto, reload }: {
+export function Review({ data, views, shops, confirmVisit, confirmShop, setPhoto, uploadPhoto, reload }: {
   data: Dataset; views: SandwichView[]; shops: Shop[];
   confirmVisit: (sandwichId: string, visitId: string) => Promise<void>;
   confirmShop: (shopId: string) => Promise<void>;
   setPhoto: (sandwichId: string, visitId: string, photoId: string) => Promise<void>;
+  uploadPhoto: (photo: Blob) => Promise<string>;
   reload: () => void;
 }) {
   const [busy, setBusy] = useState('');
@@ -86,7 +98,7 @@ export function Review({ data, views, shops, confirmVisit, confirmShop, setPhoto
     <section class="page">
       <h1>Review</h1>
       {error && <p class="error" role="alert">{error}</p>}
-      <PhotoFix data={data} views={views} setPhoto={setPhoto} onDone={reload} />
+      <PhotoFix data={data} views={views} setPhoto={setPhoto} uploadPhoto={uploadPhoto} onDone={reload} />
       <h2>Draft scores ({drafts.length})</h2>
       {drafts.length === 0 && <p class="muted">All scores confirmed.</p>}
       <ul class="review-list">
