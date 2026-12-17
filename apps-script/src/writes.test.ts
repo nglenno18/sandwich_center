@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeTables } from './fakes';
 import { readDataset, upsert } from './store';
 import { editableFields, sandwichEditPayload } from '../../web/src/domain/edit';
-import { InputError, saveRanking, saveScores, saveShop, saveVisit, uniqueId } from './writes';
+import { InputError, recordHistory, saveRanking, saveScores, saveShop, saveVisit, uniqueId } from './writes';
 
 let t: ReturnType<typeof fakeTables>;
 beforeEach(() => {
@@ -169,5 +169,25 @@ describe('saveScores', () => {
     expect(() => saveScores(t, { scores: [{ visit_id: 'nope', overall: 5 }] })).toThrow(InputError);
     expect(() => saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 11 }] })).toThrow('1–10');
     expect(() => saveScores(t, { scores: 'x' })).toThrow(InputError);
+  });
+});
+
+describe('recordHistory', () => {
+  const history = () => rowsToObjects(t.History.read()).map((r) => [r.date, r.sandwich_id, r.score, r.place]);
+  beforeEach(() => {
+    upsert(t.Sandwiches, 'Sandwiches', [{ sandwich_id: 'red-star-club', shop_id: 'red-star', name: 'Club' }]);
+    upsert(t.Visits, 'Visits', [{ visit_id: 'club-1', sandwich_id: 'red-star-club', overall: 8 }]);
+  });
+
+  it('logs everyone the first time, then only what changed, one row per sandwich per day', () => {
+    expect(recordHistory(t, '2026-12-17')).toBe(2);
+    expect(history()).toEqual([['2026-12-17', 'red-star-club', 8, 1], ['2026-12-17', 'red-star-italian', 7, 2]]);
+    expect(recordHistory(t, '2026-12-17')).toBe(0);
+    // Same day: the Italian jumps to 9 and takes the top spot; both rows for today are overwritten.
+    saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 9 }] }, '2026-12-17');
+    expect(history()).toEqual([['2026-12-17', 'red-star-club', 8, 2], ['2026-12-17', 'red-star-italian', 9, 1]]);
+    // Next day: a new row only for what changed.
+    saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 8.5 }] }, '2026-12-18');
+    expect(history()).toEqual([['2026-12-17', 'red-star-club', 8, 2], ['2026-12-17', 'red-star-italian', 9, 1], ['2026-12-18', 'red-star-italian', 8.5, 1]]);
   });
 });

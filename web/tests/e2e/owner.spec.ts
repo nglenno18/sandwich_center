@@ -35,7 +35,10 @@ test('owner logs a new sandwich with a photo (R28)', async ({ page }) => {
   await page.getByLabel('Shop', { exact: true }).selectOption('red-star');
   await page.getByLabel('Sandwich', { exact: true }).selectOption('rs-italian');
   await expect(page.getByLabel('Sandwich name')).toHaveValue('Italian');
-  await page.getByTestId('overall-9').click();
+  await page.getByTestId('overall-8').click();
+  await page.getByTestId('overall-half').click(); // 8 → 8.5
+  await expect(page.getByTestId('overall-half')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('overall-8')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('bread-5').click();
   await page.getByLabel('Price').fill('13.5');
   await page.getByLabel('Notes').fill('Crusty as ever');
@@ -49,7 +52,7 @@ test('owner logs a new sandwich with a photo (R28)', async ({ page }) => {
   const save = posts.find((p) => p.action === 'saveVisit') as { data: { shop_id: string; sandwich: Record<string, unknown>; visit: Record<string, unknown> } };
   expect(save.data.shop_id).toBe('red-star');
   expect(save.data.sandwich.sandwich_id).toBe('rs-italian');
-  expect(save.data.visit).toMatchObject({ overall: 9, bread_score: 5, price: 13.5, notes: 'Crusty as ever', photo_id: 'new-photo', score_status: 'confirmed' });
+  expect(save.data.visit).toMatchObject({ overall: 8.5, bread_score: 5, price: 13.5, notes: 'Crusty as ever', photo_id: 'new-photo', score_status: 'confirmed' });
   expect(save.data.visit.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 });
 
@@ -251,8 +254,8 @@ test('owner drags a sandwich next to a different score and picks its new score',
   await page.mouse.up();
 
   const ask = page.getByTestId('score-choice');
-  await expect(ask).toContainText('between a 9 and a 8');
-  await expect(ask.locator('.score-option')).toHaveText([/^9.*bottom of the 9s/, /^8\.5/, /^8.*top of the 8s/]);
+  await expect(ask).toContainText('between a 9 and an 8');
+  await expect(ask.locator('.score-option')).toHaveText([/^9a 9, just under Red Star Italian$/, /^8\.5an 8\.5$/, /^8an 8, just over J\.P\. Graham's Club$/]);
   await ask.getByTestId('score-option-8.5').click();
   await expect(ask).toHaveCount(0);
   await expect.poll(() => ids(page)).toEqual(['rs-italian', 'pb-wreck', 'jp-club', 'rs-turkey']);
@@ -264,7 +267,7 @@ test('owner drags a sandwich next to a different score and picks its new score',
 
   // Arrow down: now between the Club (8) and the hidden homemade BLT (7). He drops it to 8, under the Club.
   await rows.nth(1).getByTestId('rank-handle').press('ArrowDown');
-  await expect(ask).toContainText('Keep at 8.5 or drop it?');
+  await expect(ask).toContainText('Pick its new score');
   await ask.getByTestId('score-option-8').click();
   await expect.poll(() => ids(page)).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
   await expect.poll(() => posts.at(-1)?.data.scores).toEqual([{ visit_id: 'pb-wreck-1', overall: 8 }]);
