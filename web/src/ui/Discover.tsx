@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { fetchSandwichPlaces } from '../data/osm';
 import type { GeocodeResult, ShopInput } from '../domain/api-types';
-import type { OtherShop } from '../domain/area';
-import { newPlacesNear, pickOne, RADII_MI, searchArea, type NewPlace, type RadiusMi } from '../domain/nearby';
+import type { Bbox, OtherShop } from '../domain/area';
+import { boxGeometry, newPlacesInBox, newPlacesNear, pickOne, RADII_MI, searchArea, type NewPlace, type RadiusMi } from '../domain/nearby';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
 import { directionsUrl, formatKm } from './format';
 import { href } from './route';
@@ -26,10 +26,12 @@ export const MIN_SPIN_MS = 900;
 type Load = { state: 'idle' } | { state: 'loading' } | { state: 'done'; found: OtherShop[] } | { state: 'error'; message: string };
 
 /** Looks up sandwich places around him while "Find something new" is on. Re-filters without a new lookup when his lists change. */
-export function useDiscover(on: boolean, me: LatLng | null, miles: RadiusMi, shops: Shop[]) {
+export function useDiscover(on: boolean, me: LatLng | null, miles: RadiusMi, shops: Shop[], box: Bbox | null = null) {
   const [load, setLoad] = useState<Load>({ state: 'idle' });
   const [attempt, setAttempt] = useState(0);
-  const area = useMemo(() => (on && me ? searchArea(me, miles) : null), [on, me, miles]);
+  // "Search this area" looks in the map view; otherwise in the circle around him.
+  const area = useMemo(() => (!on ? null : box ? { geometry: boxGeometry(box), approximate: true, source: '' }
+    : me ? searchArea(me, miles) : null), [on, me, miles, box]);
   useEffect(() => {
     if (!area) { setLoad({ state: 'idle' }); return; }
     let live = true;
@@ -42,8 +44,8 @@ export function useDiscover(on: boolean, me: LatLng | null, miles: RadiusMi, sho
     return () => { live = false; };
   }, [area, attempt]);
   const places = useMemo(
-    () => (load.state === 'done' && me ? newPlacesNear(load.found, me, miles, shops) : []),
-    [load, me, miles, shops],
+    () => (load.state !== 'done' ? [] : box ? newPlacesInBox(load.found, box, me, shops) : me ? newPlacesNear(load.found, me, miles, shops) : []),
+    [load, me, miles, shops, box],
   );
   return { load: load.state, error: load.state === 'error' ? load.message : '', places, retry: () => setAttempt((n) => n + 1) };
 }
@@ -99,9 +101,11 @@ interface Props {
   canEdit: boolean;
   onSave?: (o: NewPlace) => Promise<void>;
   onClose: () => void;
+  /** Showing a "Search this area" search of the map view instead of the circle around him. */
+  inView?: boolean;
 }
 
-export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, views, focusId, setFocus, canEdit, onSave, onClose }: Props) {
+export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, views, focusId, setFocus, canEdit, onSave, onClose, inView = false }: Props) {
   const [saving, setSaving] = useState<string | null>(null);
   const [saveError, setSaveError] = useState('');
   const [sort, setSort] = useState<NewSort>('distance');
@@ -210,7 +214,7 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
       <div class="discover-controls">
         <div class="segmented" role="group" aria-label="How far">
           {RADII_MI.map((m) => (
-            <button key={m} type="button" class={m === miles ? 'on' : undefined} aria-pressed={m === miles} onClick={() => setMiles(m)}>{m} mi</button>
+            <button key={m} type="button" class={m === miles && !inView ? 'on' : undefined} aria-pressed={m === miles && !inView} onClick={() => setMiles(m)}>{m} mi</button>
           ))}
         </div>
         {pickPool.length > 0 && (
@@ -218,14 +222,21 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
         )}
       </div>
       <p class="muted small" data-testid="discover-status">
-        {!me && (locating ? 'Finding where you are…' : <>Location is off. <button type="button" class="link" onClick={onLocate}>Use my location</button></>)}
-        {me && load === 'loading' && 'Looking for sandwich shops and delis around you…'}
-        {me && load === 'error' && <>Couldn't search: {error} <button type="button" class="link" onClick={retry}>Retry</button></>}
-        {me && load === 'done' && (places.length
-          ? `${places.length} local spot${places.length === 1 ? '' : 's'} within ${miles} mi you haven't tried or saved`
-          : `Nothing new within ${miles} mi`)}
-        {me && load === 'done' && (saved.length ? `, plus ${saved.length} from your want-to-try list.` : '.')}
-        {me && load === 'done' && !places.length && !saved.length && miles < RADII_MI[RADII_MI.length - 1] && ' Try a wider circle.'}
+        {inView ? <>
+          {load === 'loading' && 'Looking for sandwich shops and delis in this map view…'}
+          {load === 'error' && <>Couldn't search: {error} <button type="button" class="link" onClick={retry}>Retry</button></>}
+          {load === 'done' && `${places.length} local spot${places.length === 1 ? '' : 's'} in this map view you haven't tried or saved${saved.length ? `, plus ${saved.length} from your want-to-try list` : ''}. `}
+          <button type="button" class="link" onClick={() => setMiles(miles)} data-testid="back-to-circle">Back to around me</button>
+        </> : <>
+          {!me && (locating ? 'Finding where you are…' : <>Location is off. <button type="button" class="link" onClick={onLocate}>Use my location</button></>)}
+          {me && load === 'loading' && 'Looking for sandwich shops and delis around you…'}
+          {me && load === 'error' && <>Couldn't search: {error} <button type="button" class="link" onClick={retry}>Retry</button></>}
+          {me && load === 'done' && (places.length
+            ? `${places.length} local spot${places.length === 1 ? '' : 's'} within ${miles} mi you haven't tried or saved`
+            : `Nothing new within ${miles} mi`)}
+          {me && load === 'done' && (saved.length ? `, plus ${saved.length} from your want-to-try list.` : '.')}
+          {me && load === 'done' && !places.length && !saved.length && miles < RADII_MI[RADII_MI.length - 1] && ' Try a wider circle, or move the map and tap "Search this area".'}
+        </>}
       </p>
       {saveError && <p class="error" role="alert">{saveError}</p>}
       {items.length > 1 && <div class="new-sort-row"><NewSortSelect sort={sort} setSort={setSort} hasMe={!!me} /></div>}
@@ -253,27 +264,30 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
 }
 
 /** A status pill over the map while "Find something new" is on, so the search shows right where he tapped. */
-export function DiscoverMapStatus({ me, locating, onLocate, miles, load, retry, newCount, savedCount, onPick }: {
+export function DiscoverMapStatus({ me, locating, onLocate, miles, load, retry, newCount, savedCount, onPick, inView = false }: {
   me: LatLng | null; locating: boolean; onLocate: () => void; miles: number; load: 'idle' | 'loading' | 'done' | 'error';
-  retry: () => void; newCount: number; savedCount: number; onPick: () => void;
+  retry: () => void; newCount: number; savedCount: number; onPick: () => void; inView?: boolean;
 }) {
   const toList = () => document.querySelector('[data-testid="discover"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const where = inView ? 'in this map view' : `within ${miles} mi`;
+  const needsMe = !inView && !me;
+  const busyLoad = load === 'loading' || load === 'idle';
   let body;
-  if (!me && locating) body = <><span class="spinner" aria-hidden="true" />Finding where you are…</>;
-  else if (!me) body = <>Location is off. <button type="button" class="link" onClick={onLocate}>Use my location</button></>;
-  else if (load === 'loading' || load === 'idle') body = <><span class="spinner" aria-hidden="true" />Searching for sandwich shops within {miles} mi…</>;
+  if (needsMe && locating) body = <><span class="spinner" aria-hidden="true" />Finding where you are…</>;
+  else if (needsMe) body = <>Location is off. <button type="button" class="link" onClick={onLocate}>Use my location</button></>;
+  else if (busyLoad) body = <><span class="spinner" aria-hidden="true" />Searching for sandwich shops {where}…</>;
   else if (load === 'error') body = <>Search failed. <button type="button" class="link" onClick={retry}>Retry</button></>;
-  else if (!newCount && !savedCount) body = <>Nothing new within {miles} mi. <button type="button" class="link" onClick={toList}>Widen</button></>;
+  else if (!newCount && !savedCount) body = inView ? <>Nothing new in this map view.</> : <>Nothing new within {miles} mi. <button type="button" class="link" onClick={toList}>Widen</button></>;
   else {
     body = (
       <>
-        <span><strong>{newCount}</strong> new{savedCount ? <> · <strong>{savedCount}</strong> want to try</> : null}</span>
+        <span><strong>{newCount}</strong> new{savedCount ? <> · <strong>{savedCount}</strong> want to try</> : null}{inView ? ' here' : ''}</span>
         <button type="button" class="link" onClick={onPick}>🎲 Pick</button>
         <button type="button" class="link" onClick={toList}>List</button>
       </>
     );
   }
-  const busy = locating && !me ? 'Finding where you are…' : me && (load === 'loading' || load === 'idle') ? `Searching within ${miles} mi…` : '';
+  const busy = needsMe && locating ? 'Finding where you are…' : !needsMe && busyLoad ? (inView ? 'Searching this area…' : `Searching within ${miles} mi…`) : '';
   return (
     <>
       {busy && (

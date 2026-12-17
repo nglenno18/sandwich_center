@@ -34,8 +34,8 @@ export function AreaPills({ areas, active, onPick, sort, setSort }: {
 }
 
 /** Everything in one area: sandwiches he's had there, shops he wants to try, and new local spots. */
-export function AreaContents({ area, views, wish, others, chains = [], onSave, othersState, retry, me, selectedShop, onShop, onPlace }: {
-  area: string; views: SandwichView[]; wish: Shop[]; others: NewPlace[]; chains?: NewPlace[]; onSave?: (o: NewPlace) => Promise<void>; othersState: 'loading' | 'done' | 'error'; retry: () => void;
+export function AreaContents({ area, views, wish, others, chains = [], onSave, inView = false, onBackToArea, othersState, retry, me, selectedShop, onShop, onPlace }: {
+  area: string; views: SandwichView[]; wish: Shop[]; others: NewPlace[]; chains?: NewPlace[]; onSave?: (o: NewPlace) => Promise<void>; inView?: boolean; onBackToArea?: () => void; othersState: 'loading' | 'done' | 'error'; retry: () => void;
   me: LatLng | null; selectedShop: string | null; onShop: (id: string) => void; onPlace: (id: string) => void;
 }) {
   const [saving, setSaving] = useState<string | null>(null);
@@ -77,10 +77,11 @@ export function AreaContents({ area, views, wish, others, chains = [], onSave, o
       )}
 
       <div class="area-new-head">
-        <h3 class="discover-sub">New here{othersState === 'done' ? ` · ${others.length}` : ''}</h3>
+        <h3 class="discover-sub">{inView ? 'New in this map view' : 'New here'}{othersState === 'done' ? ` · ${others.length}` : ''}</h3>
         {others.length > 1 && <NewSortSelect sort={newSort} setSort={setSort} hasMe={!!me} />}
       </div>
-      {othersState === 'loading' && <p class="muted small"><span class="spinner" aria-hidden="true" /> Looking for local sandwich shops here…</p>}
+      {inView && onBackToArea && <p class="small"><button type="button" class="link" onClick={onBackToArea} data-testid="back-to-area">Back to just {area}</button></p>}
+      {othersState === 'loading' && <p class="muted small"><span class="spinner" aria-hidden="true" /> Looking for local sandwich shops {inView ? 'in this map view' : 'here'}…</p>}
       {othersState === 'error' && <p class="muted small">Couldn't search here. <button type="button" class="link" onClick={retry}>Retry</button></p>}
       {othersState === 'done' && !others.length && <p class="muted small">No other local sandwich shops found here.</p>}
       {others.length > 0 && (
