@@ -54,17 +54,23 @@ export function ShopCard({ shop, views, onClose, class: extra, all, ranks }: Pro
 
   useEffect(() => { closeBtn.current?.focus({ preventScroll: true }); }, [shop.shop_id]);
 
-  // Phones, home page: the card sits under the map, and its bottom can fall below the screen.
-  // Scroll just enough to show all of it, but never so far that the map's top half goes out of view.
+  // Phones, home page: the card sits under the map, and its bottom lines up with the bottom of the screen.
+  // A tall card scrolls the page up just enough (never so far that the map's top goes out of view);
+  // a short one stretches down, so the list under it stays out of sight until he scrolls.
   useLayoutEffect(() => {
     const el = sheet.current;
-    if (!el || getComputedStyle(el).position === 'fixed') return;
-    const r = el.getBoundingClientRect();
+    if (!el) return;
+    el.style.minHeight = '';
+    if (getComputedStyle(el).position === 'fixed') return;
     const viewH = window.visualViewport?.height ?? window.innerHeight;
     const header = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
-    const need = r.bottom + 12 - viewH;
-    const room = r.top - (header + 160);
-    if (need > 0) window.scrollBy({ top: Math.min(need, Math.max(room, 0)), behavior: 'instant' as ScrollBehavior });
+    let r = el.getBoundingClientRect();
+    const need = r.bottom + 8 - viewH;
+    if (need > 0) {
+      window.scrollBy({ top: Math.min(need, Math.max(r.top - (header + 160), 0)), behavior: 'instant' as ScrollBehavior });
+      r = el.getBoundingClientRect();
+    }
+    if (r.bottom + 8 < viewH) el.style.minHeight = `${viewH - 8 - r.top}px`;
   }, [shop.shop_id]);
 
   const wishlist = shop.status === 'wishlist';
