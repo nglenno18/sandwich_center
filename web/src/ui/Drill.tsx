@@ -65,6 +65,12 @@ function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
   useEffect(() => { setViewBox(null); setSearchBox(null); }, [area]);
   const inView = useDiscover(!!searchBox, null, 1, shops, searchBox);
   const others: OtherShop[] = searchBox ? inView.places : areaOthers;
+  // A fresh object each tap, so tapping the same shop again re-centers on it.
+  const [focusOther, setFocusOther] = useState<{ id: string } | null>(null);
+  const showOther = (id: string) => {
+    setFocusOther({ id });
+    document.querySelector('.drill-map')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
   const othersLoad = searchBox ? inView.load : places.state;
   const eaten = pins.filter((p) => !p.wishlist).length;
   const wanted = pins.length - eaten;
@@ -72,7 +78,7 @@ function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
   return (
     <>
       <div class="drill-map">
-        <AreaMap boundary={boundary} pins={pins} others={others} onSelect={onSelect} onUserMove={setViewBox} />
+        <AreaMap boundary={boundary} pins={pins} others={others} onSelect={onSelect} onUserMove={setViewBox} focusOther={focusOther} />
         <WishToggle on={showWish} onChange={setShowWish} />
         {viewBox && viewBox !== searchBox && (
           <button type="button" class="search-here search-here-drill" data-testid="search-here" onClick={() => setSearchBox(viewBox)}>
@@ -83,7 +89,7 @@ function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
       <ul class="legend" aria-label="Map key">
         <li><span class="key key-mine" />Eaten here · {eaten}</li>
         {wanted > 0 && <li><span class="key key-wish" />Want to try · {wanted}</li>}
-        <li><span class="key" style={{ background: OTHER_COLOR }} />Not on your lists{searchBox ? ' in this map view' : ''}{othersLoad === 'done' ? ` · ${others.length}` : ''}</li>
+        <li><span class="key key-new" style={{ background: OTHER_COLOR }}>✦</span>Not on your lists{searchBox ? ' in this map view' : ''}{othersLoad === 'done' ? ` · ${others.length}` : ''}</li>
       </ul>
       <p class="muted small" data-testid="area-status">
         {!boundary && 'Finding the area outline…'}
@@ -103,7 +109,7 @@ function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
           <ul>
             {others.map((o) => (
               <li key={o.id}>
-                <a href={`https://www.openstreetmap.org/${o.id}`} target="_blank" rel="noopener">{o.name}</a>
+                <button type="button" class="link other-name" data-testid="other-shop" onClick={() => showOther(o.id)}>{o.name}</button>
                 <span class="muted"> · {o.kind}{o.address ? ` · ${o.address}` : ''}</span>
               </li>
             ))}
