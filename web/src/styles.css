@@ -459,7 +459,9 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .detail-shop-top h1 { margin: 0; }
 .detail-shop-top p { margin: 0.1rem 0 0; }
 .detail-head-below { margin: 0 0 0.75rem; }
+.detail-head-below { align-items: flex-start; }
 .detail-head-below .detail-sandwich { font-size: 1.35rem; font-weight: 700; }
+.detail-ingredients { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.95rem; line-height: 1.4; }
 .detail-hero { position: relative; margin-bottom: 0.6rem; }
 .detail-hero .detail-photos { margin-bottom: 0; }
 .shop-on-photo { position: absolute; right: 0.6rem; top: 0.6rem; display: flex; align-items: center; gap: 0.6rem; max-width: calc(100% - 1.2rem);

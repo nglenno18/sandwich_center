@@ -56,7 +56,10 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
         </div>
       )}
       <header class="detail-head detail-head-below">
-        <p class="detail-sandwich">{s.name}</p>
+        <div>
+          <p class="detail-sandwich">{s.name}</p>
+          {s.description && <p class="detail-ingredients" data-testid="ingredients">{s.description}</p>}
+        </div>
         <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
       </header>
       {canEdit && v.visits.length > 0 && (
@@ -69,7 +72,6 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
         {tags.map(([k, val]) => <div key={k}><dt>{k}</dt><dd>{val || '—'}</dd></div>)}
       </dl>
 
-      {s.description && <section><h2>On the menu</h2><p>{s.description}</p></section>}
 
       {v.shop && (
         <section>
