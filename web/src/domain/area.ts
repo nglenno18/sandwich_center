@@ -100,7 +100,7 @@ export function pickBoundary(results: NominatimResult[], shops: LatLng[]): AreaB
 }
 
 /** Words in a name that mark a sandwich place. */
-const SANDWICH_WORDS = 'sandwich|subs|sub shop|submarine|deli|panin|hoagie|banh mi|beef|grinder|hero|po.?boy|torta|cheesesteak|philly|salumeria|italian market|italian foods';
+const SANDWICH_WORDS = 'sandwich|subs|sub shop|submarine|deli|panin|hoagie|banh mi|grinder|hero|po.?boy|torta|cheesesteak|philly|salumeria|italian market|italian foods';
 
 /**
  * Chains to leave out even when OpenStreetMap has no brand tag on them. Only local shops are suggested;
@@ -113,7 +113,7 @@ export function overpassQuery(b: Bbox): string {
   const box = `(${b.south.toFixed(5)},${b.west.toFixed(5)},${b.north.toFixed(5)},${b.east.toFixed(5)})`;
   return `[out:json][timeout:25];
 (
-  nwr["cuisine"~"sandwich|sub|deli|panini|hoagie|banh_mi|italian_beef|beef_sandwich|cheesesteak",i]${box};
+  nwr["cuisine"~"sandwich|sub|deli|panini|hoagie|banh_mi|cheesesteak",i]${box};
   nwr["shop"="deli"]${box};
   nwr["amenity"~"^(fast_food|cafe|restaurant)$"]["name"~"${SANDWICH_WORDS}",i]${box};
   nwr["shop"~"^(butcher|convenience|supermarket|greengrocer|food|bakery)$"]["name"~"deli|salumeria|italian market|italian foods|sandwich|subs",i]${box};
@@ -134,19 +134,19 @@ export function describe(tags: Record<string, string>): string {
   if (tags.shop === 'deli') return 'Deli';
   const c = (tags.cuisine ?? '').toLowerCase();
   if (/banh_mi/.test(c)) return 'Bánh mì';
-  if (/italian_beef|beef_sandwich/.test(c)) return 'Italian beef';
   if (/sandwich|sub|hoagie|panini/.test(c)) return 'Sandwiches';
   if (/deli/.test(c)) return 'Deli';
   if (/cheesesteak/.test(c)) return 'Cheesesteaks';
-  if (/\bbeef\b/i.test(tags.name ?? '')) return 'Italian beef';
   if (/deli|salumeria|italian (market|foods)/i.test(tags.name ?? '')) return 'Deli';
   return tags.amenity === 'cafe' ? 'Café' : tags.amenity === 'restaurant' ? 'Restaurant' : 'Sandwiches';
 }
 
 /** Sandwich words in a name, matched as whole words so "Delight" or "Suburban" don't count. */
-const NAME_WORDS = /\b(sandwich(es)?|subs?|submarine|deli|delicatessen|panin[io]|hoagies?|banh mi|bánh mì|beef|grinders?|hero(es)?|po'? ?boys?|tortas?|cheesesteaks?|philly|salumeria|italian (market|foods|grocery|specialties))\b/i;
-const SANDWICH_CUISINE = /^(sandwich|sub|subs|deli|delicatessen|panini|hoagie|banh_mi|italian_beef|beef_sandwich|cheesesteak)$/;
-const SPECIFIC_CUISINE = /^(deli|delicatessen|banh_mi|italian_beef|beef_sandwich|hoagie|sub|subs|cheesesteak)$/;
+const NAME_WORDS = /\b(sandwich(es)?|subs?|submarine|deli|delicatessen|panin[io]|hoagies?|banh mi|bánh mì|grinders?|hero(es)?|po'? ?boys?|tortas?|cheesesteaks?|philly|salumeria|italian (market|foods|grocery|specialties))\b/i;
+const SANDWICH_CUISINE = /^(sandwich|sub|subs|deli|delicatessen|panini|hoagie|banh_mi|cheesesteak)$/;
+const SPECIFIC_CUISINE = /^(deli|delicatessen|banh_mi|hoagie|sub|subs|cheesesteak)$/;
+/** He doesn't want Italian beef stands: out unless they're really a deli. */
+const BEEF_CUISINE = /^(italian_beef|beef_sandwich)$/;
 /** Burger joints, hot dog stands and other fast food: out, unless they're also tagged as a deli or sandwich-specific place. */
 const NOT_SANDWICH = /^(burger|hot_dog|pizza|chicken|fried_chicken|wings|chicken_wings|ice_cream|frozen_yogurt|donut|tacos?|mexican|chinese|fish_and_chips|kebab|bbq|breakfast|diner)$/;
 
@@ -158,9 +158,11 @@ const NOT_SANDWICH = /^(burger|hot_dog|pizza|chicken|fried_chicken|wings|chicken
 export function isSandwichPlace(tags: Record<string, string>): boolean {
   if (tags.shop === 'deli') return true;
   const cuisines = (tags.cuisine ?? '').toLowerCase().split(/[;,]/).map((c) => c.trim()).filter(Boolean);
+  const deli = cuisines.some((c) => c === 'deli' || c === 'delicatessen') || /\b(deli|delicatessen)\b/i.test(tags.name ?? '');
+  if ((cuisines.some((c) => BEEF_CUISINE.test(c)) || /\bbeef\b/i.test(tags.name ?? '')) && !deli) return false;
   // A burger or hot dog joint stays out even with "beef" or "sub" in its name, unless it's tagged deli or sandwich-specific.
   if (cuisines.length && NOT_SANDWICH.test(cuisines[0]) && !cuisines.some((c) => SPECIFIC_CUISINE.test(c))) return false;
-  if (/\b(burgers?|hot ?dogs?|dog house|pizza|wings|chicken|tacos?)\b/i.test(tags.name ?? '') && !/\b(deli|delicatessen|sandwich(es)?|subs?|hoagies?|italian beef)\b/i.test(tags.name ?? '')
+  if (/\b(burgers?|hot ?dogs?|dog house|pizza|wings|chicken|tacos?)\b/i.test(tags.name ?? '') && !/\b(deli|delicatessen|sandwich(es)?|subs?|hoagies?)\b/i.test(tags.name ?? '')
     && !cuisines.some((c) => SPECIFIC_CUISINE.test(c))) return false;
   if (NAME_WORDS.test(tags.name ?? '')) return true;
   if (!cuisines.length || tags.amenity === 'cafe' || cuisines.includes('coffee_shop')) return false;

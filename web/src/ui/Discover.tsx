@@ -104,6 +104,7 @@ interface Props {
 export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, views, focusId, setFocus, canEdit, onSave, onClose }: Props) {
   const [saving, setSaving] = useState<string | null>(null);
   const [saveError, setSaveError] = useState('');
+  const [sort, setSort] = useState<NewSort>('distance');
   const focused = places.find((p) => p.id === focusId) ?? null;
   const focusedSaved = saved.find((w) => `shop:${w.shop.shop_id}` === focusId) ?? null;
   const pickPool = discoverPool(places, saved);
@@ -117,6 +118,7 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
   };
 
   const guesses = useMemo(() => new Map(places.map((o) => [o.id, predictShopScore(placeAsShop(o), views)])), [places, views]);
+  const sorted = useMemo(() => sortNewPlaces(places, sort, (o) => guesses.get(o.id)?.score ?? null), [places, sort, guesses]);
   const row = (o: NewPlace) => (
     <>
       <GuessBadge p={guesses.get(o.id) ?? null} name={o.name} />
@@ -186,9 +188,10 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
         </div>
       )}
       {saveError && <p class="error" role="alert">{saveError}</p>}
+      {places.length > 1 && <div class="new-sort-row"><NewSortSelect sort={sort} setSort={setSort} hasMe={!!me} /></div>}
       {places.length > 0 && (
         <ul class="discover-list">
-          {places.map((o) => (
+          {sorted.map((o) => (
             <li key={o.id} class={`discover-item${o.id === focusId ? ' discover-item-on' : ''}`} data-testid="discover-item"
               onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) setFocus(o.id); }}>
               {row(o)}
@@ -269,5 +272,24 @@ export function AreaMapStatus({ area, state, newCount, retry }: {
       )}
       <div class="map-status" role="status" aria-live="polite" data-testid="area-map-status">{body}</div>
     </>
+  );
+}
+
+export type NewSort = 'distance' | 'rating';
+
+/** New spots nearest first, or by Claude's projected rating (unrated last); ties by name. */
+export function sortNewPlaces<T extends NewPlace>(list: T[], sort: NewSort, guessOf: (o: T) => number | null): T[] {
+  const rated = (o: T) => guessOf(o) ?? -1;
+  return [...list].sort((a, b) => (sort === 'rating' ? rated(b) - rated(a) : a.km - b.km) || a.name.localeCompare(b.name));
+}
+
+export function NewSortSelect({ sort, setSort, hasMe }: { sort: NewSort; setSort: (s: NewSort) => void; hasMe: boolean }) {
+  return (
+    <label class="option new-sort">Sort
+      <select value={sort} data-testid="new-sort" onChange={(e) => setSort((e.target as HTMLSelectElement).value as NewSort)}>
+        <option value="distance" disabled={!hasMe}>Distance</option>
+        <option value="rating">Claude's rating</option>
+      </select>
+    </label>
   );
 }
