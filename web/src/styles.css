@@ -509,3 +509,6 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .edit-icon:hover, .edit-icon:focus-visible { color: var(--accent); border-color: var(--accent); }
 .latest-visit h2 { margin-top: 0.5rem; }
 .wish-add { padding: 0.5rem 0.75rem 0; }
+/* His overall ranking on the map's shop card: "#3 of 42" beside the score. */
+.shop-item-rank { flex: none; display: flex; flex-direction: column; align-items: center; line-height: 1.05; font-weight: 700; font-size: 0.95rem; color: var(--ink); }
+.shop-item-rank small { font-weight: 500; font-size: 0.65rem; color: var(--muted); }

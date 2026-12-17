@@ -185,6 +185,8 @@ test('an area opens a shaded map with his shops and other sandwich shops', async
   await map.locator('path.pin:not(.pin-other)').click();
   await expect(page.getByTestId('shop-card').getByRole('heading', { name: 'Red Star' })).toBeVisible();
   await expect(page.getByTestId('shop-card').getByTestId('shop-item')).toHaveCount(2);
+  // Each sandwich shows its place in his overall ranking.
+  await expect(page.getByTestId('shop-card').getByTestId('shop-item-rank').first()).toHaveText(/^#1of \d+$/);
   await page.getByTestId('shop-card').getByRole('button', { name: 'Close' }).click();
   // Tapping it shows it on the map, not on OpenStreetMap.
   await page.getByTestId('other-shop').filter({ hasText: 'Bari Foods' }).click();

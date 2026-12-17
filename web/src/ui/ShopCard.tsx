@@ -22,10 +22,12 @@ interface Props {
   class?: string;
   /** Every sandwich he's logged, for Claude's rating on want-to-try shops. */
   all?: SandwichView[];
+  /** Each sandwich's place in his overall ranking, shown beside its score. */
+  ranks?: Map<string, number>;
 }
 
 /** Floating card over the map for the clicked pin: the shop and every sandwich had there. */
-export function ShopCard({ shop, views, onClose, class: extra, all }: Props) {
+export function ShopCard({ shop, views, onClose, class: extra, all, ranks }: Props) {
   const closeBtn = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
 
@@ -76,7 +78,7 @@ export function ShopCard({ shop, views, onClose, class: extra, all }: Props) {
         <>
           <div class="shop-card-count muted">{views.length} sandwich{views.length === 1 ? '' : 'es'}</div>
           <ul class="shop-card-list">
-            {views.map((v) => {
+            {(ranks ? [...views].sort((a, b) => (ranks.get(a.sandwich.sandwich_id) ?? Infinity) - (ranks.get(b.sandwich.sandwich_id) ?? Infinity)) : views).map((v) => {
               const photo = [...v.visits].reverse().find((x) => x.photo_id)?.photo_id ?? '';
               const meta = [v.sandwich.bread, v.sandwich.meat].filter(Boolean).join(' · ');
               return (
@@ -89,6 +91,11 @@ export function ShopCard({ shop, views, onClose, class: extra, all }: Props) {
                       <span class="shop-item-name">{v.sandwich.name}</span>
                       <span class="shop-item-meta">{meta}{meta ? ' · ' : ''}{formatDate(v.date)}{v.visits.length > 1 ? ` · ${v.visits.length} visits` : ''}</span>
                     </span>
+                    {ranks?.has(v.sandwich.sandwich_id) && (
+                      <span class="shop-item-rank" data-testid="shop-item-rank" title={`#${ranks.get(v.sandwich.sandwich_id)} of ${ranks.size} in your ranking`}>
+                        #{ranks.get(v.sandwich.sandwich_id)}<small>of {ranks.size}</small>
+                      </span>
+                    )}
                     <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} />
                   </a>
                 </li>

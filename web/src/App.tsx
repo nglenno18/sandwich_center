@@ -132,6 +132,9 @@ export function App() {
   const rank = useMemo(() => rankMap(views, localOrder), [views, localOrder]);
   const scoredViews = useMemo(() => withScores(views, pending), [views, pending]);
   const filteredScored = useMemo(() => withScores(filtered, pending), [filtered, pending]);
+  /** Each scored sandwich's place in his overall ranking (1 = best), shown on the map's shop cards. */
+  const overallRank = useMemo(() => new Map(sortViews(scoredViews, 'score', null, rank)
+    .filter((v) => v.score != null).map((v, i) => [v.sandwich.sandwich_id, i + 1] as const)), [scoredViews, rank]);
   const saveScores = useCallback(async (scores: Record<string, number>, order: string[]) => {
     pendingAtStart.current = null;
     setPending((p) => { const n = { ...p, ...scores }; writePendingScores(n); return n; });
@@ -349,7 +352,7 @@ export function App() {
       )}
       {data && route.name === 'stats' && <Stats views={views} />}
       {data && route.name === 'drill' && (
-        <DrillPage key={`${route.kind}/${route.value}`} drill={{ kind: route.kind, value: route.value }} views={views} shops={data.data.shops} />
+        <DrillPage key={`${route.kind}/${route.value}`} drill={{ kind: route.kind, value: route.value }} views={views} shops={data.data.shops} ranks={overallRank} />
       )}
       {data && route.name === 'home' && (
         <main class="home">
@@ -374,7 +377,7 @@ export function App() {
           </div>
           <div class="home-list">
             {/* Phones: the card sits at the top of the list, so the list scrolls up under it. Wide screens: it floats over the map. */}
-            {selected && <ShopCard shop={selected.shop} views={selected.views} all={views} onClose={clearShop} class="shop-card-home" />}
+            {selected && <ShopCard shop={selected.shop} views={selected.views} all={views} onClose={clearShop} class="shop-card-home" ranks={overallRank} />}
             {discoverOn && (
               <DiscoverPanel me={me} locating={locating} onLocate={locateOnMap} miles={miles} inView={!!searchBox}
                 setMiles={(m) => { setMiles(m); setSearchBox(null); setViewBox(null); }}
