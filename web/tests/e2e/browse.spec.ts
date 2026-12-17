@@ -545,6 +545,8 @@ test('on a phone, opening a shop card shows all of it with its dot still in view
   const card = page.getByTestId('shop-card');
   await expect(card).toBeInViewport({ ratio: 1 });
   await expect(page.locator('path.pin-selected')).toBeInViewport();
-  const cardTop = (await card.boundingBox())!.y;
-  expect((await page.locator('path.pin-selected').boundingBox())!.y).toBeLessThan(cardTop);
+  const box = (await card.boundingBox())!;
+  expect((await page.locator('path.pin-selected').boundingBox())!.y).toBeLessThan(box.y);
+  expect(Math.abs(box.y + box.height - 700)).toBeLessThan(12); // the card reaches the bottom of the screen
+  expect((await page.locator('.search').boundingBox())!.y).toBeGreaterThan(700); // the list stays below it
 });
