@@ -455,10 +455,14 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .my-photo span { display: block; font-size: 0.75rem; margin-top: 0.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Sandwich page: shop name on top, photo under it, and the way to the shop laid over the photo. */
-.detail-head-top { margin: 0.25rem 0 0.6rem; }
-.detail-hero { position: relative; margin-bottom: 0.75rem; }
+.detail-shop-top { margin: 0.25rem 0 0.6rem; }
+.detail-shop-top h1 { margin: 0; }
+.detail-shop-top p { margin: 0.1rem 0 0; }
+.detail-head-below { margin: 0 0 0.75rem; }
+.detail-head-below .detail-sandwich { font-size: 1.35rem; font-weight: 700; }
+.detail-hero { position: relative; margin-bottom: 0.6rem; }
 .detail-hero .detail-photos { margin-bottom: 0; }
-.shop-on-photo { position: absolute; right: 0.6rem; bottom: 0.6rem; display: flex; align-items: center; gap: 0.6rem; max-width: calc(100% - 1.2rem);
+.shop-on-photo { position: absolute; right: 0.6rem; top: 0.6rem; display: flex; align-items: center; gap: 0.6rem; max-width: calc(100% - 1.2rem);
   padding: 0.5rem 0.55rem 0.5rem 0.9rem; border-radius: 999px; background: rgba(20, 20, 20, 0.78); color: #fff; text-decoration: none;
   backdrop-filter: blur(4px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); animation: sop-nudge 2.4s ease-in-out 0.6s 2; }
 .shop-on-photo:hover, .shop-on-photo:focus-visible { background: rgba(0, 0, 0, 0.9); }

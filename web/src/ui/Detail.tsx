@@ -39,16 +39,12 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
   return (
     <article class="detail">
       <a class="back" href={href({ name: 'home' })}>← All sandwiches</a>
-      <header class="detail-head detail-head-top">
-        <div>
-          <h1>{s.homemade || !v.shop ? 'Homemade' : <a class="shop-link" href={href({ name: 'shop', id: v.shop.shop_id })} data-testid="shop-link">{v.shop.name}</a>}</h1>
-          <p class="detail-sandwich">{s.name}</p>
-          <p class="muted">
-            {[v.shop?.geography, v.shop ? (v.shop.chain === 'chain' ? 'Chain' : 'Local') : ''].filter(Boolean).join(' · ')}
-          </p>
-        </div>
-        <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
-      </header>
+      <div class="detail-shop-top">
+        <h1>{s.homemade || !v.shop ? 'Homemade' : <a class="shop-link" href={href({ name: 'shop', id: v.shop.shop_id })} data-testid="shop-link">{v.shop.name}</a>}</h1>
+        <p class="muted">
+          {[v.shop?.geography, v.shop ? (v.shop.chain === 'chain' ? 'Chain' : 'Local') : ''].filter(Boolean).join(' · ')}
+        </p>
+      </div>
       {(photos.length > 0 || (v.shop && !s.homemade)) && (
         <div class={`detail-hero${photos.length ? '' : ' detail-hero-empty'}`}>
           {photos.length > 0 && (
@@ -59,6 +55,10 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
           {v.shop && !s.homemade && <ShopOnPhoto shop={v.shop} others={others} />}
         </div>
       )}
+      <header class="detail-head detail-head-below">
+        <p class="detail-sandwich">{s.name}</p>
+        <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
+      </header>
       {canEdit && v.visits.length > 0 && (
         <p class="detail-edit"><a class="button button-secondary" href={href({ name: 'editSandwich', id: s.sandwich_id })}>Edit sandwich or add a photo</a></p>
       )}
