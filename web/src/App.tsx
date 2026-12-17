@@ -8,8 +8,9 @@ import {
   applyFilters, buildViews, emptyFilters, groupViews, mapPins, sortViews, type Filters, type GroupBy, type SortBy,
 } from './domain/logic';
 import type { LatLng } from './domain/types';
-import { moveTo, rankMap } from './domain/rank';
-import { readLocalOrder, writeLocalOrder } from './data/ranking';
+import { moveTo, rankedOrder, rankMap } from './domain/rank';
+import { asItem, fitScores, toVisitScores, withScores } from './domain/rescore';
+import { readLocalOrder, readPendingScores, writeLocalOrder, writePendingScores } from './data/ranking';
 import { CardList } from './ui/CardList';
 import { Detail } from './ui/Detail';
 import { DrillPage } from './ui/Drill';
@@ -116,57 +117,72 @@ export function App() {
 
   const views = useMemo(() => (data ? buildViews(data.data) : []), [data]);
   const filtered = useMemo(() => applyFilters(views, filters), [views, filters]);
-  // His own order for the score sort, set by dragging. Kept on this device until the Sheet has it.
-  const [localOrder, setLocalOrder] = useState<string[] | null>(() => readLocalOrder());
+  // Dragging in the score list changes scores so the list stays in score order. New scores not yet in the Sheet
+  // are kept on this device (visit id → score) and shown on top of what the Sheet says.
+  const [pending, setPending] = useState<Record<string, number>>(() => readPendingScores());
   const [rankNote, setRankNote] = useState('');
-  const pendingAtStart = useRef(localOrder);
+  const pendingAtStart = useRef(Object.keys(pending).length ? pending : null);
   /** Cards he dragged this session: where each was and where it is now (gone on refresh). */
   const [moves, setMoves] = useState<Map<string, { from: number; to: number }>>(new Map());
-  const rank = useMemo(() => rankMap(views, localOrder), [views, localOrder]);
-  const fullOrder = useMemo(() => sortViews(views, 'score', null, rank).map((v) => v.sandwich.sandwich_id), [views, rank]);
-  const saveOrder = useCallback(async (order: string[]) => {
+  const scoredViews = useMemo(() => withScores(views, pending), [views, pending]);
+  const filteredScored = useMemo(() => withScores(filtered, pending), [filtered, pending]);
+  const saveScores = useCallback(async (scores: Record<string, number>) => {
     pendingAtStart.current = null;
-    setLocalOrder(order);
-    writeLocalOrder(order);
+    setPending((p) => { const n = { ...p, ...scores }; writePendingScores(n); return n; });
     setRankNote('');
     try {
-      await write({ action: 'saveRanking', data: { order } });
+      await write({ action: 'saveScores', data: { scores: Object.entries(scores).map(([visit_id, overall]) => ({ visit_id, overall })) } });
       reload();
     } catch (e) {
       const msg = (e as Error).message;
       setRankNote(/unknown action/i.test(msg)
-        ? 'Saved on this device only for now: your Sheet needs the Apps Script update to keep it.'
-        : `Couldn't save your order to the Sheet (${msg}). It's kept on this device and will save next time.`);
+        ? 'Saved on this device only for now: your Sheet needs the Apps Script update to keep the new scores.'
+        : `Couldn't save the new scores to the Sheet (${msg}). They're kept on this device and will save next time.`);
     }
   }, [write, reload]);
-  // Once the Sheet has the same order, drop the copy on this device.
+  // Once the Sheet has a score, drop the copy on this device.
   useEffect(() => {
-    if (!localOrder || !data) return;
-    const sheet = [...rankMap(views, null).entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
-    if (sheet.join() === localOrder.join()) { setLocalOrder(null); writeLocalOrder(null); }
-  }, [views, localOrder, data]);
-  // An order left on this device by an earlier visit that didn't reach the Sheet: try once more. Only the one
-  // found at startup, and not once he has saved a newer one.
+    if (!data || !Object.keys(pending).length) return;
+    const inSheet = new Map(data.data.visits.map((v) => [v.visit_id, v.overall]));
+    const left = Object.fromEntries(Object.entries(pending).filter(([id, s]) => inSheet.has(id) && inSheet.get(id) !== s));
+    if (Object.keys(left).length !== Object.keys(pending).length) { setPending(left); writePendingScores(left); }
+  }, [data, pending]);
+  // Scores left on this device by an earlier visit that didn't reach the Sheet: try once more.
   useEffect(() => {
-    const pending = pendingAtStart.current;
-    if (!pending || !canEdit || !data) return;
+    const p = pendingAtStart.current;
+    if (!p || !canEdit || !data) return;
     pendingAtStart.current = null;
-    void saveOrder(pending);
-  }, [canEdit, data, saveOrder]);
-  const sorted = useMemo(() => sortViews(filtered, sortBy, me, rank), [filtered, sortBy, me, rank]);
+    void saveScores(p);
+  }, [canEdit, data, saveScores]);
+  // The old hand ranking (from before dragging changed scores): turn it into scores once, so nothing jumps.
+  const migrated = useRef(false);
+  useEffect(() => {
+    if (migrated.current || !canEdit || !data) return;
+    const rank = rankMap(views, readLocalOrder());
+    if (!rank.size) return;
+    migrated.current = true;
+    const order = rankedOrder(scoredViews, rank).filter((v) => v.score != null);
+    const scores = toVisitScores(order, fitScores(order.map(asItem)));
+    writeLocalOrder(null);
+    if (Object.keys(scores).length) void saveScores(scores);
+  }, [canEdit, data, views, scoredViews, saveScores]);
+  const sorted = useMemo(() => sortViews(filteredScored, sortBy, me), [filteredScored, sortBy, me]);
   const reorder = canEdit && sortBy === 'score' && groupBy === 'none' ? {
     onMove: (id: string, target: { beforeId?: string; afterId?: string }) => {
-      const next = moveTo(fullOrder, id, target);
+      const full = sortViews(scoredViews, 'score');
+      const byId = new Map(full.map((v) => [v.sandwich.sandwich_id, v]));
+      const next = moveTo(full.map((v) => v.sandwich.sandwich_id), id, target)
+        .map((x) => byId.get(x)!).filter((v) => v.score != null || v.sandwich.sandwich_id === id);
       // Positions as he sees them in this list, for the before/after marker.
       const shown = new Set(sorted.map((v) => v.sandwich.sandwich_id));
-      const to = next.filter((x) => shown.has(x)).indexOf(id) + 1;
+      const to = next.filter((v) => shown.has(v.sandwich.sandwich_id)).findIndex((v) => v.sandwich.sandwich_id === id) + 1;
       const from = moves.get(id)?.from ?? sorted.findIndex((v) => v.sandwich.sandwich_id === id) + 1;
+      const scores = toVisitScores(next, fitScores(next.map(asItem), new Set([id])));
+      if (!Object.keys(scores).length) return;
       setMoves((m) => { const n = new Map(m); if (from === to) n.delete(id); else n.set(id, { from, to }); return n; });
-      void saveOrder(next);
+      void saveScores(scores);
     },
-    onReset: () => { setMoves(new Map()); void saveOrder([]); },
     moves,
-    ranked: rank.size > 0,
     note: rankNote,
   } : undefined;
   const groups = useMemo(() => groupViews(sorted, groupBy), [sorted, groupBy]);

@@ -70,6 +70,33 @@ export function saveRanking(t: Tables, order: unknown): number {
   return rank.size;
 }
 
+/**
+ * Set scores from dragging in the score list: each entry gives a visit its new overall score. The first time a
+ * visit's score changes this way, its score before is kept in the hidden original_overall column ("none" if it
+ * had none). Hand ranks from the old drag-to-rank are cleared, since the scores now carry the order.
+ */
+export function saveScores(t: Tables, input: unknown): number {
+  const scores = (input as { scores?: unknown } | null)?.scores;
+  if (!Array.isArray(scores)) throw new InputError('scores must be a list');
+  const rows = new Map(rowsToObjects(t.Visits.read()).map((r) => [str(r.visit_id), r]));
+  const seen = new Set<string>();
+  const updates = scores.map((e) => {
+    const { visit_id, overall } = (e ?? {}) as { visit_id?: unknown; overall?: unknown };
+    if (typeof visit_id !== 'string' || !rows.has(visit_id)) throw new InputError(`Unknown visit ${String(visit_id)}`);
+    if (seen.has(visit_id)) throw new InputError('A visit is listed twice');
+    seen.add(visit_id);
+    if (typeof overall !== 'number' || !Number.isFinite(overall) || overall < 1 || overall > 10) throw new InputError('Scores must be 1–10');
+    const row = rows.get(visit_id)!;
+    const rec: Record<string, unknown> = { visit_id, overall: Math.round(overall * 100) / 100 };
+    if (str(row.original_overall) === '') rec.original_overall = str(row.overall) === '' ? 'none' : row.overall;
+    return rec;
+  });
+  if (updates.length) upsert(t.Visits, 'Visits', updates);
+  const ranked = rowsToObjects(t.Sandwiches.read()).filter((r) => str(r.rank) !== '').map((r) => ({ sandwich_id: str(r.sandwich_id), rank: '' }));
+  if (ranked.length) upsert(t.Sandwiches, 'Sandwiches', ranked);
+  return updates.length;
+}
+
 /** Log or edit a visit, creating the shop and sandwich if needed (R26, R28). */
 export function saveVisit(t: Tables, input: SaveVisitInput): SaveVisitResult {
   const s = input.sandwich ?? {};
