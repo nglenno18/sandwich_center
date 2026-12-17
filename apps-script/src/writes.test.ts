@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeTables } from './fakes';
 import { readDataset, upsert } from './store';
 import { editableFields, sandwichEditPayload } from '../../web/src/domain/edit';
-import { InputError, saveShop, saveVisit, uniqueId } from './writes';
+import { InputError, saveRanking, saveShop, saveVisit, uniqueId } from './writes';
 
 let t: ReturnType<typeof fakeTables>;
 beforeEach(() => {
@@ -116,5 +116,28 @@ describe('saveShop (R7, R31)', () => {
   it('confirms a location and marks a manual chain override', () => {
     saveShop(t, { shop_id: 'red-star', location_confirmed: true, address: '2725 N Milwaukee', chain: 'chain' });
     expect(readDataset(t).shops[0]).toMatchObject({ address: '2725 N Milwaukee', chain: 'chain', chain_override: true, name: 'Red Star' });
+  });
+});
+
+describe('saveRanking', () => {
+  beforeEach(() => {
+    upsert(t.Sandwiches, 'Sandwiches', [{ sandwich_id: 'bari-sub', shop_id: 'bari', name: 'Sub' }, { sandwich_id: 'red-star-club', shop_id: 'red-star', name: 'Club' }]);
+  });
+  const ranks = () => Object.fromEntries(readDataset(t).sandwiches.map((s) => [s.sandwich_id, s.rank]));
+
+  it('numbers the listed sandwiches from the top and clears the rest', () => {
+    expect(saveRanking(t, ['red-star-club', 'red-star-italian', 'bari-sub'])).toBe(3);
+    expect(ranks()).toEqual({ 'red-star-italian': 2, 'bari-sub': 3, 'red-star-club': 1 });
+    saveRanking(t, ['bari-sub']);
+    expect(ranks()).toEqual({ 'red-star-italian': null, 'bari-sub': 1, 'red-star-club': null });
+    saveRanking(t, []);
+    expect(Object.values(ranks()).every((r) => r == null)).toBe(true);
+    expect(readDataset(t).sandwiches.find((s) => s.sandwich_id === 'red-star-italian')).toMatchObject({ name: 'Italian', bread: 'Baguette' });
+  });
+
+  it('rejects unknown or repeated sandwiches', () => {
+    expect(() => saveRanking(t, ['nope'])).toThrow(InputError);
+    expect(() => saveRanking(t, ['bari-sub', 'bari-sub'])).toThrow('twice');
+    expect(() => saveRanking(t, 'bari-sub')).toThrow(InputError);
   });
 });

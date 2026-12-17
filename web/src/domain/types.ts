@@ -35,6 +35,8 @@ export interface Sandwich {
   meat: string;
   compare_to: string[];
   compare_text: string;
+  /** His own place for it in the score list (1 = top), set by dragging; null = placed by score. */
+  rank?: number | null;
 }
 
 export interface Visit {

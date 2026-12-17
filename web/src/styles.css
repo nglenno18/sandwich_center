@@ -429,3 +429,18 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
   border: 0; border-radius: 999px; padding: 0.5rem 1rem; background: #1a1a1a; color: #fff; font: inherit; font-size: 0.9rem; font-weight: 600;
   box-shadow: 0 2px 8px rgba(0,0,0,0.3); cursor: pointer; white-space: nowrap; }
 .search-here-drill { top: auto; bottom: 14px; }
+
+/* Drag to rank (score sort, owner). */
+.rank-hint, .rank-note { font-size: 0.85rem; color: var(--muted); margin: 0 0 0.5rem; }
+.rank-note { color: var(--text, inherit); background: var(--accent-soft); border-radius: 8px; padding: 0.4rem 0.6rem; }
+.rank-row { display: flex; align-items: stretch; gap: 0.25rem; position: relative; }
+.rank-row > .card { flex: 1; min-width: 0; }
+.rank-handle { flex: none; width: 2.25rem; margin-bottom: 0.6rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+  color: var(--muted); font-size: 1.3rem; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.rank-handle:active { cursor: grabbing; }
+.rank-dragging { user-select: none; -webkit-user-select: none; }
+.rank-row-drag { z-index: 5; opacity: 0.92; }
+.rank-row-drag .card { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); border-color: var(--accent); }
+.rank-gap::before, .rank-gap-end::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--accent); }
+.rank-gap::before { top: -0.4rem; }
+.rank-gap-end::after { bottom: 0.15rem; }

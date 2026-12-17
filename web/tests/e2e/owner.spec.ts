@@ -223,3 +223,49 @@ test('owner adds a new spot to want-to-try from the Areas list', async ({ page }
   await page.getByTestId('area-new').getByTestId('area-save').click();
   await expect.poll(() => posts.find((p) => p.action === 'saveShop')).toMatchObject({ data: { name: 'Bari Foods', status: 'wishlist' } });
 });
+
+test('owner drags a sandwich to rank it in the score list, and it saves to the Sheet', async ({ page }) => {
+  const posts: { action: string; data: { order: string[] } }[] = [];
+  await signedIn(page, (body) => {
+    posts.push(body as never);
+    return { ok: true, email: 'owner@example.com', ranked: 5 };
+  });
+  await page.goto('/');
+  await expect(page.getByTestId('rank-hint')).toContainText('Drag');
+  const rows = page.getByTestId('rank-row');
+  await expect(rows).toHaveCount(4); // homemade ones are filtered out, but keep their place in the full order
+  const order = async () => rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rankId));
+  expect(await order()).toEqual(['rs-italian', 'jp-club', 'rs-turkey', 'pb-wreck']);
+
+  // Drag the Wreck (last) up above the Club (second).
+  const handle = rows.nth(3).getByTestId('rank-handle');
+  await handle.scrollIntoViewIfNeeded();
+  const from = (await handle.boundingBox())!;
+  const to = (await rows.nth(1).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, to.y + 10, { steps: 12 });
+  await page.mouse.up();
+
+  await expect.poll(order).toEqual(['rs-italian', 'pb-wreck', 'jp-club', 'rs-turkey']);
+  await expect.poll(() => posts.find((p) => p.action === 'saveRanking')?.data.order).toEqual(['rs-italian', 'pb-wreck', 'jp-club', 'home-blt', 'rs-turkey']);
+  await expect(page.getByTestId('rank-hint')).toContainText('Your own order');
+
+  // The arrow keys move it too, and "Back to score order" clears the ranking.
+  await rows.nth(1).getByTestId('rank-handle').press('ArrowDown');
+  await expect.poll(order).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
+  expect(posts.at(-1)?.data.order).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'home-blt', 'rs-turkey']);
+  await page.getByTestId('rank-reset').click();
+  await expect.poll(() => posts.at(-1)?.data.order).toEqual([]);
+  await expect.poll(order).toEqual(['rs-italian', 'jp-club', 'rs-turkey', 'pb-wreck']);
+});
+
+test('the ranking stays on this device when the Sheet cannot take it yet', async ({ page }) => {
+  await signedIn(page, (body) => (body.action === 'saveRanking' ? { ok: false, error: 'unknown action: saveRanking' } : { ok: true, email: 'owner@example.com' }));
+  await page.goto('/');
+  const rows = page.getByTestId('rank-row');
+  await rows.nth(3).getByTestId('rank-handle').press('ArrowUp');
+  await expect(page.getByRole('status')).toContainText('this device only');
+  await page.reload();
+  await expect.poll(() => rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rankId))).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
+});

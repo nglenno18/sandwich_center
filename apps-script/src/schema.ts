@@ -3,7 +3,7 @@ export const TABS = {
   Shops: ['shop_id', 'name', 'status', 'address', 'lat', 'lng', 'geography', 'area_type', 'chain', 'chain_override',
     'location_confirmed', 'wishlist_note'],
   Sandwiches: ['sandwich_id', 'shop_id', 'name', 'homemade', 'description', 'shape', 'prep', 'bread', 'meat',
-    'compare_to', 'compare_text'],
+    'compare_to', 'compare_text', 'rank'],
   Visits: ['visit_id', 'sandwich_id', 'date', 'date_quality', 'overall', 'bread_score', 'fillings_score', 'value_score',
     'score_status', 'mods', 'notes', 'price', 'photo_id', 'source_order'],
   Lists: ['bread', 'meat'],
