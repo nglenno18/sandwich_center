@@ -131,7 +131,7 @@ function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
   );
 }
 
-export function DrillPage({ drill, views, shops }: { drill: Drill; views: SandwichView[]; shops: Shop[] }) {
+export function DrillPage({ drill, views, shops, ranks }: { drill: Drill; views: SandwichView[]; shops: Shop[]; ranks?: Map<string, number> }) {
   const [selected, setSelected] = useState<string | null>(null);
   const matching = useMemo(() => drillViews(views, drill), [views, drill]);
   const groups = useMemo(() => {
@@ -163,7 +163,7 @@ export function DrillPage({ drill, views, shops }: { drill: Drill; views: Sandwi
         ? <AreaSection area={drill.value} shops={shops} views={matching} onSelect={onSelect} showWish={showWish} setShowWish={setShowWish} />
         : pins.length > 0 && <div class="drill-map"><MapView pins={pins} selectedShop={selected} onSelect={onSelect} onClear={clear} me={null} /><WishToggle on={showWish} onChange={setShowWish} /></div>}
       <CardList groups={groups} me={null} selectedShop={selected} context={drillTitle(drill)} />
-      {selectedShop && <ShopCard shop={selectedShop} views={shopSandwiches(views, selectedShop.shop_id)} all={views} onClose={clear} />}
+      {selectedShop && <ShopCard shop={selectedShop} views={shopSandwiches(views, selectedShop.shop_id)} all={views} onClose={clear} ranks={ranks} />}
     </section>
   );
 }
