@@ -335,7 +335,7 @@ export function NewSortSelect({ sort, setSort, hasMe }: { sort: NewSort; setSort
     <label class="option new-sort">Sort
       <select value={sort} data-testid="new-sort" onChange={(e) => setSort((e.target as HTMLSelectElement).value as NewSort)}>
         <option value="distance" disabled={!hasMe}>Distance</option>
-        <option value="rating">Claude's rating</option>
+        <option value="rating">Projected rating</option>
       </select>
     </label>
   );
