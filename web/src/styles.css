@@ -98,8 +98,20 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .options { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; }
 .option { display: flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; padding: 0.2rem 0; }
 .option select { margin-left: 0.25rem; }
-.list-controls { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; font-size: 0.85rem; padding: 0.25rem 0; }
-.list-controls select { margin-left: 0.3rem; font: inherit; }
+.list-controls { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.85rem; padding: 0.35rem 0; }
+/* Group / Sort: a pill like the filter chips, with the native picker inside (keeps the phone's own list) */
+.pill-select { position: relative; display: inline-flex; align-items: center; gap: 0.3rem; border: 1px solid var(--line); background: var(--surface);
+  border-radius: 999px; padding: 0 0.3rem 0 0.75rem; height: 2rem; cursor: pointer; }
+.pill-select > span { color: var(--muted); font-size: 0.8rem; }
+.pill-select select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; font: inherit; font-weight: 600; color: inherit;
+  padding: 0 1.35rem 0 0; height: 100%; cursor: pointer; outline: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23666' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.3rem center; background-size: 0.75rem; }
+.pill-select-on { border-color: var(--accent); background: var(--accent-soft); }
+.pill-select-on select { color: var(--accent); }
+.pill-select:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.chip-near { display: inline-flex; align-items: center; gap: 0.3rem; height: 2rem; padding-top: 0; padding-bottom: 0; }
+.chip-near:disabled { opacity: 0.6; cursor: default; }
 .count { font-weight: 600; margin-right: auto; }
 
 .cards { padding: 0.5rem 0.75rem 2rem; }

@@ -541,3 +541,12 @@ test('the Stats area map shows it is loading, like the home map', async ({ page 
   await expect(page.getByTestId('drill-busy')).toHaveCount(0);
   await expect(page.getByTestId('area-map').locator('.pin-other')).toHaveCount(1);
 });
+
+test('the Rank chip puts the list back in score order', async ({ page }) => {
+  await page.getByLabel('Sort by').selectOption('name');
+  await page.getByLabel('Group by').selectOption('shop');
+  await page.getByTestId('rank-chip').click();
+  await expect(page.getByLabel('Sort by')).toHaveValue('score');
+  await expect(page.getByLabel('Group by')).toHaveValue('none');
+  await expect(page.getByTestId('rank-chip')).toHaveClass(/chip-on/);
+});

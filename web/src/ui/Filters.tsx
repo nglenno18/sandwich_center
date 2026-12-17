@@ -119,7 +119,7 @@ export function FilterBar(p: Props) {
       )}
       <div class="list-controls">
         <span class="count" aria-live="polite">{p.resultCount} sandwich{p.resultCount === 1 ? '' : 'es'}</span>
-        <label>Group
+        <label class={`pill-select${p.groupBy !== 'none' ? ' pill-select-on' : ''}`}><span>Group</span>
           <select value={p.groupBy} onChange={(e) => p.setGroupBy((e.target as HTMLSelectElement).value as GroupBy)} aria-label="Group by">
             <option value="none">None</option>
             <option value="bread">Bread</option>
@@ -129,7 +129,7 @@ export function FilterBar(p: Props) {
             <option value="shop">Shop</option>
           </select>
         </label>
-        <label>Sort
+        <label class="pill-select pill-select-on"><span>Sort</span>
           <select value={p.sortBy} onChange={(e) => {
             const v = (e.target as HTMLSelectElement).value as SortBy;
             if (v === 'distance' && !p.hasLocation) p.onNearMe();
@@ -141,7 +141,19 @@ export function FilterBar(p: Props) {
             <option value="name">Name</option>
           </select>
         </label>
-        <button type="button" class="link" onClick={p.onNearMe} disabled={p.locating}>{p.locating ? 'Locating…' : 'Near me'}</button>
+        <button type="button" class={`chip chip-near${p.sortBy === 'score' && p.groupBy === 'none' ? ' chip-on' : ''}`} data-testid="rank-chip"
+          onClick={() => { p.setSortBy('score'); p.setGroupBy('none'); }}>
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z" /><path d="M7 6H4.5a2.5 2.5 0 0 0 2.6 3.2M17 6h2.5a2.5 2.5 0 0 1-2.6 3.2" />
+          </svg>
+          Rank
+        </button>
+        <button type="button" class={`chip chip-near${p.sortBy === 'distance' ? ' chip-on' : ''}`} onClick={p.onNearMe} disabled={p.locating}>
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" />
+          </svg>
+          {p.locating ? 'Locating…' : 'Near me'}
+        </button>
       </div>
     </div>
   );
