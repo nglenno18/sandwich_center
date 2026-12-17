@@ -9,11 +9,10 @@ from dataclasses import dataclass, field
 import yaml
 
 from .parse import ParsedDoc, parse_docx, slugify
-from .photos import capture_date, dhash, hamming, photo_name, to_jpeg
+from .photos import capture_date, photo_name, to_jpeg
 
 SHAPES = {"Sub / roll", "Sliced bread", "Focaccia / flatbread square", "Wrap / other", ""}
 PREPS = {"Cold", "Toasted", "Pressed (panini)", "Hot / melted", ""}
-MATCH_MAX_DISTANCE = 10  # dhash bits; 64-bit hash
 
 
 class CurationError(ValueError):
@@ -222,20 +221,10 @@ def _report(b: Bundle) -> list[str]:
     return lines
 
 
-def match_originals(doc_photos: dict[str, bytes], originals: dict[str, bytes]) -> dict[str, str]:
-    """Match Google Photos originals (with EXIF dates) to doc photos by dhash. Returns image -> date."""
-    orig = []
-    for name, data in originals.items():
-        d = capture_date(data)
-        if d:
-            orig.append((dhash(data), d.isoformat()))
-    out = {}
-    for img, data in doc_photos.items():
-        h = dhash(data)
-        best = min(orig, key=lambda o: hamming(h, o[0]), default=None)
-        if best and hamming(h, best[0]) <= MATCH_MAX_DISTANCE:
-            out[img] = best[1]
-    return out
+def match_originals(doc_photos: dict[str, bytes], originals_paths: list[str]) -> dict[str, str]:
+    """Find each doc photo's original in a Google Photos export (folders or Takeout zips). Returns image -> date."""
+    from .dating import match_photos, scan_originals
+    return {m.image: m.date for m in match_photos(doc_photos, scan_originals(originals_paths)) if m.date}
 
 
 def build_bundle(docx_path: str, curated_dir: str, out_dir: str, originals_dir: str | None = None) -> Bundle:
@@ -245,11 +234,7 @@ def build_bundle(docx_path: str, curated_dir: str, out_dir: str, originals_dir: 
 
     dates = {img: d.isoformat() for img, data in media.items() if (d := capture_date(data))}
     if originals_dir:
-        originals = {}
-        for fn in sorted(os.listdir(originals_dir)):
-            with open(os.path.join(originals_dir, fn), "rb") as f:
-                originals[fn] = f.read()
-        dates = {**match_originals(media, originals), **dates}
+        dates = {**match_originals(media, [originals_dir]), **dates}
 
     b = build_records(
         doc,

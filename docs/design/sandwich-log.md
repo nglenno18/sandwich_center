@@ -136,7 +136,7 @@ Sheet tabs (row 1 = headers; IDs are stable slugs so imports upsert).
 ## Date handling (R5, changed by Nolan 2026-12-15)
 
 Nolan decided not to estimate dates. This replaces the R5 "estimate from doc order" fallback.
-1. Photo anchors: originals Nolan exports from Google Photos are matched to doc photos by perceptual hash; a match gives an `exact` date.
+1. Photo anchors: originals Nolan exports from Google Photos (Takeout zips) are matched to doc photos with ORB keypoints + RANSAC, because the doc's photos are cropped and a whole-image hash can't match a crop. A match gives an `exact` date (EXIF, else the Takeout sidecar in Chicago time); a doc photo that matches originals with different dates stays undated. `python -m sandwich_import.dates` writes `dates.json`, and `applyDatesFromDrive` fills only visits that have no date, so it can run after the import without touching anything else.
 2. Every other old entry stays **undated** (`date` empty, `date_quality = unknown`). `source_order` is kept so the import can still sort them in doc order.
 3. New entries from the app always get a date (defaults to today).
 4. In the UI, "sort by date" puts undated entries last (in doc order), stats "visits per year" shows an "Undated" bar, and Nolan can add a date by editing a visit.

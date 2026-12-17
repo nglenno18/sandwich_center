@@ -5,6 +5,7 @@
 import { handleGet, handlePost } from './api';
 import type { GeocodeResult } from '../../web/src/domain/api-types';
 import type { TokenClaims } from './auth';
+import { applyDates } from './dates';
 import { runImport } from './importer';
 import { TABS, TEXT_COLUMNS, type TabName } from './schema';
 import type { Cell } from './rows';
@@ -147,6 +148,27 @@ export function importFromDrive() {
       log: (m) => console.log(m),
     });
     console.log(`Import finished: ${JSON.stringify(result, null, 1)}`);
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Run from the editor after uploading dates.json (from `python -m sandwich_import.dates`) into the
+ * `sandwich-import` folder in Drive. Fills in dates only where a visit has none; safe to run again.
+ */
+export function applyDatesFromDrive() {
+  const root = onlyFolder(IMPORT_FOLDER);
+  if (!root) throw new Error(`Make a "${IMPORT_FOLDER}" folder at the top of your Drive and put dates.json in it.`);
+  const file = root.getFilesByName('dates.json');
+  if (!file.hasNext()) throw new Error(`dates.json not found in the "${IMPORT_FOLDER}" folder`);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const result = applyDates(JSON.parse(file.next().getBlob().getDataAsString('UTF-8')), tables());
+    console.log(`Dated ${result.applied.length} visits. ${result.kept.length} already had a date (kept). ` +
+      `${result.missing.length} no longer in the Sheet.\n${JSON.stringify(result, null, 1)}`);
     return result;
   } finally {
     lock.releaseLock();

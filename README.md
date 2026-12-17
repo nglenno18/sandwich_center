@@ -84,3 +84,20 @@ The Sheet itself stays private; the script only exposes the data the app shows.
 
 Re-running is safe: rows are matched by ID and only blank cells are filled, so edits made in the Sheet or
 the app are kept. Shop addresses, tags and draft scores live in `import/curated/*.yaml`.
+
+### Adding dates to imported visits later
+
+The doc's photos have no dates, so old visits are undated. Their originals in Google Photos do.
+
+1. Google Takeout (takeout.google.com) → Deselect all → Google Photos → "All photo albums included" →
+   pick only the "Photos from <year>" albums the log covers → export as .zip. Download every zip.
+2. Match them (zips can be used as-is, nothing needs unzipping):
+   ```sh
+   cd import && pip install -r requirements.txt
+   python -m sandwich_import.dates "Official Chicagoland Sandwich Log.docx" ~/Downloads/takeout-*.zip
+   ```
+   Doc photos are cropped, so matching uses keypoints (ORB + RANSAC), not a whole-image hash. Dates come from
+   EXIF, else Takeout's JSON sidecar (Chicago time). A photo that matches two originals with different dates
+   is left undated. Check `out/sandwich-dates/report.md`.
+3. Put `out/sandwich-dates/dates.json` in the `sandwich-import` folder in Drive, then run `applyDatesFromDrive`
+   in the Apps Script editor. It only fills visits with no date; dates already in the Sheet are kept.

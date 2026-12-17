@@ -119,17 +119,58 @@ def test_photo_helpers(fixture_docx):
     assert hamming(dhash(png), dhash(to_jpeg(png))) <= 4
 
 
-def test_match_originals_by_perceptual_hash(fixture_docx):
+def _photo(seed, size=(1600, 1200)):
+    """A textured stand-in for a phone photo (ORB needs corners to find)."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    rng = np.random.default_rng(seed)
+    small = rng.integers(0, 256, (size[1] // 40, size[0] // 40, 3), dtype=np.uint8)
+    return Image.fromarray(small).resize(size, Image.NEAREST).filter(ImageFilter.GaussianBlur(2))
+
+
+def _save(im, fmt="JPEG", exif_date=None):
     import io
-    import zipfile
     from PIL import Image
-    with zipfile.ZipFile(fixture_docx) as z:
-        media = {n: z.read(n) for n in z.namelist() if n.startswith("word/media/") and n.endswith(".png")}
-    name, png = sorted(media.items())[0]
-    im = Image.open(io.BytesIO(png)).convert("RGB").resize((128, 96))
-    exif = Image.Exif()
-    exif.get_ifd(0x8769)[36867] = "2023:05:01 10:00:00"
     buf = io.BytesIO()
-    im.save(buf, "JPEG", exif=exif)
-    dates = match_originals(media, {"IMG_1.jpg": buf.getvalue()})
-    assert dates.get(name) == "2023-05-01"
+    if exif_date:
+        exif = Image.Exif()
+        exif.get_ifd(0x8769)[36867] = exif_date
+        im.save(buf, fmt, exif=exif)
+    else:
+        im.save(buf, fmt)
+    return buf.getvalue()
+
+
+def test_match_originals_finds_cropped_doc_photo(tmp_path):
+    # The doc holds a crop of the original, resized and re-encoded as PNG.
+    orig = _photo(1)
+    crop = orig.crop((300, 200, 1300, 900)).resize((1368, 958))
+    (tmp_path / "IMG_1.jpg").write_bytes(_save(orig, exif_date="2023:05:01 10:00:00"))
+    (tmp_path / "IMG_2.jpg").write_bytes(_save(_photo(2), exif_date="2023:06:01 10:00:00"))
+    dates = match_originals({"word/media/image1.png": _save(crop, "PNG"),
+                             "word/media/image2.png": _save(_photo(3), "PNG")}, [str(tmp_path)])
+    assert dates == {"word/media/image1.png": "2023-05-01"}
+
+
+def test_takeout_zip_sidecar_dates_and_ambiguity(tmp_path):
+    import json
+    import zipfile
+    from sandwich_import.dating import match_photos, scan_originals
+    orig = _photo(4)
+    folder = "Takeout/Google Photos/Photos from 2022/"
+    with zipfile.ZipFile(tmp_path / "takeout-001.zip", "w") as z:
+        # No EXIF: the date comes from the sidecar, in Chicago time (01:15 UTC is the evening before).
+        z.writestr(folder + "PXL_1.jpg", _save(orig))
+        z.writestr(folder + "PXL_1.jpg.supplemental-metadata.json",
+                   json.dumps({"title": "PXL_1.jpg", "photoTakenTime": {"timestamp": "1646183700"}}))
+    found = scan_originals([str(tmp_path / "takeout-001.zip")])
+    assert [o.date for o in found] == ["2022-03-01"]
+    doc = {"img.png": _save(orig.crop((100, 100, 1100, 800)), "PNG")}
+    assert match_photos(doc, found)[0].date == "2022-03-01"
+
+    # The same shot saved twice with different dates: don't guess.
+    (tmp_path / "copy").mkdir()
+    (tmp_path / "copy" / "a.jpg").write_bytes(_save(orig, exif_date="2022:03:01 10:00:00"))
+    (tmp_path / "copy" / "b.jpg").write_bytes(_save(orig, exif_date="2024:01:01 10:00:00"))
+    m = match_photos(doc, scan_originals([str(tmp_path / "copy")]))[0]
+    assert m.status == "ambiguous" and m.date is None
