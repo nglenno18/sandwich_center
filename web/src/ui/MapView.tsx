@@ -7,7 +7,7 @@ import type { AreaBoundary } from '../domain/area';
 import type { LatLng } from '../domain/types';
 import { otherPopup } from './AreaMap';
 import { addBasemap } from './basemap';
-import { scoreColor } from './format';
+import { pinColor, WISH_EDGE, WISH_YELLOW } from './format';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** Pin labels stay short so they fit on a phone. */
@@ -134,10 +134,10 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       const selected = p.shop.shop_id === selectedShop;
       const marker = L.circleMarker([p.lat, p.lng], {
         radius: selected ? 11 : 8,
-        color: p.wishlist ? '#3b3b3b' : '#555555',
+        color: p.wishlist ? WISH_EDGE : '#2f4f2f',
         weight: p.wishlist ? 2.5 : 2,
-        fillColor: p.wishlist ? '#fff' : scoreColor(p.bestScore),
-        fillOpacity: p.wishlist ? 0.9 : 1,
+        fillColor: p.wishlist ? WISH_YELLOW : pinColor(p.bestScore),
+        fillOpacity: 1,
         className: `pin${p.wishlist ? ' pin-wishlist' : ''}${selected ? ' pin-selected' : ''}`,
       });
       const score = !p.wishlist && p.bestScore != null ? ` <b>${p.bestScore}</b>` : '';

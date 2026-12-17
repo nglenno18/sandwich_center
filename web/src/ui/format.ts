@@ -18,6 +18,20 @@ export function scoreColor(score: number | null): string {
   return SCORE_RAMP[4];
 }
 
+/** Map pins: his visits in shades of green (darker = higher score), want-to-trys in yellow. */
+export const PIN_GREENS = ['#d4ecc8', '#a3d98b', '#5fbf57', '#2a9440', '#11592a'];
+export const PIN_UNSCORED = '#e8efe4';
+export const WISH_YELLOW = '#ffd23f';
+export const WISH_EDGE = '#8a6500';
+export function pinColor(score: number | null): string {
+  if (score == null) return PIN_UNSCORED;
+  if (score <= 4) return PIN_GREENS[0];
+  if (score <= 6) return PIN_GREENS[1];
+  if (score <= 7) return PIN_GREENS[2];
+  if (score <= 8) return PIN_GREENS[3];
+  return PIN_GREENS[4];
+}
+
 /** Text color that stays readable on a scoreColor background. */
 export function scoreTextColor(score: number | null): string {
   return score != null && score >= 7 ? '#fff' : '#1a1a1a';
