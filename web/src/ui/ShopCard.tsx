@@ -20,40 +20,28 @@ interface Props {
   onClose: () => void;
   /** Extra class, e.g. to pin the phone sheet right under the home map. */
   class?: string;
-  /** On phones, start the sheet where this element's top is on screen, so nothing under it peeks out. */
-  coverFrom?: string;
   /** Every sandwich he's logged, for Claude's rating on want-to-try shops. */
   all?: SandwichView[];
 }
 
 /** Floating card over the map for the clicked pin: the shop and every sandwich had there. */
-export function ShopCard({ shop, views, onClose, class: extra, coverFrom, all }: Props) {
+export function ShopCard({ shop, views, onClose, class: extra, all }: Props) {
   const closeBtn = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
 
-  // The home list scrolls up over the map, so the sheet follows the list's top edge while it's open.
+  // On wide screens the card floats over the map, just under its mode switch rather than covering it.
   useLayoutEffect(() => {
     const place = () => {
       const el = sheet.current;
-      const anchor = coverFrom ? document.querySelector(coverFrom) : null;
       if (!el) return;
-      if (window.innerWidth >= 900) {
-        // On wide screens, sit just under the map's mode switch instead of covering it.
-        const modes = document.querySelector('.map-modes')?.getBoundingClientRect();
-        el.style.top = modes ? `${modes.bottom + 10}px` : '';
-        el.style.maxHeight = modes ? `${window.innerHeight - modes.bottom - 26}px` : '';
-        return;
-      }
-      el.style.maxHeight = '';
-      if (!anchor) { el.style.top = ''; return; }
-      const header = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
-      el.style.top = `${Math.max(anchor.getBoundingClientRect().top, header + 120)}px`;
+      const modes = window.innerWidth >= 900 ? document.querySelector('.map-modes')?.getBoundingClientRect() : undefined;
+      el.style.top = modes ? `${modes.bottom + 10}px` : '';
+      el.style.maxHeight = modes ? `${window.innerHeight - modes.bottom - 26}px` : '';
     };
     place();
-    window.addEventListener('scroll', place, { passive: true });
     window.addEventListener('resize', place);
-    return () => { window.removeEventListener('scroll', place); window.removeEventListener('resize', place); };
-  }, [coverFrom]);
+    return () => window.removeEventListener('resize', place);
+  }, []);
 
   // Layout effect so Escape works the moment the card is on screen.
   useLayoutEffect(() => {
