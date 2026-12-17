@@ -58,26 +58,33 @@ export function saveShop(t: Tables, input: ShopInput, defaults: { status: 'visit
  * Save his own order for the score list: `order` lists sandwich ids top first. Every other sandwich loses its
  * rank, so an empty list puts everything back in score order.
  */
-export function saveRanking(t: Tables, order: unknown): number {
+function checkOrder(t: Tables, order: unknown): string[] {
   if (!Array.isArray(order) || order.some((id) => typeof id !== 'string')) throw new InputError('order must be a list of sandwich ids');
   const known = ids(t, 'Sandwiches', 'sandwich_id');
   const knownSet = new Set(known);
   const unknown = order.find((id) => !knownSet.has(id));
   if (unknown) throw new InputError(`Unknown sandwich ${unknown}`);
   if (new Set(order).size !== order.length) throw new InputError('A sandwich is listed twice');
+  return known;
+}
+
+export function saveRanking(t: Tables, order: unknown): number {
+  const known = checkOrder(t, order);
   const rank = new Map((order as string[]).map((id, i) => [id, i + 1]));
   upsert(t.Sandwiches, 'Sandwiches', known.map((id) => ({ sandwich_id: id, rank: rank.get(id) ?? '' })));
   return rank.size;
 }
 
 /**
- * Set scores from dragging in the score list: each entry gives a visit its new overall score. The first time a
- * visit's score changes this way, its score before is kept in the hidden original_overall column ("none" if it
- * had none). Hand ranks from the old drag-to-rank are cleared, since the scores now carry the order.
+ * Set scores from dragging in the score list: each entry gives a visit its new overall score, and `order` (sandwich
+ * ids, top first) sets each sandwich's rank, his order within a score. The first time a visit's score changes this
+ * way, its score before is kept in the hidden original_overall column ("none" if it had none).
  */
 export function saveScores(t: Tables, input: unknown): number {
   const scores = (input as { scores?: unknown } | null)?.scores;
   if (!Array.isArray(scores)) throw new InputError('scores must be a list');
+  const order = (input as { order?: unknown }).order;
+  if (order !== undefined) checkOrder(t, order);
   const rows = new Map(rowsToObjects(t.Visits.read()).map((r) => [str(r.visit_id), r]));
   const seen = new Set<string>();
   const updates = scores.map((e) => {
@@ -92,8 +99,7 @@ export function saveScores(t: Tables, input: unknown): number {
     return rec;
   });
   if (updates.length) upsert(t.Visits, 'Visits', updates);
-  const ranked = rowsToObjects(t.Sandwiches.read()).filter((r) => str(r.rank) !== '').map((r) => ({ sandwich_id: str(r.sandwich_id), rank: '' }));
-  if (ranked.length) upsert(t.Sandwiches, 'Sandwiches', ranked);
+  if (order !== undefined) saveRanking(t, order);
   return updates.length;
 }
 

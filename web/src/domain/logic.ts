@@ -1,4 +1,5 @@
-import { rankedOrder } from './rank';
+import { rankMap } from './rank';
+import { byTier } from './rescore';
 import type { Dataset, LatLng, SandwichView, Shop, Visit } from './types';
 
 /** Dated visits first (oldest → newest), then undated in doc order. */
@@ -135,15 +136,14 @@ function nullsLast(a: number | string | null, b: number | string | null, desc: b
   return desc ? -c : c;
 }
 
-/** `rank`: his own order for the score sort, from dragging (see rank.ts). */
+/** `rank`: his own order within a score, from dragging (defaults to the Sheet's). */
 export function sortViews(views: SandwichView[], by: SortBy, from: LatLng | null = null, rank?: Map<string, number>): SandwichView[] {
-  if (by === 'score' && rank?.size) return rankedOrder(views, rank);
+  if (by === 'score') return [...views].sort(byTier(rank ?? rankMap(views, null)));
   const byName = (a: SandwichView, b: SandwichView) => a.sandwich.name.localeCompare(b.sandwich.name);
   const firstOrder = (v: SandwichView) => v.visits[0]?.source_order ?? Infinity;
   return [...views].sort((a, b) => {
     let c = 0;
-    if (by === 'score') c = nullsLast(a.score, b.score, true);
-    else if (by === 'date') c = nullsLast(a.date, b.date, true) || (a.date == null ? firstOrder(b) - firstOrder(a) : 0);
+    if (by === 'date') c = nullsLast(a.date, b.date, true) || (a.date == null ? firstOrder(b) - firstOrder(a) : 0);
     else if (by === 'distance') c = nullsLast(shopDistance(a.shop, from), shopDistance(b.shop, from), false);
     return c || byName(a, b);
   });

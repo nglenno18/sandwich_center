@@ -490,3 +490,9 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
   font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
 .move-up { background: #e3f4e6; color: #1d6b32; }
 .move-down { background: #fde8e6; color: #9c2a1e; }
+/* "Keep at 8.5 or bump it?" after a drag lands next to a different score */
+.score-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.5rem; margin: 0.9rem 0 0.6rem; }
+.score-option { display: flex; align-items: center; gap: 0.55rem; padding: 0.55rem 0.65rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer; }
+.score-option:hover, .score-option:focus-visible { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.score-option-now { border-width: 2px; }
+.score-cancel { display: block; margin: 0.25rem auto 0; }

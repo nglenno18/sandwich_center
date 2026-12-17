@@ -1,96 +1,76 @@
 import type { SandwichView, Visit } from './types';
 
-/** Scores run 1–10; we work in hundredths so the math stays exact. */
-const MIN = 100;
-const MAX = 1000;
-/** How far above the top (or below the bottom) a sandwich lands when dragged past the end. */
-const STEP = 50;
+/**
+ * Scores are half points (1, 1.5 … 10). Sandwiches with the same score keep his own order, stored as the
+ * sandwich's rank (its place in the whole score list). Dragging inside a score just reorders; landing next to a
+ * different score asks which score it should have.
+ */
 
-export interface ScoreItem { id: string; score: number | null }
+export const half = (x: number) => Math.min(10, Math.max(1, Math.round(x * 2) / 2));
+
+/** Score high to low, then his order within a score, then name. Unscored last. */
+export function byTier(rank: Map<string, number>) {
+  return (a: SandwichView, b: SandwichView): number => {
+    if (a.score !== b.score) {
+      if (a.score == null) return 1;
+      if (b.score == null) return -1;
+      return b.score - a.score;
+    }
+    const ra = rank.get(a.sandwich.sandwich_id);
+    const rb = rank.get(b.sandwich.sandwich_id);
+    if (ra !== rb) {
+      if (ra == null) return 1;
+      if (rb == null) return -1;
+      return ra - rb;
+    }
+    return a.sandwich.name.localeCompare(b.sandwich.name);
+  };
+}
+
+export interface DropChoice {
+  /** Scores it could have where it landed, high to low. */
+  options: number[];
+  /** Its score now (null if unscored). */
+  current: number | null;
+  /** The score just above and just below where it landed, if any. */
+  above: number | null;
+  below: number | null;
+}
 
 /**
- * New scores that put `items` (top first) in strictly falling score order while changing as few as possible.
- * The longest run already in order keeps its scores; everything else, and every id in `free` (the one he just
- * dragged), gets a score between its new neighbours. Past the top it goes up to half a point higher, capped at 10;
- * if the old #1 is already 10 it is nudged down to make room. Returns only the scores that change.
+ * What score `id` can have at its new place in `order` (the whole list, top first, after the move). Returns null
+ * when no question is needed: it landed among sandwiches of its own score.
  */
-export function fitScores(items: ScoreItem[], free: Set<string> = new Set()): Map<string, number> {
-  const h = items.map((it) => (it.score == null ? null : Math.round(it.score * 100)));
-  const fixed = (i: number) => h[i] != null && !free.has(items[i].id);
-  let anchors = longestFalling(h, fixed);
+export function dropChoice(order: SandwichView[], id: string): DropChoice | null {
+  const at = order.findIndex((v) => v.sandwich.sandwich_id === id);
+  const current = order[at].score;
+  const above = order.slice(0, at).reverse().find((v) => v.score != null)?.score ?? null;
+  const below = order.slice(at + 1).find((v) => v.score != null)?.score ?? null;
+  const hi = above ?? 10;
+  const lo = below ?? 1;
+  let options: number[] = [];
+  for (let s = hi; s >= lo - 1e-9; s -= 0.5) options.push(s);
+  // Past an end of the list, offer only the scores near the edge.
+  if (above == null) options = options.slice(-3);
+  if (below == null) options = options.slice(0, 3);
+  if (options.length === 1 && options[0] === current) return null;
+  return { options, current, above, below };
+}
 
-  let next: number[] | null = null;
-  while (!next) next = place(h, anchors, (drop) => { anchors = anchors.filter((a) => a !== drop); });
-
+/**
+ * The order he sees today, with scores moved to half points: each rounds to the nearest half, and if that would
+ * put it above a sandwich it was below, it takes that sandwich's score instead. The order itself never changes.
+ */
+export function snapToHalves(order: SandwichView[]): Map<string, number> {
   const out = new Map<string, number>();
-  items.forEach((it, i) => { if (next![i] !== h[i]) out.set(it.id, next![i] / 100); });
-  return out;
-}
-
-/** Indexes of the longest strictly falling run of fixed scores. */
-function longestFalling(h: (number | null)[], fixed: (i: number) => boolean): number[] {
-  const len: number[] = [];
-  const prev: number[] = [];
-  let best = -1;
-  h.forEach((v, i) => {
-    len[i] = 0;
-    prev[i] = -1;
-    if (!fixed(i)) return;
-    len[i] = 1;
-    for (let j = 0; j < i; j++) {
-      if (len[j] && h[j]! > v! && len[j] + 1 > len[i]) { len[i] = len[j] + 1; prev[i] = j; }
-    }
-    if (best < 0 || len[i] > len[best]) best = i;
-  });
-  const run: number[] = [];
-  for (let i = best; i >= 0; i = prev[i]) run.unshift(i);
-  return run;
-}
-
-/** Scores for every slot given the anchors, or null after dropping an anchor that left no room. */
-function place(h: (number | null)[], anchors: number[], drop: (i: number) => void): number[] | null {
-  const out = h.map((v) => v ?? 0);
-  const bounds = [-1, ...anchors, h.length];
-  for (let g = 0; g < bounds.length - 1; g++) {
-    const lo = bounds[g] + 1;
-    const hi = bounds[g + 1];
-    const k = hi - lo;
-    if (k <= 0) continue;
-    const above = bounds[g] >= 0 ? h[bounds[g]]! : null;
-    const below = hi < h.length ? h[hi]! : null;
-    let vals: number[] | null;
-    if (above != null && below != null) {
-      if (above - below - 1 < k) { drop(hi); return null; }
-      vals = spread(above, below, k, false, false);
-    } else if (below != null) {
-      // Past the top: up to STEP per sandwich above the old top, capped at 10.
-      const top = Math.min(MAX, below + STEP * k);
-      if (top - below < k) { drop(hi); return null; }
-      vals = spread(top, below, k, true, false);
-    } else if (above != null) {
-      const bottom = Math.max(MIN, above - STEP * k);
-      if (above - bottom < k) { drop(bounds[g]); return null; }
-      vals = spread(above, bottom, k, false, true);
-    } else {
-      vals = spread(MAX, MIN, k, true, true);
-    }
-    vals.forEach((v, j) => { out[lo + j] = v; });
+  let prev = Infinity;
+  for (const v of order) {
+    if (v.score == null) continue;
+    const s = Math.min(half(v.score), prev);
+    if (s !== v.score) out.set(v.sandwich.sandwich_id, s);
+    prev = s;
   }
   return out;
-}
-
-/**
- * k falling values between `top` and `bottom` (each end included only when asked), as round as they can be:
- * whole tenths if those still fall strictly, otherwise hundredths.
- */
-function spread(top: number, bottom: number, k: number, withTop: boolean, withBottom: boolean): number[] {
-  const slots = k + 1 - (withTop ? 1 : 0) - (withBottom ? 1 : 0);
-  const step = (top - bottom) / Math.max(slots, 1);
-  const raw = Array.from({ length: k }, (_, j) => top - step * (j + (withTop ? 0 : 1)));
-  const ok = (vals: number[]) => vals.every((v, j) =>
-    (withTop ? v <= top : v < top) && (withBottom ? v >= bottom : v > bottom) && (j === 0 || v < vals[j - 1]));
-  const tenths = raw.map((v) => Math.round(v / 10) * 10);
-  return ok(tenths) ? tenths : raw.map((v) => Math.round(v));
 }
 
 /** The visit a sandwich's score comes from (see buildViews), or the latest visit if it has no score yet. */
@@ -99,12 +79,10 @@ export function scoreVisit(v: SandwichView): Visit | null {
   return [...v.visits].reverse().find((x) => x.overall != null) ?? v.latest;
 }
 
-export const asItem = (v: SandwichView): ScoreItem => ({ id: v.sandwich.sandwich_id, score: v.score });
-
 /** New sandwich scores (by sandwich id) as visit id → score, for the visits those scores live on. */
-export function toVisitScores(order: SandwichView[], scores: Map<string, number>): Record<string, number> {
+export function toVisitScores(views: SandwichView[], scores: Map<string, number>): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const v of order) {
+  for (const v of views) {
     const s = scores.get(v.sandwich.sandwich_id);
     const visit = s == null ? null : scoreVisit(v);
     if (visit) out[visit.visit_id] = s!;
@@ -121,4 +99,3 @@ export function withScores(views: SandwichView[], pending: Record<string, number
     return s == null ? v : { ...v, score: s };
   });
 }
-

@@ -224,20 +224,20 @@ test('owner adds a new spot to want-to-try from the Areas list', async ({ page }
   await expect.poll(() => posts.find((p) => p.action === 'saveShop')).toMatchObject({ data: { name: 'Bari Foods', status: 'wishlist' } });
 });
 
-type ScorePost = { action: string; data: { scores: { visit_id: string; overall: number }[] } };
+type ScorePost = { action: string; data: { scores: { visit_id: string; overall: number }[]; order: string[] } };
+const ids = (page: Page) => page.getByTestId('rank-row').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rankId));
+const withScores = (scores: Record<string, number>) => ({
+  ...fixture, visits: fixture.visits.map((v) => (v.visit_id in scores ? { ...v, overall: scores[v.visit_id] } : v)),
+});
 
-test('owner drags a sandwich in the score list, and its score changes to fit', async ({ page }) => {
+test('owner drags a sandwich next to a different score and picks its new score', async ({ page }) => {
   const posts: ScorePost[] = [];
-  await signedIn(page, (body) => {
-    posts.push(body as never);
-    return { ok: true, email: 'owner@example.com', saved: 1 };
-  });
+  await signedIn(page, (body) => { posts.push(body as never); return { ok: true, email: 'owner@example.com', saved: 1 }; });
   await page.goto('/');
-  await expect(page.getByTestId('rank-hint')).toContainText('score changes');
+  await expect(page.getByTestId('rank-hint')).toContainText('you pick its score');
   const rows = page.getByTestId('rank-row');
   await expect(rows).toHaveCount(4); // homemade ones are filtered out, but keep their place in the full order
-  const order = async () => rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rankId));
-  expect(await order()).toEqual(['rs-italian', 'jp-club', 'rs-turkey', 'pb-wreck']);
+  expect(await ids(page)).toEqual(['rs-italian', 'jp-club', 'rs-turkey', 'pb-wreck']);
 
   // Drag the Wreck (5, last) up between the Italian (9) and the Club (8).
   const handle = rows.nth(3).getByTestId('rank-handle');
@@ -250,43 +250,74 @@ test('owner drags a sandwich in the score list, and its score changes to fit', a
   await page.mouse.move(from.x + from.width / 2, to.y + 10, { steps: 12 });
   await page.mouse.up();
 
-  await expect.poll(order).toEqual(['rs-italian', 'pb-wreck', 'jp-club', 'rs-turkey']);
-  await expect.poll(() => posts.find((p) => p.action === 'saveScores')?.data.scores).toEqual([{ visit_id: 'pb-wreck-1', overall: 8.5 }]);
+  const ask = page.getByTestId('score-choice');
+  await expect(ask).toContainText('between a 9 and a 8');
+  await expect(ask.locator('.score-option')).toHaveText([/^9.*bottom of the 9s/, /^8\.5/, /^8.*top of the 8s/]);
+  await ask.getByTestId('score-option-8.5').click();
+  await expect(ask).toHaveCount(0);
+  await expect.poll(() => ids(page)).toEqual(['rs-italian', 'pb-wreck', 'jp-club', 'rs-turkey']);
+  await expect.poll(() => posts.find((p) => p.action === 'saveScores')?.data).toEqual({
+    scores: [{ visit_id: 'pb-wreck-1', overall: 8.5 }], order: ['rs-italian', 'pb-wreck', 'jp-club', 'home-blt', 'rs-turkey'],
+  });
   await expect(rows.nth(1).locator('.score')).toHaveText('8.5');
-  // A before/after marker on the card he moved: 4th to 2nd.
-  await expect(page.getByTestId('move-badge')).toHaveCount(1);
   await expect(rows.nth(1).getByTestId('move-badge')).toHaveText('#4 → #2 ▲2');
 
-  // The arrow keys move it too: below the Club (8), above the homemade BLT (7) that's filtered out of view.
+  // Arrow down: now between the Club (8) and the hidden homemade BLT (7). He drops it to 8, under the Club.
   await rows.nth(1).getByTestId('rank-handle').press('ArrowDown');
-  await expect.poll(order).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
-  await expect.poll(() => posts.at(-1)?.data.scores).toEqual([{ visit_id: 'pb-wreck-1', overall: 7.5 }]);
+  await expect(ask).toContainText('Keep at 8.5 or drop it?');
+  await ask.getByTestId('score-option-8').click();
+  await expect.poll(() => ids(page)).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
+  await expect.poll(() => posts.at(-1)?.data.scores).toEqual([{ visit_id: 'pb-wreck-1', overall: 8 }]);
   await expect(rows.nth(2).getByTestId('move-badge')).toHaveText('#4 → #3 ▲1');
-  await expect(rows.nth(2).locator('.score')).toHaveText('7.5');
+
+  // Back up next to the Club: "keep at 8 or bump?" Cancel leaves everything as it was.
+  const before = posts.length;
+  await rows.nth(2).getByTestId('rank-handle').press('ArrowUp');
+  await expect(ask).toContainText('Keep at 8 or bump it?');
+  await page.getByTestId('score-cancel').click();
+  await expect(ask).toHaveCount(0);
+  expect(await ids(page)).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
+  expect(posts.length).toBe(before);
 });
 
-test('new scores stay on this device when the Sheet cannot take them yet', async ({ page }) => {
+test('inside one score, dragging just reorders', async ({ page }) => {
+  const posts: ScorePost[] = [];
+  await signedIn(page, (body) => { posts.push(body as never); return { ok: true, email: 'owner@example.com' }; },
+    withScores({ 'jp-club-2': 9, 'rs-turkey-1': 9 }));
+  await page.goto('/');
+  await expect.poll(() => ids(page)).toEqual(['jp-club', 'rs-italian', 'rs-turkey', 'pb-wreck']);
+  await page.getByTestId('rank-row').nth(0).getByTestId('rank-handle').press('ArrowDown');
+  await expect.poll(() => ids(page)).toEqual(['rs-italian', 'jp-club', 'rs-turkey', 'pb-wreck']);
+  await expect(page.getByTestId('score-choice')).toHaveCount(0);
+  await expect.poll(() => posts.find((p) => p.action === 'saveScores')?.data).toEqual({
+    scores: [], order: ['rs-italian', 'jp-club', 'rs-turkey', 'home-blt', 'pb-wreck'],
+  });
+});
+
+test('a new score and order stay on this device when the Sheet cannot take them yet', async ({ page }) => {
   await signedIn(page, (body) => (body.action === 'saveScores' ? { ok: false, error: 'unknown action: saveScores' } : { ok: true, email: 'owner@example.com' }));
   await page.goto('/');
   const rows = page.getByTestId('rank-row');
   await rows.nth(3).getByTestId('rank-handle').press('ArrowUp');
+  await page.getByTestId('score-option-6.5').click();
   await expect(page.getByRole('status')).toContainText('this device only');
   await expect(page.getByTestId('move-badge')).toHaveText('#4 → #3 ▲1');
   await page.reload();
   await expect(rows).toHaveCount(4);
   await expect(page.getByTestId('move-badge')).toHaveCount(0);
-  await expect.poll(() => rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rankId))).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
+  await expect.poll(() => ids(page)).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
+  await expect(rows.nth(2).locator('.score')).toHaveText('6.5');
 });
 
-test('an old hand ranking turns into scores once, in the same order', async ({ page }) => {
+test('in-between scores from before move to half points once, keeping the order', async ({ page }) => {
   const posts: ScorePost[] = [];
-  const ranks: Record<string, number> = { 'rs-italian': 1, 'pb-wreck': 2, 'jp-club': 3, 'home-blt': 4, 'rs-turkey': 5 };
-  const data = { ...fixture, sandwiches: fixture.sandwiches.map((s) => ({ ...s, rank: ranks[s.sandwich_id] ?? null })) };
-  await signedIn(page, (body) => { posts.push(body as never); return { ok: true, email: 'owner@example.com' }; }, data);
+  await signedIn(page, (body) => { posts.push(body as never); return { ok: true, email: 'owner@example.com' }; },
+    withScores({ 'pb-wreck-1': 8.4, 'rs-turkey-1': 8.05 }));
   await page.goto('/');
-  const rows = page.getByTestId('rank-row');
-  await expect.poll(() => posts.filter((p) => p.action === 'saveScores').map((p) => p.data.scores))
-    .toEqual([[{ visit_id: 'pb-wreck-1', overall: 8.5 }]]);
-  await expect.poll(() => rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rankId))).toEqual(['rs-italian', 'pb-wreck', 'jp-club', 'rs-turkey']);
-  await expect(page.getByTestId('move-badge')).toHaveCount(0);
+  await expect.poll(() => posts.filter((p) => p.action === 'saveScores').map((p) => p.data)).toEqual([{
+    scores: [{ visit_id: 'rs-turkey-1', overall: 8 }, { visit_id: 'pb-wreck-1', overall: 8.5 }].sort((a, b) => (a.visit_id < b.visit_id ? -1 : 1)),
+    order: ['rs-italian', 'pb-wreck', 'rs-turkey', 'jp-club', 'home-blt'],
+  }].map((d) => ({ ...d, scores: expect.arrayContaining(d.scores) })));
+  await expect.poll(() => ids(page)).toEqual(['rs-italian', 'pb-wreck', 'rs-turkey', 'jp-club']);
+  await expect(page.getByTestId('rank-row').nth(1).locator('.score')).toHaveText('8.5');
 });
