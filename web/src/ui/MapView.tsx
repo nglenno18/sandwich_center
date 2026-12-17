@@ -58,7 +58,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
   const locateRef = useRef(onLocate);
   locateRef.current = onLocate;
   const locateBtn = useRef<HTMLButtonElement | null>(null);
-  const meLayer = useRef<L.CircleMarker | null>(null);
+  const meLayer = useRef<L.Marker | null>(null);
   const newLayer = useRef<L.LayerGroup | null>(null);
   const newMarkers = useRef(new Map<string, L.Marker>());
   const placeRef = useRef(onPlace);
@@ -163,8 +163,12 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     if (!m) return;
     meLayer.current?.remove();
     if (me) {
-      meLayer.current = L.circleMarker([me.lat, me.lng], { radius: 7, color: '#fff', weight: 3, fillColor: '#1a1a1a', fillOpacity: 1, className: 'me-dot' })
-        .bindTooltip('You are here')
+      // A big blue dot with a pulsing halo, always drawn above the shop pins.
+      meLayer.current = L.marker([me.lat, me.lng], {
+        icon: L.divIcon({ className: 'me-dot', html: '<span class="me-halo"></span><span class="me-core"></span>', iconSize: [44, 44], iconAnchor: [22, 22], tooltipAnchor: [0, -14] }),
+        zIndexOffset: 10000, keyboard: false, interactive: true, title: 'You are here',
+      })
+        .bindTooltip('You are here', { direction: 'top' })
         .addTo(m);
       // A new fix (from the locate button or "Near me"): zoom to you and the blocks around you.
       // A fix the map already had when it opened doesn't move it.
