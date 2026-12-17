@@ -1,4 +1,5 @@
-import type { Shop } from '../domain/types';
+import { distanceKm } from '../domain/logic';
+import type { LatLng, Shop } from '../domain/types';
 
 /** Drive thumbnail URL. Isolated here because it's an unofficial URL format (design risk). */
 export function photoUrl(id: string, width = 800): string {
@@ -47,6 +48,12 @@ export function formatKm(km: number | null): string {
   if (km == null) return '';
   const mi = km * 0.621371;
   return mi < 10 ? `${mi.toFixed(1)} mi` : `${Math.round(mi)} mi`;
+}
+
+/** "2.3 mi away" from his location to a shop, or '' when either spot is unknown. */
+export function awayFrom(me: LatLng | null | undefined, shop: Shop | null | undefined): string {
+  if (!me || shop?.lat == null || shop.lng == null) return '';
+  return `${formatKm(distanceKm(me, { lat: shop.lat, lng: shop.lng }))} away`;
 }
 
 export function directionsUrl(shop: Shop): string {

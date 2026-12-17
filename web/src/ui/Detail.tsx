@@ -1,7 +1,7 @@
 import type { Auth } from '../data/auth';
-import type { SandwichView } from '../domain/types';
+import type { LatLng, SandwichView } from '../domain/types';
 import { SignInToEdit } from './SignIn';
-import { directionsUrl, formatDate, photoUrl } from './format';
+import { awayFrom, directionsUrl, formatDate, photoUrl } from './format';
 import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
 import { ScoreTrend } from './ScoreTrend';
@@ -17,7 +17,7 @@ function SubScore({ label, value }: { label: string; value: number | null }) {
   );
 }
 
-export function Detail({ v, all, canEdit, auth }: { v: SandwichView; all: SandwichView[]; canEdit: boolean; auth?: Auth }) {
+export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: SandwichView[]; canEdit: boolean; auth?: Auth; me?: LatLng | null }) {
   const s = v.sandwich;
   const photos = v.visits.filter((x) => x.photo_id);
   const compares = s.compare_to.map((id) => all.find((x) => x.sandwich.sandwich_id === id)).filter(Boolean) as SandwichView[];
@@ -56,7 +56,8 @@ export function Detail({ v, all, canEdit, auth }: { v: SandwichView; all: Sandwi
       {v.shop && (
         <section>
           <h2>Where</h2>
-          <p>{v.shop.address || 'Address not confirmed'}{!v.shop.location_confirmed && ' (location to confirm)'}</p>
+          <p>{v.shop.address || 'Address not confirmed'}{!v.shop.location_confirmed && ' (location to confirm)'}
+            {awayFrom(me, v.shop) && <> · <strong class="away" data-testid="sandwich-away">{awayFrom(me, v.shop)}</strong></>}</p>
           <p><a href={directionsUrl(v.shop)} target="_blank" rel="noopener noreferrer">Open in Google Maps</a></p>
           <p>
             {others.length > 0 && <span class="muted">Also tried here: {others.map((o) => o.sandwich.name).join(', ')}. </span>}
