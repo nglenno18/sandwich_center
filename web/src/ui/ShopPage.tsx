@@ -199,7 +199,7 @@ export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode, me }:
       )}
 
       <h2>{items.length ? `What you've had · ${sum.sandwiches}` : 'Nothing tried here yet'}</h2>
-      {items.length > 0 && <CardList groups={[{ label: '', items }]} me={null} selectedShop={null} />}
+      {items.length > 0 && <CardList groups={[{ label: '', items }]} me={null} selectedShop={null} context={shop.name} />}
     </section>
   );
 }

@@ -5,6 +5,7 @@ import type { LatLng, SandwichView } from '../domain/types';
 import { formatDate, formatKm, photoUrl } from './format';
 import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
+import { saveNavContext } from '../data/navContext';
 
 export function Card({ v, me, highlighted }: { v: SandwichView; me: LatLng | null; highlighted: boolean }) {
   const s = v.sandwich;
@@ -170,13 +171,24 @@ function RankList({ items, me, selectedShop, reorder }: { items: SandwichView[];
   );
 }
 
-export function CardList({ groups, me, selectedShop, reorder }: {
-  groups: Group[]; me: LatLng | null; selectedShop: string | null; reorder?: Reorder;
+/** `context`: what this list is ("Your ranking", a shop's name), shown on the sandwich page with ← → to step through it. */
+export function CardList({ groups, me, selectedShop, reorder, context = 'This list' }: {
+  groups: Group[]; me: LatLng | null; selectedShop: string | null; reorder?: Reorder; context?: string;
 }) {
   if (!groups.length || groups.every((g) => !g.items.length)) {
     return <p class="empty">No sandwiches match these filters.</p>;
   }
-  if (reorder && groups.length === 1) return <RankList items={groups[0].items} me={me} selectedShop={selectedShop} reorder={reorder} />;
+  // Opening a sandwich remembers this list, in the order shown, for the arrows on its page.
+  const remember = (e: MouseEvent) => {
+    if (!(e.target as Element).closest?.('a.card')) return;
+    saveNavContext({ label: context, back: location.hash || '#/', ids: groups.flatMap((g) => g.items.map((v) => v.sandwich.sandwich_id)) });
+  };
+  return <div class="card-list-wrap" onClickCapture={remember}>{reorder && groups.length === 1
+    ? <RankList items={groups[0].items} me={me} selectedShop={selectedShop} reorder={reorder} />
+    : <PlainList groups={groups} me={me} selectedShop={selectedShop} />}</div>;
+}
+
+function PlainList({ groups, me, selectedShop }: { groups: Group[]; me: LatLng | null; selectedShop: string | null }) {
   return (
     <div class="cards">
       {groups.map((g) => (

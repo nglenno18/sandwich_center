@@ -1,6 +1,8 @@
 import type { Auth } from '../data/auth';
 import type { LatLng, SandwichView } from '../domain/types';
 import { SignInToEdit } from './SignIn';
+import { readNavContext, stepsFor } from '../data/navContext';
+import type { Visit } from '../domain/types';
 import { awayFrom, formatDate, photoUrl } from './format';
 import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
@@ -35,15 +37,54 @@ function ShopOnPhoto({ shop, others }: { shop: Shop; others: SandwichView[] }) {
   );
 }
 
+/** One visit: date and score, sub-scores, price, changes and notes. */
+function VisitItem({ x, n, canEdit }: { x: Visit; n: string; canEdit: boolean }) {
+  return (
+    <li class="visit" data-testid="visit">
+      <div class="visit-head">
+        <strong>{n}{formatDate(x.date)}</strong>
+        <ScoreBadge score={x.overall} draft={x.score_status === 'draft'} />
+      </div>
+      <SubScore label="Bread" value={x.bread_score} />
+      <SubScore label="Fillings" value={x.fillings_score} />
+      <SubScore label="Value" value={x.value_score} />
+      {x.price != null && <p>Paid ${x.price.toFixed(2)}</p>}
+      {x.mods && <><h3>Changes</h3><ul>{x.mods.split('\n').map((m) => <li key={m}>{m}</li>)}</ul></>}
+      {x.notes && <><h3>Notes</h3><ul>{x.notes.split('\n').map((m) => <li key={m}>{m}</li>)}</ul></>}
+      {canEdit && <a class="link" href={href({ name: 'edit', visitId: x.visit_id })}>Edit visit</a>}
+    </li>
+  );
+}
+
+/** "← Your ranking   ‹ 3 of 12 ›": back to the list he came from, and the sandwiches before and after this one in it. */
+function ListSteps({ id }: { id: string }) {
+  const ctx = readNavContext();
+  const step = stepsFor(ctx, id);
+  if (!ctx || !step) return <a class="back" href={href({ name: 'home' })}>← All sandwiches</a>;
+  return (
+    <nav class="list-steps" aria-label={`${ctx.label}: sandwich ${step.at} of ${step.total}`} data-testid="list-steps">
+      <a class="back" href={ctx.back}>← {ctx.label}</a>
+      <span class="steps">
+        {step.prev ? <a class="step" href={href({ name: 'sandwich', id: step.prev })} aria-label="Previous sandwich" data-testid="step-prev">‹</a>
+          : <span class="step step-off" aria-hidden="true">‹</span>}
+        <span class="step-count">{step.at} of {step.total}</span>
+        {step.next ? <a class="step" href={href({ name: 'sandwich', id: step.next })} aria-label="Next sandwich" data-testid="step-next">›</a>
+          : <span class="step step-off" aria-hidden="true">›</span>}
+      </span>
+    </nav>
+  );
+}
+
 export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: SandwichView[]; canEdit: boolean; auth?: Auth; me?: LatLng | null }) {
   const s = v.sandwich;
   const photos = v.visits.filter((x) => x.photo_id);
   const compares = s.compare_to.map((id) => all.find((x) => x.sandwich.sandwich_id === id)).filter(Boolean) as SandwichView[];
   const tags = ([['Bread', s.bread], ['Meat', s.meat], ['Shape', s.shape], ['Prep', s.prep]] as [string, string][]).filter(([, val]) => val);
   const others = v.shop ? all.filter((x) => x.shop?.shop_id === v.shop!.shop_id && x !== v) : [];
+  const newest = [...v.visits].reverse();
   return (
     <article class="detail">
-      <a class="back" href={href({ name: 'home' })}>← All sandwiches</a>
+      <ListSteps id={s.sandwich_id} />
       <div class="detail-shop-top">
         <h1>{s.homemade || !v.shop ? 'Homemade' : <a class="shop-link" href={href({ name: 'shop', id: v.shop.shop_id })} data-testid="shop-link">{v.shop.name}</a>}</h1>
         <p class="muted">
@@ -63,7 +104,12 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
       )}
       <header class="detail-head detail-head-below">
         <div>
-          <p class="detail-sandwich">{s.name}</p>
+          <p class="detail-sandwich">{s.name}
+            {canEdit && v.visits.length > 0 && (
+              <a class="edit-icon" href={href({ name: 'editSandwich', id: s.sandwich_id })} aria-label="Edit sandwich or add a photo"
+                title="Edit sandwich or add a photo" data-testid="edit-sandwich">✎</a>
+            )}
+          </p>
           {s.description && <p class="detail-ingredients" data-testid="ingredients">{s.description}</p>}
           {tags.length > 0 && (
             <div class="tags detail-tags" data-testid="sandwich-tags">
@@ -73,36 +119,26 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
         </div>
         <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
       </header>
-      {canEdit && v.visits.length > 0 && (
-        <p class="detail-edit"><a class="button button-secondary" href={href({ name: 'editSandwich', id: s.sandwich_id })}>Edit sandwich or add a photo</a></p>
+      {newest.length > 0 && (
+        <section class="latest-visit" data-testid="latest-visit">
+          <h2>{v.visits.length === 1 ? 'Visit' : 'Latest visit'}</h2>
+          <ol class="visits"><VisitItem x={newest[0]} n={v.visits.length > 1 ? `Visit ${v.visits.length} · ` : ''} canEdit={canEdit} /></ol>
+          {canEdit && <a class="button" href={href({ name: 'add', sandwichId: s.sandwich_id, shopId: s.shop_id || undefined })}>Log another visit</a>}
+        </section>
       )}
       {!canEdit && auth && <SignInToEdit auth={auth} />}
-      {v.latest?.score_status === 'draft' && <p class="note">Draft score, read from the notes. {canEdit ? 'Edit the visit to confirm it.' : ''}</p>}
 
 
       {v.visits.filter((x) => x.overall != null).length > 1 && <ScoreTrend visits={v.visits} />}
 
-      <section>
-        <h2>{v.visits.length > 1 ? `${v.visits.length} visits` : 'Visit'}</h2>
-        <ol class="visits">
-          {[...v.visits].reverse().map((x, i) => (
-            <li key={x.visit_id} class="visit" data-testid="visit">
-              <div class="visit-head">
-                <strong>{v.visits.length > 1 ? `Visit ${v.visits.length - i} · ` : ''}{formatDate(x.date)}</strong>
-                <ScoreBadge score={x.overall} draft={x.score_status === 'draft'} />
-              </div>
-              <SubScore label="Bread" value={x.bread_score} />
-              <SubScore label="Fillings" value={x.fillings_score} />
-              <SubScore label="Value" value={x.value_score} />
-              {x.price != null && <p>Paid ${x.price.toFixed(2)}</p>}
-              {x.mods && <><h3>Changes</h3><ul>{x.mods.split('\n').map((m) => <li key={m}>{m}</li>)}</ul></>}
-              {x.notes && <><h3>Notes</h3><ul>{x.notes.split('\n').map((m) => <li key={m}>{m}</li>)}</ul></>}
-              {canEdit && <a class="link" href={href({ name: 'edit', visitId: x.visit_id })}>Edit visit</a>}
-            </li>
-          ))}
-        </ol>
-        {canEdit && <a class="button" href={href({ name: 'add', sandwichId: s.sandwich_id, shopId: s.shop_id || undefined })}>Log another visit</a>}
-      </section>
+      {newest.length > 1 && (
+        <section>
+          <h2>Earlier visits</h2>
+          <ol class="visits">
+            {newest.slice(1).map((x, i) => <VisitItem key={x.visit_id} x={x} n={`Visit ${v.visits.length - 1 - i} · `} canEdit={canEdit} />)}
+          </ol>
+        </section>
+      )}
 
       {(compares.length > 0 || s.compare_text) && (
         <section>

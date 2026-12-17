@@ -396,7 +396,7 @@ export function App() {
               <>
                 <FilterBar filters={filters} setFilters={setFilters} options={options} groupBy={groupBy} setGroupBy={setGroupBy}
                   sortBy={sortBy} setSortBy={setSortBy} onNearMe={nearMe} locating={locating} hasLocation={!!me} resultCount={filtered.length} />
-                <CardList groups={groups} me={me} selectedShop={selectedShop} reorder={reorder} />
+                <CardList groups={groups} me={me} selectedShop={selectedShop} reorder={reorder} context={sortBy === 'score' ? 'Your ranking' : 'Your sandwiches'} />
                 {scorePrompt}
               </>
             )}
