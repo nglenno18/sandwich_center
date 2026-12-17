@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { AreaBoundary, Bbox, OtherShop } from '../domain/area';
 import type { Pin } from '../domain/logic';
 import { addBasemap } from './basemap';
-import { watchUserMoves } from './mapMoves';
+import { keepClearOfCard, watchUserMoves } from './mapMoves';
 import { pinColor, WISH_EDGE, WISH_YELLOW } from './format';
 
 /** Places not on his lists: the same dark ✦ marker as the home map's New mode, so they stand out from his green and yellow pins. */
@@ -29,7 +29,8 @@ export function otherPopup(o: OtherShop): string {
 }
 
 /** One area shaded, with his shops as score-colored pins and other sandwich places as dark ✦ markers on top. */
-export function AreaMap({ boundary, pins, others, onSelect, onUserMove, focusOther = null }: Props & { onUserMove?: (b: Bbox) => void; focusOther?: { id: string } | null }) {
+export function AreaMap({ boundary, pins, others, onSelect, onUserMove, focusOther = null, loading = false }: Props & { onUserMove?: (b: Bbox) => void; focusOther?: { id: string } | null; loading?: boolean }) {
+  const outline = useRef<L.GeoJSON | null>(null);
   const otherMarkers = useRef(new Map<string, L.Marker>());
   const userMoveRef = useRef(onUserMove);
   userMoveRef.current = onUserMove;
@@ -68,6 +69,7 @@ export function AreaMap({ boundary, pins, others, onSelect, onUserMove, focusOth
       },
       interactive: false,
     }).addTo(g);
+    outline.current = layer;
     m.fitBounds(layer.getBounds(), { padding: [24, 24], maxZoom: 15, animate: false });
   }, [boundary, pins]);
 
@@ -88,7 +90,7 @@ export function AreaMap({ boundary, pins, others, onSelect, onUserMove, focusOth
         ? `${p.shop.name} · want to try`
         : `${p.shop.name} · ${p.bestScore != null ? `best ${p.bestScore}/10` : 'unscored'} · ${p.count} sandwich${p.count === 1 ? '' : 'es'}`;
       marker.bindTooltip(label, { direction: 'top', offset: [0, -6] });
-      marker.on('click', (e) => { L.DomEvent.stopPropagation(e); onSelect(p.shop.shop_id); });
+      marker.on('click', (e) => { L.DomEvent.stopPropagation(e); onSelect(p.shop.shop_id); if (map.current) keepClearOfCard(map.current, [p.lat, p.lng]); });
       marker.addTo(g);
     }
   }, [pins, onSelect]);
@@ -110,6 +112,11 @@ export function AreaMap({ boundary, pins, others, onSelect, onUserMove, focusOth
       otherMarkers.current.set(o.id, marker);
     }
   }, [others]);
+
+  // The outline pulses while shops are still loading, like the search circle on the home map.
+  useEffect(() => {
+    outline.current?.eachLayer((l) => (l as L.Path).getElement?.()?.classList.toggle('discover-searching', loading));
+  }, [loading, boundary]);
 
   // A shop picked from the list under the map: center on it and open its popup.
   useEffect(() => {
