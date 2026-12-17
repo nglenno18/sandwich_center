@@ -5,7 +5,6 @@ import { awayFrom, directionsUrl, formatDate, photoUrl } from './format';
 import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
 import { ScoreTrend } from './ScoreTrend';
-import { shopSummary } from '../domain/edit';
 import type { Shop } from '../domain/types';
 
 function SubScore({ label, value }: { label: string; value: number | null }) {
@@ -19,31 +18,14 @@ function SubScore({ label, value }: { label: string; value: number | null }) {
   );
 }
 
-/** A tappable preview of the shop, near the top, so the shop page is one obvious tap away. */
-function ShopTeaser({ shop, here, others, me }: { shop: Shop; here: SandwichView; others: SandwichView[]; me?: LatLng | null }) {
-  const sum = shopSummary([here, ...others]);
-  const photo = shop.place_photos?.[0]?.id
-    ?? others.flatMap((o) => o.visits.map((x) => x.photo_id)).find(Boolean)
-    ?? here.visits.map((x) => x.photo_id).find(Boolean) ?? '';
-  const away = awayFrom(me, shop);
-  const line = [
-    sum.avg != null ? `Your avg ${sum.avg.toFixed(1)}` : '',
-    `${sum.sandwiches} sandwich${sum.sandwiches === 1 ? '' : 'es'} tried`,
-    away,
-  ].filter(Boolean).join(' · ');
+/** The way to the shop page, laid over the top photo (or standing alone when there's no photo). */
+function ShopOnPhoto({ shop, others }: { shop: Shop; others: SandwichView[] }) {
+  const note = others.length > 0 ? `+${others.length} more tried here` : 'Hours, photos & directions';
   return (
-    <a class="shop-teaser" href={href({ name: 'shop', id: shop.shop_id })} data-testid="also-tried">
-      <span class="shop-teaser-photo">{photo ? <img src={photoUrl(photo, 300)} alt="" loading="lazy" /> : <span aria-hidden="true">🏪</span>}</span>
-      <span class="shop-teaser-body">
-        <strong>{shop.name}</strong>
-        <span class="muted">{line}</span>
-        {others.length > 0 && (
-          <span class="shop-teaser-others">
-            Also tried here: {others.slice(0, 3).map((o) => o.sandwich.name).join(', ')}{others.length > 3 ? ` +${others.length - 3}` : ''}
-          </span>
-        )}
-        <span class="shop-teaser-cta">{others.length > 0 ? `See all ${others.length + 1} sandwiches, hours & photos` : 'See the shop: hours, photos & directions'} →</span>
-      </span>
+    <a class="shop-on-photo" href={href({ name: 'shop', id: shop.shop_id })} data-testid="also-tried"
+      aria-label={`${shop.name} shop page: ${others.length > 0 ? `also tried here: ${others.map((o) => o.sandwich.name).join(', ')}` : note}`}>
+      <span class="sop-text"><strong>{shop.name.length > 16 ? 'See store page' : `See ${shop.name}`}</strong><span>{note}</span></span>
+      <span class="sop-arrow" aria-hidden="true">→</span>
     </a>
   );
 }
@@ -57,18 +39,26 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
   return (
     <article class="detail">
       <a class="back" href={href({ name: 'home' })}>← All sandwiches</a>
-      {photos.length > 0 && (
-        <div class="detail-photos">
-          {photos.map((p) => <img key={p.photo_id} src={photoUrl(p.photo_id, 1200)} alt={`${s.name}, ${formatDate(p.date)}`} />)}
+      <div class="detail-shop-top">
+        <h1>{s.homemade || !v.shop ? 'Homemade' : <a class="shop-link" href={href({ name: 'shop', id: v.shop.shop_id })} data-testid="shop-link">{v.shop.name}</a>}</h1>
+        <p class="muted">
+          {[v.shop?.geography, v.shop ? (v.shop.chain === 'chain' ? 'Chain' : 'Local') : ''].filter(Boolean).join(' · ')}
+        </p>
+      </div>
+      {(photos.length > 0 || (v.shop && !s.homemade)) && (
+        <div class={`detail-hero${photos.length ? '' : ' detail-hero-empty'}`}>
+          {photos.length > 0 && (
+            <div class="detail-photos">
+              {photos.map((p) => <img key={p.photo_id} src={photoUrl(p.photo_id, 1200)} alt={`${s.name}, ${formatDate(p.date)}`} />)}
+            </div>
+          )}
+          {v.shop && !s.homemade && <ShopOnPhoto shop={v.shop} others={others} />}
         </div>
       )}
-      <header class="detail-head">
+      <header class="detail-head detail-head-below">
         <div>
-          <h1>{s.homemade || !v.shop ? 'Homemade' : <a class="shop-link" href={href({ name: 'shop', id: v.shop.shop_id })} data-testid="shop-link">{v.shop.name}</a>}</h1>
           <p class="detail-sandwich">{s.name}</p>
-          <p class="muted">
-            {[v.shop?.geography, v.shop ? (v.shop.chain === 'chain' ? 'Chain' : 'Local') : ''].filter(Boolean).join(' · ')}
-          </p>
+          {s.description && <p class="detail-ingredients" data-testid="ingredients">{s.description}</p>}
         </div>
         <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
       </header>
@@ -76,14 +66,12 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
         <p class="detail-edit"><a class="button button-secondary" href={href({ name: 'editSandwich', id: s.sandwich_id })}>Edit sandwich or add a photo</a></p>
       )}
       {!canEdit && auth && <SignInToEdit auth={auth} />}
-      {v.shop && !s.homemade && <ShopTeaser shop={v.shop} here={v} others={others} me={me} />}
       {v.latest?.score_status === 'draft' && <p class="note">Draft score, read from the notes. {canEdit ? 'Edit the visit to confirm it.' : ''}</p>}
 
       <dl class="tag-grid">
         {tags.map(([k, val]) => <div key={k}><dt>{k}</dt><dd>{val || '—'}</dd></div>)}
       </dl>
 
-      {s.description && <section><h2>On the menu</h2><p>{s.description}</p></section>}
 
       {v.shop && (
         <section>

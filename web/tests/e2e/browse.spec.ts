@@ -80,7 +80,9 @@ test('detail shows visits, trend and compare links (R18, R20, R21)', async ({ pa
 
 test('"also tried here" opens the shop page with every sandwich from that shop', async ({ page }) => {
   await page.goto('/#/s/rs-turkey');
-  await expect(page.getByTestId('also-tried')).toContainText('Also tried here: Italian');
+  await expect(page.getByTestId('also-tried')).toContainText('See Red Star');
+  await expect(page.getByTestId('also-tried')).toContainText('+1 more tried here');
+  await expect(page.getByTestId('also-tried')).toHaveAttribute('aria-label', /also tried here: Italian/);
   await page.getByTestId('also-tried').click();
   await expect(page).toHaveURL(/#\/shop\/red-star$/);
   await expect(page.getByRole('heading', { name: 'Red Star', level: 1 })).toBeVisible();
