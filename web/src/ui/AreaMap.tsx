@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { AreaBoundary, OtherShop } from '../domain/area';
 import type { Pin } from '../domain/logic';
 import { addBasemap } from './basemap';
-import { scoreColor } from './format';
+import { pinColor, WISH_EDGE, WISH_YELLOW } from './format';
 
 export const OTHER_COLOR = '#9e9e9e';
 
@@ -72,9 +72,9 @@ export function AreaMap({ boundary, pins, others, onSelect }: Props) {
     for (const p of pins) {
       const marker = L.circleMarker([p.lat, p.lng], {
         radius: 9,
-        color: p.wishlist ? '#3b3b3b' : '#555555',
+        color: p.wishlist ? WISH_EDGE : '#2f4f2f',
         weight: p.wishlist ? 2.5 : 2,
-        fillColor: p.wishlist ? '#fff' : scoreColor(p.bestScore),
+        fillColor: p.wishlist ? WISH_YELLOW : pinColor(p.bestScore),
         fillOpacity: 1,
         className: `pin${p.wishlist ? ' pin-wishlist' : ''}`,
       });

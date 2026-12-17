@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatKm, photoUrl, scoreColor, SCORE_RAMP, UNSCORED } from './format';
+import { formatDate, formatKm, photoUrl, pinColor, PIN_GREENS, PIN_UNSCORED, scoreColor, SCORE_RAMP, UNSCORED } from './format';
 
 describe('format', () => {
   it('photoUrl builds a Drive thumbnail URL, empty when no photo', () => {
@@ -18,5 +18,13 @@ describe('format', () => {
   it('formatKm shows miles', () => {
     expect(formatKm(1.609344)).toBe('1.0 mi');
     expect(formatKm(null)).toBe('');
+  });
+});
+
+describe('pinColor', () => {
+  it('greens get darker as scores climb', () => {
+    expect(pinColor(null)).toBe(PIN_UNSCORED);
+    expect(pinColor(3)).toBe(PIN_GREENS[0]);
+    expect(pinColor(9)).toBe(PIN_GREENS[4]);
   });
 });
