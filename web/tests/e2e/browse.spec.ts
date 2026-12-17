@@ -482,3 +482,13 @@ test('a shop page falls back to your sandwich photos when Google has none', asyn
   await expect(page.getByTestId('shop-photos').locator('img').first()).toHaveAttribute('src', /my-italian/);
   await expect(page.getByTestId('my-photos')).toHaveCount(0);
 });
+
+test('on a wide screen the shop card stands clear of the mode switch and the page never scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 720 });
+  await page.locator('path.pin').first().click({ force: true });
+  const card = page.getByTestId('shop-card');
+  await expect(card).toBeVisible();
+  const modes = (await page.locator('.map-modes').boundingBox())!;
+  expect((await card.boundingBox())!.y).toBeGreaterThan(modes.y + modes.height);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(720);
+});
