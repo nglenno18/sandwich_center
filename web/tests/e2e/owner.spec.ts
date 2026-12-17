@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fixture, sandwich, visit } from '../../src/domain/fixtures';
-import { PHOTO_MOVES } from '../../src/domain/photoFix';
+import { PHOTO_REPAIRS } from '../../src/domain/photoFix';
 import { API, mockApi } from './helpers';
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -182,26 +182,28 @@ test('owner adds a new spot to want-to-try straight from its pin on the New map'
   await expect.poll(() => posts.find((p) => p.action === 'saveShop')).toMatchObject({ data: { name: 'Bari Foods', status: 'wishlist' } });
 });
 
-test('owner moves imported photos to the sandwich they belong to', async ({ page }) => {
-  const ids = [...new Set(PHOTO_MOVES.flat())];
-  const photoOf = new Map(PHOTO_MOVES.map(([f, t]) => [f, `photo-of-${t}`]));
+test('owner finishes moving imported photos, uploading the ones that were dropped', async ({ page }) => {
+  const sid = (id: string) => id.replace(/-1$/, '');
   const data = {
     ...fixture,
-    sandwiches: [...fixture.sandwiches, ...ids.map((id) => sandwich({ sandwich_id: id.replace(/-1$/, ''), shop_id: 'red-star' }))],
-    visits: [...fixture.visits, ...ids.map((id) => visit({ visit_id: id, sandwich_id: id.replace(/-1$/, ''), photo_id: photoOf.get(id) ?? '' }))],
+    sandwiches: [...fixture.sandwiches, ...PHOTO_REPAIRS.map((r) => sandwich({ sandwich_id: sid(r.visit), shop_id: 'red-star' }))],
+    visits: [...fixture.visits, ...PHOTO_REPAIRS.map((r) => visit({ visit_id: r.visit, sandwich_id: sid(r.visit), photo_id: r.was }))],
   };
-  const posts: { data: { visit: { visit_id: string; photo_id: string } } }[] = [];
+  const posts: { action: string; data: { visit: { visit_id: string; photo_id: string } } }[] = [];
+  let uploads = 0;
   await signedIn(page, (body) => {
-    if (body.action === 'saveVisit') posts.push(body as never);
+    posts.push(body as never);
+    if (body.action === 'uploadPhoto') return { ok: true, photo_id: `uploaded-${++uploads}` };
     return { ok: true, email: 'owner@example.com', shop_id: 'red-star', sandwich_id: 'x', visit_id: 'x' };
   }, data);
   await page.goto('/#/review');
-  await expect(page.getByTestId('photo-fix')).toContainText('Photos on the wrong sandwich (38)');
+  await expect(page.getByTestId('photo-fix')).toContainText('Photos still to fix (19)');
   await page.getByTestId('photo-fix-apply').click();
-  await expect.poll(() => posts.length).toBe(38);
-  const cheba = posts.find((p) => p.data.visit.visit_id === 'cheba-hut-the-kind-1')!;
-  expect(cheba.data.visit.photo_id).toBe('photo-of-cheba-hut-the-kind-1');
-  for (const p of posts) expect(['', `photo-of-${p.data.visit.visit_id}`]).toContain(p.data.visit.photo_id);
+  await expect.poll(() => posts.filter((p) => p.action === 'saveVisit').length).toBe(19);
+  expect(uploads).toBe(4);
+  const saved = new Map(posts.filter((p) => p.action === 'saveVisit').map((p) => [p.data.visit.visit_id, p.data.visit.photo_id]));
+  expect(saved.get('doms-fresh-market-primos-turkey-1')).toBe('1XY4zPAeanLCgT70KNKXQPmz1WkdXStzW');
+  expect(saved.get('red-star-deli-1')).toMatch(/^uploaded-/);
 });
 
 test('owner adds a new spot to want-to-try from the Areas list', async ({ page }) => {
