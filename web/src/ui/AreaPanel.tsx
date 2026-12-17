@@ -56,7 +56,7 @@ export function AreaContents({ area, views, wish, others, chains = [], onSave, i
     <section class="area-contents" data-testid="area-contents">
       <h2 class="area-head">{area}</h2>
       <h3 class="discover-sub">Eaten here · {eaten.length}</h3>
-      {eaten.length ? <CardList groups={groups} me={me} selectedShop={selectedShop} /> : <p class="muted small">No sandwiches logged here yet.</p>}
+      {eaten.length ? <CardList groups={groups} me={me} selectedShop={selectedShop} context={area} /> : <p class="muted small">No sandwiches logged here yet.</p>}
 
       {wish.length > 0 && (
         <>

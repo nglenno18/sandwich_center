@@ -496,6 +496,39 @@ test('on a wide screen the shop card stands clear of the mode switch and the pag
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(720);
 });
 
+test('the sandwich page steps through the list it was opened from', async ({ page }) => {
+  await page.goto('/');
+  const cards = page.getByTestId('card');
+  await expect(cards).toHaveCount(4);
+  await cards.nth(1).click(); // the Club, 2nd by score
+  await expect(page).toHaveURL(/#\/s\/jp-club$/);
+  const steps = page.getByTestId('list-steps');
+  await expect(steps).toContainText('Your ranking');
+  await expect(steps).toContainText('2 of 4');
+  await page.getByTestId('step-next').click();
+  await expect(page).toHaveURL(/#\/s\/rs-turkey$/);
+  await expect(steps).toContainText('3 of 4');
+  await page.getByTestId('step-prev').click();
+  await page.getByTestId('step-prev').click();
+  await expect(page).toHaveURL(/#\/s\/rs-italian$/);
+  await expect(page.locator('[data-testid="list-steps"] .step-off')).toHaveCount(1); // nothing before #1
+
+  // From a shop page, the arrows walk that shop's sandwiches.
+  await page.goto('/#/shop/red-star');
+  await page.getByTestId('card').first().click();
+  await expect(steps).toContainText('Red Star');
+  await expect(steps).toContainText('1 of 2');
+  await steps.getByRole('link', { name: /Red Star/ }).click();
+  await expect(page).toHaveURL(/#\/shop\/red-star$/);
+});
+
+test('the latest visit sits right under the sandwich, older ones further down', async ({ page }) => {
+  await page.goto('/#/s/jp-club');
+  await expect(page.getByTestId('latest-visit')).toContainText('Latest visit');
+  await expect(page.getByTestId('latest-visit')).toContainText('Visit 2 · Jan 5, 2024');
+  await expect(page.getByRole('heading', { name: 'Earlier visits' })).toBeVisible();
+});
+
 test('the Stats area map shows it is loading, like the home map', async ({ page }) => {
   let release = () => {};
   const held = new Promise<void>((r) => { release = r; });

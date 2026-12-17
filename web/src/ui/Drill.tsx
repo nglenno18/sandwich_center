@@ -162,7 +162,7 @@ export function DrillPage({ drill, views, shops }: { drill: Drill; views: Sandwi
       {drill.kind === 'area'
         ? <AreaSection area={drill.value} shops={shops} views={matching} onSelect={onSelect} showWish={showWish} setShowWish={setShowWish} />
         : pins.length > 0 && <div class="drill-map"><MapView pins={pins} selectedShop={selected} onSelect={onSelect} onClear={clear} me={null} /><WishToggle on={showWish} onChange={setShowWish} /></div>}
-      <CardList groups={groups} me={null} selectedShop={selected} />
+      <CardList groups={groups} me={null} selectedShop={selected} context={drillTitle(drill)} />
       {selectedShop && <ShopCard shop={selectedShop} views={shopSandwiches(views, selectedShop.shop_id)} all={views} onClose={clear} />}
     </section>
   );
