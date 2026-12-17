@@ -95,7 +95,7 @@ test('"also tried here" opens the shop page with every sandwich from that shop',
   await expect(page.getByTestId('act-edit')).toHaveCount(0);
 });
 
-test('shop page reads like a listing: details from OpenStreetMap, quick actions and Claude\'s rating', async ({ page }) => {
+test('shop page reads like a listing: details from OpenStreetMap, quick actions and projected rating', async ({ page }) => {
   await page.goto('/#/shop/red-star');
   await expect(page.getByTestId('shop-page')).toContainText('Deli · Local · West Town');
   await expect(page.getByTestId('shop-info')).toContainText('OpenStreetMap');
@@ -113,7 +113,7 @@ test('shop page reads like a listing: details from OpenStreetMap, quick actions 
   await expect(popup).toHaveCount(0);
 });
 
-test('tapping Claude\'s rating anywhere opens the explainer pop-up', async ({ page }) => {
+test('tapping the projected rating anywhere opens the explainer pop-up', async ({ page }) => {
   // The map's Want to try list.
   await page.getByTestId('wish-toggle').first().click();
   await page.getByTestId('wish-row').first().getByTestId('guess-badge').click();
@@ -214,12 +214,9 @@ test('clicking a shop pin opens a floating card with every sandwich from that sh
   await expect(page.locator('path.pin')).toHaveCount(2); // map has redrawn for the filter: Red Star + wishlist
   const pin = page.locator('path.pin:not(.pin-wishlist)');
   await pin.scrollIntoViewIfNeeded();
-  const scrollBefore = await page.evaluate(() => window.scrollY);
   await pin.click();
   const card = page.getByTestId('shop-card');
-  await expect(card).toBeVisible();
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore); // the card pops up; the list stays put
+  await expect(card).toBeInViewport({ ratio: 1 }); // the whole card shows
   await expect(card.getByRole('heading', { name: 'Red Star' })).toBeVisible();
   await expect(card.getByTestId('shop-item')).toHaveText([/Italian/, /Turkey/]); // best score first
   await card.getByTestId('shop-item').filter({ hasText: 'Turkey' }).click();
@@ -549,4 +546,16 @@ test('the Rank chip puts the list back in score order', async ({ page }) => {
   await expect(page.getByLabel('Sort by')).toHaveValue('score');
   await expect(page.getByLabel('Group by')).toHaveValue('none');
   await expect(page.getByTestId('rank-chip')).toHaveClass(/chip-on/);
+});
+
+test('on a phone, opening a shop card shows all of it with its dot still in view', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 }); // a short screen, like with Android's bars showing
+  await page.locator('path.pin-wishlist').click();
+  const card = page.getByTestId('shop-card');
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('path.pin-selected')).toBeInViewport();
+  const box = (await card.boundingBox())!;
+  expect((await page.locator('path.pin-selected').boundingBox())!.y).toBeLessThan(box.y);
+  expect(Math.abs(box.y + box.height - 700)).toBeLessThan(12); // the card reaches the bottom of the screen
+  expect((await page.locator('.search').boundingBox())!.y).toBeGreaterThan(700); // the list stays below it
 });
