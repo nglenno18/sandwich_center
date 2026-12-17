@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { Shop, SandwichView } from '../domain/types';
-import { directionsUrl, formatDate, photoUrl } from './format';
+import { directionsUrl, formatDate, photoUrl, pinColor, WISH_YELLOW } from './format';
+import { mapPins } from '../domain/logic';
 import { predictShopScore } from '../domain/predict';
 import { GuessBadge } from './RatingInfo';
 import { href } from './route';
@@ -32,12 +33,19 @@ export function ShopCard({ shop, views, onClose, class: extra, coverFrom, all }:
 
   // The home list scrolls up over the map, so the sheet follows the list's top edge while it's open.
   useLayoutEffect(() => {
-    if (!coverFrom) return;
     const place = () => {
       const el = sheet.current;
-      const anchor = document.querySelector(coverFrom);
+      const anchor = coverFrom ? document.querySelector(coverFrom) : null;
       if (!el) return;
-      if (!anchor || window.innerWidth >= 900) { el.style.top = ''; return; }
+      if (window.innerWidth >= 900) {
+        // On wide screens, sit just under the map's mode switch instead of covering it.
+        const modes = document.querySelector('.map-modes')?.getBoundingClientRect();
+        el.style.top = modes ? `${modes.bottom + 10}px` : '';
+        el.style.maxHeight = modes ? `${window.innerHeight - modes.bottom - 26}px` : '';
+        return;
+      }
+      el.style.maxHeight = '';
+      if (!anchor) { el.style.top = ''; return; }
       const header = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
       el.style.top = `${Math.max(anchor.getBoundingClientRect().top, header + 120)}px`;
     };
@@ -58,9 +66,11 @@ export function ShopCard({ shop, views, onClose, class: extra, coverFrom, all }:
 
   const sub = [shop.geography, shop.chain === 'chain' ? 'Chain' : 'Local'].filter(Boolean).join(' · ');
   const wishlist = shop.status === 'wishlist';
+  // The card wears its pin's color, so it reads as that dot's listing and not part of the page.
+  const tone = wishlist ? WISH_YELLOW : pinColor(mapPins([shop], views)[0]?.bestScore ?? null);
 
   return (
-    <div ref={sheet} class={`shop-card${extra ? ` ${extra}` : ''}`} role="dialog" aria-label={shop.name} data-testid="shop-card">
+    <div ref={sheet} class={`shop-card${extra ? ` ${extra}` : ''}${wishlist ? ' shop-card-wishlist' : ''}`} style={{ '--tone': tone }} role="dialog" aria-label={shop.name} data-testid="shop-card">
       <header class="shop-card-head">
         <div>
           <h2 class="shop-card-title"><a href={href({ name: 'shop', id: shop.shop_id })}>{shop.name}</a></h2>
