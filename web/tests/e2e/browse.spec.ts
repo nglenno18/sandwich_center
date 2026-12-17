@@ -539,6 +539,15 @@ test('the Stats area map shows it is loading, like the home map', async ({ page 
   await expect(page.getByTestId('area-map').locator('.pin-other')).toHaveCount(1);
 });
 
+test('the Rank chip puts the list back in score order', async ({ page }) => {
+  await page.getByLabel('Sort by').selectOption('name');
+  await page.getByLabel('Group by').selectOption('shop');
+  await page.getByTestId('rank-chip').click();
+  await expect(page.getByLabel('Sort by')).toHaveValue('score');
+  await expect(page.getByLabel('Group by')).toHaveValue('none');
+  await expect(page.getByTestId('rank-chip')).toHaveClass(/chip-on/);
+});
+
 test('on a phone, opening a shop card shows all of it with its dot still in view', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 }); // a short screen, like with Android's bars showing
   await page.locator('path.pin-wishlist').click();
