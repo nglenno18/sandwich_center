@@ -29,7 +29,8 @@ export type WriteRequest =
   | { action: 'saveVisit'; data: SaveVisitInput }
   | { action: 'saveShop'; data: ShopInput }
   | { action: 'uploadPhoto'; data: UploadPhotoInput }
-  | { action: 'geocode'; data: { query: string } };
+  | { action: 'geocode'; data: { query: string } }
+  | { action: 'saveRanking'; data: { order: string[] } };
 
 export interface GeocodeResult {
   lat: number;

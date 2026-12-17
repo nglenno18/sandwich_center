@@ -1,3 +1,4 @@
+import { rankedOrder } from './rank';
 import type { Dataset, LatLng, SandwichView, Shop, Visit } from './types';
 
 /** Dated visits first (oldest → newest), then undated in doc order. */
@@ -134,7 +135,9 @@ function nullsLast(a: number | string | null, b: number | string | null, desc: b
   return desc ? -c : c;
 }
 
-export function sortViews(views: SandwichView[], by: SortBy, from: LatLng | null = null): SandwichView[] {
+/** `rank`: his own order for the score sort, from dragging (see rank.ts). */
+export function sortViews(views: SandwichView[], by: SortBy, from: LatLng | null = null, rank?: Map<string, number>): SandwichView[] {
+  if (by === 'score' && rank?.size) return rankedOrder(views, rank);
   const byName = (a: SandwichView, b: SandwichView) => a.sandwich.name.localeCompare(b.sandwich.name);
   const firstOrder = (v: SandwichView) => v.visits[0]?.source_order ?? Infinity;
   return [...views].sort((a, b) => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { API_URL, loadDataset, type Cached } from './data/api';
 import { useAuth } from './data/auth';
 import { resizePhoto } from './data/photo';
@@ -8,6 +8,8 @@ import {
   applyFilters, buildViews, emptyFilters, groupViews, mapPins, sortViews, type Filters, type GroupBy, type SortBy,
 } from './domain/logic';
 import type { LatLng } from './domain/types';
+import { moveTo, rankMap } from './domain/rank';
+import { readLocalOrder, writeLocalOrder } from './data/ranking';
 import { CardList } from './ui/CardList';
 import { Detail } from './ui/Detail';
 import { DrillPage } from './ui/Drill';
@@ -114,7 +116,45 @@ export function App() {
 
   const views = useMemo(() => (data ? buildViews(data.data) : []), [data]);
   const filtered = useMemo(() => applyFilters(views, filters), [views, filters]);
-  const sorted = useMemo(() => sortViews(filtered, sortBy, me), [filtered, sortBy, me]);
+  // His own order for the score sort, set by dragging. Kept on this device until the Sheet has it.
+  const [localOrder, setLocalOrder] = useState<string[] | null>(() => readLocalOrder());
+  const [rankNote, setRankNote] = useState('');
+  const rank = useMemo(() => rankMap(views, localOrder), [views, localOrder]);
+  const fullOrder = useMemo(() => sortViews(views, 'score', null, rank).map((v) => v.sandwich.sandwich_id), [views, rank]);
+  const saveOrder = useCallback(async (order: string[]) => {
+    setLocalOrder(order);
+    writeLocalOrder(order);
+    setRankNote('');
+    try {
+      await write({ action: 'saveRanking', data: { order } });
+      reload();
+    } catch (e) {
+      const msg = (e as Error).message;
+      setRankNote(/unknown action/i.test(msg)
+        ? 'Saved on this device only for now: your Sheet needs the Apps Script update to keep it.'
+        : `Couldn't save your order to the Sheet (${msg}). It's kept on this device and will save next time.`);
+    }
+  }, [write, reload]);
+  // Once the Sheet has the same order, drop the copy on this device.
+  useEffect(() => {
+    if (!localOrder || !data) return;
+    const sheet = [...rankMap(views, null).entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+    if (sheet.join() === localOrder.join()) { setLocalOrder(null); writeLocalOrder(null); }
+  }, [views, localOrder, data]);
+  // An order left on this device from an earlier save that didn't reach the Sheet: try once more.
+  const retried = useRef(false);
+  useEffect(() => {
+    if (retried.current || !localOrder || !canEdit || !data) return;
+    retried.current = true;
+    void saveOrder(localOrder);
+  }, [localOrder, canEdit, data, saveOrder]);
+  const reorder = canEdit && sortBy === 'score' && groupBy === 'none' ? {
+    onMove: (id: string, target: { beforeId?: string; afterId?: string }) => void saveOrder(moveTo(fullOrder, id, target)),
+    onReset: () => void saveOrder([]),
+    ranked: rank.size > 0,
+    note: rankNote,
+  } : undefined;
+  const sorted = useMemo(() => sortViews(filtered, sortBy, me, rank), [filtered, sortBy, me, rank]);
   const groups = useMemo(() => groupViews(sorted, groupBy), [sorted, groupBy]);
   const discover = useDiscover(discoverOn || (mapMode === 'area' && !!searchBox), me, miles, data?.data.shops ?? [], searchBox);
   const discoverPlaces = discover.places;
@@ -301,7 +341,7 @@ export function App() {
               <>
                 <FilterBar filters={filters} setFilters={setFilters} options={options} groupBy={groupBy} setGroupBy={setGroupBy}
                   sortBy={sortBy} setSortBy={setSortBy} onNearMe={nearMe} locating={locating} hasLocation={!!me} resultCount={filtered.length} />
-                <CardList groups={groups} me={me} selectedShop={selectedShop} />
+                <CardList groups={groups} me={me} selectedShop={selectedShop} reorder={reorder} />
               </>
             )}
           </div>

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Group } from '../domain/logic';
 import { shopDistance } from '../domain/logic';
 import type { LatLng, SandwichView } from '../domain/types';
@@ -32,10 +33,140 @@ export function Card({ v, me, highlighted }: { v: SandwichView; me: LatLng | nul
   );
 }
 
-export function CardList({ groups, me, selectedShop }: { groups: Group[]; me: LatLng | null; selectedShop: string | null }) {
+export interface Reorder {
+  /** He dropped `id` just before `beforeId`, or after `afterId` at the end of the list. */
+  onMove: (id: string, target: { beforeId?: string; afterId?: string }) => void;
+  onReset: () => void;
+  ranked: boolean;
+  note: string;
+}
+
+interface Drag { id: string; pointer: number; startY: number; dy: number; target: number }
+
+/** Edge of the list (px) where dragging scrolls it. */
+const EDGE = 64;
+
+function scroller(el: Element): Element {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return document.scrollingElement ?? document.documentElement;
+}
+
+/** The score list, which he can put in his own order by dragging each card's handle (owner, score sort only). */
+function RankList({ items, me, selectedShop, reorder }: { items: SandwichView[]; me: LatLng | null; selectedShop: string | null; reorder: Reorder }) {
+  const list = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  const set = (d: Drag | null) => { dragRef.current = d; setDrag(d); };
+
+  // Where a card dropped at pointer y would land: before the first other card whose middle is below it.
+  const targetAt = (y: number, id: string) => {
+    const rows = [...(list.current?.querySelectorAll<HTMLElement>('[data-rank-id]') ?? [])];
+    let i = 0;
+    for (const r of rows) {
+      if (r.dataset.rankId === id) continue;
+      const b = r.getBoundingClientRect();
+      if (y < b.top + b.height / 2) return i;
+      i++;
+    }
+    return i;
+  };
+
+  useEffect(() => {
+    if (!drag) return;
+    let raf = 0;
+    let lastY = drag.startY;
+    const box = list.current ? scroller(list.current) : null;
+    const tick = () => {
+      const d = dragRef.current;
+      if (!d || !box) return;
+      const top = box === document.scrollingElement ? 0 : box.getBoundingClientRect().top;
+      const bottom = box === document.scrollingElement ? window.innerHeight : box.getBoundingClientRect().bottom;
+      const step = lastY < top + EDGE ? -12 : lastY > bottom - EDGE ? 12 : 0;
+      if (step) {
+        box.scrollTop += step;
+        set({ ...d, startY: d.startY - step, dy: lastY - (d.startY - step), target: targetAt(lastY, d.id) });
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const move = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d || e.pointerId !== d.pointer) return;
+      e.preventDefault();
+      lastY = e.clientY;
+      set({ ...d, dy: e.clientY - d.startY, target: targetAt(e.clientY, d.id) });
+    };
+    const up = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d || e.pointerId !== d.pointer) return;
+      set(null);
+      const others = items.filter((v) => v.sandwich.sandwich_id !== d.id);
+      const from = items.findIndex((v) => v.sandwich.sandwich_id === d.id);
+      if (e.type === 'pointercancel' || d.target === from) return;
+      const before = others[d.target];
+      reorder.onMove(d.id, before ? { beforeId: before.sandwich.sandwich_id } : { afterId: others[others.length - 1]?.sandwich.sandwich_id });
+    };
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  }, [drag?.id]); // eslint-disable-line
+
+  const start = (e: PointerEvent, id: string) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const from = items.findIndex((v) => v.sandwich.sandwich_id === id);
+    set({ id, pointer: e.pointerId, startY: e.clientY, dy: 0, target: from });
+  };
+  const nudge = (e: KeyboardEvent, i: number) => {
+    const id = items[i].sandwich.sandwich_id;
+    if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); reorder.onMove(id, { beforeId: items[i - 1].sandwich.sandwich_id }); }
+    if (e.key === 'ArrowDown' && i < items.length - 1) { e.preventDefault(); reorder.onMove(id, { afterId: items[i + 1].sandwich.sandwich_id }); }
+  };
+
+  // While dragging, the other cards show a gap where it will land.
+  const others = drag ? items.filter((v) => v.sandwich.sandwich_id !== drag.id) : [];
+  const gapBefore = drag ? others[drag.target]?.sandwich.sandwich_id ?? '' : '';
+  return (
+    <div class={`cards rank-list${drag ? ' rank-dragging' : ''}`} ref={list}>
+      <p class="rank-hint" data-testid="rank-hint">
+        {reorder.ranked ? 'Your own order. ' : ''}Drag <span aria-hidden="true">⠿</span> to rank them.
+        {reorder.ranked && <> <button type="button" class="link" onClick={reorder.onReset} data-testid="rank-reset">Back to score order</button></>}
+      </p>
+      {reorder.note && <p class="rank-note" role="status">{reorder.note}</p>}
+      {items.map((v, i) => {
+        const id = v.sandwich.sandwich_id;
+        const dragging = drag?.id === id;
+        return (
+          <div key={id} data-rank-id={id} data-testid="rank-row"
+            class={`rank-row${dragging ? ' rank-row-drag' : ''}${gapBefore === id ? ' rank-gap' : ''}${drag && !dragging && !gapBefore && i === items.length - 1 ? ' rank-gap-end' : ''}`}
+            style={dragging ? { transform: `translateY(${drag.dy}px)` } : undefined}>
+            <button type="button" class="rank-handle" aria-label={`Move ${v.shop?.name ?? 'Homemade'} ${v.sandwich.name} (arrow keys)`}
+              onPointerDown={(e) => start(e as unknown as PointerEvent, id)} onKeyDown={(e) => nudge(e as unknown as KeyboardEvent, i)}
+              data-testid="rank-handle">⠿</button>
+            <Card v={v} me={me} highlighted={v.shop?.shop_id === selectedShop} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function CardList({ groups, me, selectedShop, reorder }: {
+  groups: Group[]; me: LatLng | null; selectedShop: string | null; reorder?: Reorder;
+}) {
   if (!groups.length || groups.every((g) => !g.items.length)) {
     return <p class="empty">No sandwiches match these filters.</p>;
   }
+  if (reorder && groups.length === 1) return <RankList items={groups[0].items} me={me} selectedShop={selectedShop} reorder={reorder} />;
   return (
     <div class="cards">
       {groups.map((g) => (

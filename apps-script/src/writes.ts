@@ -54,6 +54,22 @@ export function saveShop(t: Tables, input: ShopInput, defaults: { status: 'visit
   return shopId;
 }
 
+/**
+ * Save his own order for the score list: `order` lists sandwich ids top first. Every other sandwich loses its
+ * rank, so an empty list puts everything back in score order.
+ */
+export function saveRanking(t: Tables, order: unknown): number {
+  if (!Array.isArray(order) || order.some((id) => typeof id !== 'string')) throw new InputError('order must be a list of sandwich ids');
+  const known = ids(t, 'Sandwiches', 'sandwich_id');
+  const knownSet = new Set(known);
+  const unknown = order.find((id) => !knownSet.has(id));
+  if (unknown) throw new InputError(`Unknown sandwich ${unknown}`);
+  if (new Set(order).size !== order.length) throw new InputError('A sandwich is listed twice');
+  const rank = new Map((order as string[]).map((id, i) => [id, i + 1]));
+  upsert(t.Sandwiches, 'Sandwiches', known.map((id) => ({ sandwich_id: id, rank: rank.get(id) ?? '' })));
+  return rank.size;
+}
+
 /** Log or edit a visit, creating the shop and sandwich if needed (R26, R28). */
 export function saveVisit(t: Tables, input: SaveVisitInput): SaveVisitResult {
   const s = input.sandwich ?? {};

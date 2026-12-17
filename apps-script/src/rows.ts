@@ -69,6 +69,7 @@ export function toSandwich(r: Row): Sandwich {
     meat: str(r.meat),
     compare_to: str(r.compare_to).split(',').map((s) => s.trim()).filter(Boolean),
     compare_text: str(r.compare_text),
+    rank: num(r.rank),
   };
 }
 

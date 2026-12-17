@@ -1,6 +1,6 @@
 import type { GeocodeResult, WriteRequest } from '../../web/src/domain/api-types';
 import { AuthError, checkClaims, type AuthConfig, type TokenClaims } from './auth';
-import { InputError, saveShop, saveVisit } from './writes';
+import { InputError, saveRanking, saveShop, saveVisit } from './writes';
 import { readDataset, type Tables } from './store';
 
 export const API_VERSION = 1;
@@ -46,6 +46,8 @@ export function handlePost(raw: string, tables: Tables, deps: PostDeps): ApiResp
         return { ok: true, ...deps.withLock(() => saveVisit(tables, body.data)) };
       case 'saveShop':
         return { ok: true, shop_id: deps.withLock(() => saveShop(tables, body.data)) };
+      case 'saveRanking':
+        return { ok: true, ranked: deps.withLock(() => saveRanking(tables, body.data?.order)) };
       case 'uploadPhoto': {
         const { mime_type, base64 } = body.data ?? ({} as { mime_type: string; base64: string });
         if (!/^image\/(jpeg|png|webp|heic)$/.test(mime_type ?? '')) throw new InputError('Unsupported photo type');
