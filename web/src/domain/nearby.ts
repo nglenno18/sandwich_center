@@ -1,4 +1,4 @@
-import { otherShopsInArea, type AreaBoundary, type AreaGeometry, type OtherShop, type Ring } from './area';
+import { otherShopsInArea, type AreaBoundary, type AreaGeometry, type Bbox, type OtherShop, type Ring } from './area';
 import { distanceKm } from './logic';
 import type { LatLng, Shop } from './types';
 
@@ -47,6 +47,34 @@ export function newPlacesNear(found: OtherShop[], me: LatLng, miles: number, kno
     .map((o) => ({ ...o, km: distanceKm(me, o) }))
     .filter((o) => o.km <= km)
     .sort((a, b) => a.km - b.km || a.name.localeCompare(b.name));
+}
+
+/** The map's visible rectangle as a search area ("Search this area"). */
+export function boxGeometry(b: Bbox): AreaGeometry {
+  return { type: 'Polygon', coordinates: [[[b.west, b.south], [b.east, b.south], [b.east, b.north], [b.west, b.north], [b.west, b.south]]] };
+}
+
+export function boxCenter(b: Bbox): LatLng {
+  return { lat: (b.south + b.north) / 2, lng: (b.west + b.east) / 2 };
+}
+
+const inBox = (b: Bbox, p: LatLng) => p.lat >= b.south && p.lat <= b.north && p.lng >= b.west && p.lng <= b.east;
+
+/** Local places in the map view that he hasn't eaten at or saved, nearest to him (or to the view's middle) first. */
+export function newPlacesInBox(found: OtherShop[], box: Bbox, from: LatLng | null, known: Shop[]): NewPlace[] {
+  const origin = from ?? boxCenter(box);
+  return otherShopsInArea(found.filter((o) => !o.chain), boxGeometry(box), known)
+    .map((o) => ({ ...o, km: distanceKm(origin, o) }))
+    .sort((a, b) => a.km - b.km || a.name.localeCompare(b.name));
+}
+
+/** His want-to-try shops in the map view. */
+export function wishlistInBox(shops: Shop[], box: Bbox, from: LatLng | null): { shop: Shop; km: number }[] {
+  const origin = from ?? boxCenter(box);
+  return shops
+    .filter((s) => s.status === 'wishlist' && s.lat != null && s.lng != null && inBox(box, { lat: s.lat, lng: s.lng }))
+    .map((shop) => ({ shop, km: distanceKm(origin, { lat: shop.lat!, lng: shop.lng! }) }))
+    .sort((a, b) => a.km - b.km);
 }
 
 /** A random pick, never the same one twice in a row when there is a choice. */

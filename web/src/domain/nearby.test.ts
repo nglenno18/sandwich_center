@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OtherShop } from './area';
-import { newPlacesNear, pickOne, searchArea, snapCenter, wishlistNear } from './nearby';
+import { newPlacesInBox, newPlacesNear, pickOne, searchArea, snapCenter, wishlistNear } from './nearby';
 import type { Shop } from './types';
 
 const me = { lat: 41.9, lng: -87.67 };
@@ -53,5 +53,22 @@ describe('wishlistNear', () => {
   it('keeps only want-to-try shops inside the radius', () => {
     const shops = [shop('Near Wish', 41.905, -87.67, 'wishlist'), shop('Far Wish', 41.99, -87.67, 'wishlist'), shop('Eaten', 41.9, -87.67)];
     expect(wishlistNear(shops, me, 1).map((s) => s.shop.name)).toEqual(['Near Wish']);
+  });
+});
+
+describe('search this area', () => {
+  const box = { south: 41.89, west: -87.67, north: 41.91, east: -87.65 };
+  const found = [
+    { id: 'n/1', name: 'In View Deli', lat: 41.9, lng: -87.66, kind: 'Deli', address: '', website: '' },
+    { id: 'n/2', name: 'Outside Subs', lat: 41.95, lng: -87.66, kind: 'Sandwiches', address: '', website: '' },
+    { id: 'n/3', name: 'Chain Sub', lat: 41.9, lng: -87.661, kind: 'Sandwiches', address: '', website: '', chain: true },
+  ];
+  it('keeps only local places inside the map view, nearest to him first', () => {
+    const got = newPlacesInBox(found, box, { lat: 41.9, lng: -87.66 }, []);
+    expect(got.map((o) => o.name)).toEqual(['In View Deli']);
+    expect(got[0].km).toBeCloseTo(0, 3);
+  });
+  it('measures from the middle of the view when his location is off', () => {
+    expect(newPlacesInBox(found, box, null, [])[0].km).toBeCloseTo(0, 3);
   });
 });

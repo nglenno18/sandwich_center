@@ -385,3 +385,36 @@ test('Areas mode shows on the map that new shops are loading', async ({ page }) 
   await expect(page.getByTestId('area-busy')).toHaveCount(0);
   await expect(page.getByTestId('area-map-status')).toContainText('1 new in West Town');
 });
+
+test('after moving the map, "Search this area" looks in the map view (New and Areas)', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
+  const drag = async () => {
+    const box = (await page.getByTestId('map').boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 40, y + 30, { steps: 5 });
+    await page.mouse.up();
+  };
+  await page.getByTestId('discover-toggle').click();
+  await expect(page.getByTestId('discover-status')).toContainText('within 1 mi');
+  await expect(page.getByTestId('search-here')).toHaveCount(0);
+  await drag();
+  await page.getByTestId('search-here').click();
+  await expect(page.getByTestId('search-here')).toHaveCount(0);
+  await expect(page.getByTestId('discover-status')).toContainText('in this map view');
+  await expect(page.getByTestId('discover-item').first()).toBeVisible();
+  await page.getByTestId('back-to-circle').click();
+  await expect(page.getByTestId('discover-status')).toContainText('within 1 mi');
+  // Areas mode too.
+  await page.getByTestId('mode-area').click();
+  await page.getByTestId('area-pills').getByRole('tab', { name: 'West Town' }).click();
+  await expect(page.getByTestId('area-new')).toHaveCount(1);
+  await page.waitForTimeout(500);
+  await drag();
+  await page.getByTestId('search-here').click();
+  await expect(page.getByTestId('area-contents')).toContainText('New in this map view');
+  await page.getByTestId('back-to-area').click();
+  await expect(page.getByTestId('area-contents')).toContainText('New here');
+});

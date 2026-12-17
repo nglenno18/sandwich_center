@@ -3,7 +3,7 @@ import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Pin } from '../domain/logic';
 import type { NewPlace } from '../domain/nearby';
-import type { AreaBoundary } from '../domain/area';
+import type { AreaBoundary, Bbox } from '../domain/area';
 import type { LatLng } from '../domain/types';
 import { otherPopup } from './AreaMap';
 import { addBasemap } from './basemap';
@@ -49,9 +49,11 @@ interface Props {
   outline?: AreaBoundary | null;
   /** Adds a new place to his want-to-try list; when given, new-place popups get a "Want to try" button. */
   onSaveNew?: (o: NewPlace) => Promise<void>;
+  /** Called with the visible area after he pans or zooms the map himself (not when the app moves it). */
+  onUserMove?: (b: Bbox) => void;
 }
 
-export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -86,6 +88,8 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
   meRef.current = me;
   const clearRef = useRef(onClear);
   clearRef.current = onClear;
+  const userMoveRef = useRef(onUserMove);
+  userMoveRef.current = onUserMove;
 
   useEffect(() => {
     if (!el.current || map.current) return;
@@ -95,6 +99,20 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     layer.current = L.layerGroup().addTo(m);
     m.on('click', () => clearRef.current?.());
     m.on('zoomend moveend', () => updateLabelsRef.current());
+    // Tell "Search this area" when he moved the map himself: a drag, a wheel or pinch zoom, or the zoom buttons.
+    let byHand = false;
+    const mark = () => { byHand = true; };
+    m.on('dragstart', mark);
+    const box = m.getContainer();
+    box.addEventListener('wheel', mark, { passive: true });
+    box.addEventListener('touchstart', (e) => { if (e.touches.length > 1) mark(); }, { passive: true });
+    box.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.leaflet-control-zoom')) mark(); }, true);
+    m.on('moveend', () => {
+      if (!byHand) return;
+      byHand = false;
+      const b = m.getBounds();
+      userMoveRef.current?.({ south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() });
+    });
     if (locateRef.current) {
       const Locate = L.Control.extend({
         onAdd() {
