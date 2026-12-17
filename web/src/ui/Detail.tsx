@@ -24,7 +24,7 @@ function ShopOnPhoto({ shop, others }: { shop: Shop; others: SandwichView[] }) {
   return (
     <a class="shop-on-photo" href={href({ name: 'shop', id: shop.shop_id })} data-testid="also-tried"
       aria-label={`${shop.name} shop page: ${others.length > 0 ? `also tried here: ${others.map((o) => o.sandwich.name).join(', ')}` : note}`}>
-      <span class="sop-text"><strong>See {shop.name}</strong><span>{note}</span></span>
+      <span class="sop-text"><strong>{shop.name.length > 16 ? 'See store page' : `See ${shop.name}`}</strong><span>{note}</span></span>
       <span class="sop-arrow" aria-hidden="true">→</span>
     </a>
   );
