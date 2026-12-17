@@ -4,6 +4,7 @@
  */
 import { handleGet, handlePost } from './api';
 import type { GeocodeResult } from '../../web/src/domain/api-types';
+import type { PlacePhoto } from '../../web/src/domain/types';
 import type { TokenClaims } from './auth';
 import { runImport } from './importer';
 import { TABS, TEXT_COLUMNS, type TabName } from './schema';
@@ -49,9 +50,52 @@ export function json(body: unknown): GoogleAppsScript.Content.TextOutput {
   return ContentService.createTextOutput(JSON.stringify(body)).setMimeType(ContentService.MimeType.JSON);
 }
 
+function withLock<T>(fn: () => T): T {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** How many storefront photos to keep per shop. */
+const PLACE_PHOTOS = 4;
+
+interface PlacesSearch {
+  places?: { id: string; photos?: { name: string; authorAttributions?: { displayName?: string; uri?: string }[] }[] }[];
+  error?: { message: string };
+}
+
+/** Find the shop with Places API (New) text search, then copy its first few photos into the photos folder. */
+function placePhotosFinder(key: string) {
+  return (q: { name: string; address: string; lat: number | null; lng: number | null }): PlacePhoto[] => {
+    const body: Record<string, unknown> = { textQuery: [q.name, q.address].filter(Boolean).join(', '), maxResultCount: 1 };
+    if (q.lat != null && q.lng != null) body.locationBias = { circle: { center: { latitude: q.lat, longitude: q.lng }, radius: 1000 } };
+    const res = UrlFetchApp.fetch('https://places.googleapis.com/v1/places:searchText', {
+      method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true,
+      headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.id,places.photos' },
+    });
+    const out = JSON.parse(res.getContentText() || '{}') as PlacesSearch;
+    if (res.getResponseCode() !== 200) throw new Error(`Google Places: ${out.error?.message ?? res.getResponseCode()}`);
+    const place = out.places?.[0];
+    if (!place) return [];
+    return (place.photos ?? []).slice(0, PLACE_PHOTOS).flatMap((p, i) => {
+      const img = UrlFetchApp.fetch(`https://places.googleapis.com/v1/${p.name}/media?maxWidthPx=1200&key=${encodeURIComponent(key)}`, { muteHttpExceptions: true });
+      if (img.getResponseCode() !== 200) return [];
+      const file = photosFolder().createFile(img.getBlob().setName(`place-${place.id}-${i + 1}.jpg`));
+      shareByLink(file);
+      const a = p.authorAttributions?.[0];
+      return [{ id: file.getId(), by: a?.displayName ?? '', by_uri: a?.uri ?? '' }];
+    });
+  };
+}
+
 export function doGet(e: GoogleAppsScript.Events.DoGet) {
   try {
-    return json(handleGet((e && e.parameter) || {}, tables()));
+    const key = PropertiesService.getScriptProperties().getProperty('PLACES_API_KEY');
+    return json(handleGet((e && e.parameter) || {}, tables(), { findPlacePhotos: key ? placePhotosFinder(key) : null, withLock }));
   } catch (err) {
     return json({ ok: false, error: String(err) });
   }
@@ -199,15 +243,7 @@ export function doPost(e: GoogleAppsScript.Events.DoPost) {
       fetchClaims,
       savePhoto,
       geocode: geocodeFull,
-      withLock: (fn) => {
-        const lock = LockService.getScriptLock();
-        lock.waitLock(20000);
-        try {
-          return fn();
-        } finally {
-          lock.releaseLock();
-        }
-      },
+      withLock,
     }));
   } catch (err) {
     console.error(err);

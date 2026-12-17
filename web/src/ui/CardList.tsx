@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Group } from '../domain/logic';
 import { shopDistance } from '../domain/logic';
 import type { LatLng, SandwichView } from '../domain/types';
@@ -39,6 +39,8 @@ export interface Reorder {
   onReset: () => void;
   ranked: boolean;
   note: string;
+  /** Cards moved this session: list position before and after (1 = top). */
+  moves: Map<string, { from: number; to: number }>;
 }
 
 interface Drag { id: string; pointer: number; startY: number; dy: number; target: number }
@@ -52,6 +54,15 @@ function scroller(el: Element): Element {
     if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
   }
   return document.scrollingElement ?? document.documentElement;
+}
+
+function MoveBadge({ from, to }: { from: number; to: number }) {
+  const up = from > to;
+  return (
+    <span class={`move-badge ${up ? 'move-up' : 'move-down'}`} data-testid="move-badge" title={`Was #${from}, now #${to}`}>
+      #{from} → #{to} <strong>{up ? '▲' : '▼'}{Math.abs(from - to)}</strong>
+    </span>
+  );
 }
 
 /** The score list, which he can put in his own order by dragging each card's handle (owner, score sort only). */
@@ -74,7 +85,8 @@ function RankList({ items, me, selectedShop, reorder }: { items: SandwichView[];
     return i;
   };
 
-  useEffect(() => {
+  // Layout effect: the listeners must be on before the next pointer event, or a quick flick could be missed.
+  useLayoutEffect(() => {
     if (!drag) return;
     let raf = 0;
     let lastY = drag.startY;
@@ -153,6 +165,7 @@ function RankList({ items, me, selectedShop, reorder }: { items: SandwichView[];
               onPointerDown={(e) => start(e as unknown as PointerEvent, id)} onKeyDown={(e) => nudge(e as unknown as KeyboardEvent, i)}
               data-testid="rank-handle">⠿</button>
             <Card v={v} me={me} highlighted={v.shop?.shop_id === selectedShop} />
+            {reorder.moves.has(id) && <MoveBadge {...reorder.moves.get(id)!} />}
           </div>
         );
       })}

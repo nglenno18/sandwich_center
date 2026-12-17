@@ -1,4 +1,4 @@
-import type { Dataset } from '../domain/types';
+import type { Dataset, PlacePhoto } from '../domain/types';
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? '';
 const CACHE_KEY = 'sandwich-log:data:v1';
@@ -62,4 +62,14 @@ export async function loadDataset(
   } catch (e) {
     onError(e as Error);
   }
+}
+
+/** A shop's storefront photos (looked up on Google by the Apps Script the first time). Rejects if it can't get them. */
+export async function fetchShopPhotos(shopId: string, url = API_URL, fetchFn: typeof fetch = fetch): Promise<PlacePhoto[]> {
+  if (!url) throw new Error('VITE_API_URL is not set');
+  const res = await fetchFn(`${url}${url.includes('?') ? '&' : '?'}action=shopPhotos&shop_id=${encodeURIComponent(shopId)}`, { redirect: 'follow' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const b = (await res.json()) as { ok?: boolean; error?: string; photos?: PlacePhoto[] };
+  if (!b.ok || !Array.isArray(b.photos)) throw new Error(b.error ?? 'No photos');
+  return b.photos;
 }

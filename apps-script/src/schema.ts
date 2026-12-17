@@ -1,7 +1,7 @@
 /** Sheet tab layouts. Row 1 of each tab holds these headers; columns are found by header name. */
 export const TABS = {
   Shops: ['shop_id', 'name', 'status', 'address', 'lat', 'lng', 'geography', 'area_type', 'chain', 'chain_override',
-    'location_confirmed', 'wishlist_note'],
+    'location_confirmed', 'wishlist_note', 'place_photos'],
   Sandwiches: ['sandwich_id', 'shop_id', 'name', 'homemade', 'description', 'shape', 'prep', 'bread', 'meat',
     'compare_to', 'compare_text', 'rank'],
   Visits: ['visit_id', 'sandwich_id', 'date', 'date_quality', 'overall', 'bread_score', 'fillings_score', 'value_score',
@@ -18,4 +18,4 @@ export const ID_COLUMN: Record<Exclude<TabName, 'Lists'>, string> = {
 };
 
 /** Columns stored as plain text so Sheets doesn't turn them into dates or numbers. */
-export const TEXT_COLUMNS = ['date', 'shop_id', 'sandwich_id', 'visit_id', 'photo_id', 'compare_to'];
+export const TEXT_COLUMNS = ['date', 'shop_id', 'sandwich_id', 'visit_id', 'photo_id', 'compare_to', 'place_photos'];

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { API, mockApi } from './helpers';
+import { fixture } from '../../src/domain/fixtures';
 
 test.beforeEach(async ({ page }) => {
   await mockApi(page);
@@ -79,7 +80,7 @@ test('detail shows visits, trend and compare links (R18, R20, R21)', async ({ pa
 
 test('"also tried here" opens the shop page with every sandwich from that shop', async ({ page }) => {
   await page.goto('/#/s/rs-turkey');
-  await expect(page.getByText('Also tried here: Italian')).toBeVisible();
+  await expect(page.getByTestId('also-tried')).toContainText('Also tried here: Italian');
   await page.getByTestId('also-tried').click();
   await expect(page).toHaveURL(/#\/shop\/red-star$/);
   await expect(page.getByRole('heading', { name: 'Red Star', level: 1 })).toBeVisible();
@@ -443,4 +444,39 @@ test('shop and sandwich pages show how far away they are', async ({ page, contex
   await expect(page.getByTestId('shop-away')).toHaveText(/^0\.\d mi away$/);
   await page.goto('/#/s/rs-italian');
   await expect(page.getByTestId('sandwich-away')).toHaveText(/mi away$/);
+});
+
+test('a shop page leads with Google storefront photos and shows your sandwich photos underneath', async ({ page }) => {
+  const data = { ok: true, ...fixture, visits: fixture.visits.map((v) => (v.visit_id === 'rs-italian-1' ? { ...v, photo_id: 'my-italian' } : v)) };
+  const asked: string[] = [];
+  await page.unroute(`${API}**`);
+  await page.route(`${API}**`, (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('action') === 'shopPhotos') {
+      asked.push(url.searchParams.get('shop_id') ?? '');
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, photos: [
+        { id: 'front-1', by: 'Pat Q', by_uri: 'https://maps.google.com/contrib/1' }, { id: 'front-2', by: 'Pat Q', by_uri: '' }, { id: 'front-3', by: 'Sam', by_uri: '' }] }) });
+    }
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
+  });
+  await page.goto('/#/shop/red-star');
+  await page.reload(); // the hash change alone keeps the data already loaded
+  const top = page.getByTestId('shop-photos');
+  await expect(top.locator('img').first()).toHaveAttribute('src', /front-1/);
+  await expect(top.locator('img')).toHaveCount(3);
+  await expect(page.getByTestId('photo-credit')).toHaveText('Photos from Google by Pat Q, Sam');
+  await expect(page.getByTestId('my-photos').locator('img')).toHaveAttribute('src', /my-italian/);
+  await expect(page.getByTestId('my-photos')).toContainText('Italian');
+  expect(asked).toContain('red-star');
+});
+
+test('a shop page falls back to your sandwich photos when Google has none', async ({ page }) => {
+  const data = { ok: true, ...fixture, visits: fixture.visits.map((v) => (v.visit_id === 'rs-italian-1' ? { ...v, photo_id: 'my-italian' } : v)) };
+  await page.unroute(`${API}**`);
+  await page.route(`${API}**`, (route) => route.fulfill({ contentType: 'application/json',
+    body: JSON.stringify(route.request().url().includes('shopPhotos') ? { ok: true, photos: [], enabled: false } : data) }));
+  await page.goto('/#/shop/red-star');
+  await page.reload(); // the hash change alone keeps the data already loaded
+  await expect(page.getByTestId('shop-photos').locator('img').first()).toHaveAttribute('src', /my-italian/);
+  await expect(page.getByTestId('my-photos')).toHaveCount(0);
 });

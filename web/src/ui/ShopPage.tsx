@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { fetchPlaceDetails } from '../data/osm';
+import { fetchShopPhotos } from '../data/api';
 import { predictShopScore } from '../domain/predict';
 import { GuessBadge } from './RatingInfo';
 import { formatHours, siteLabel, telHref, type PlaceDetails } from '../domain/place';
 import type { GeocodeResult, ShopInput } from '../domain/api-types';
 import { shopSummary } from '../domain/edit';
 import { mapPins, sortViews } from '../domain/logic';
-import type { LatLng, Shop, SandwichView } from '../domain/types';
+import type { LatLng, PlacePhoto, Shop, SandwichView } from '../domain/types';
 import { CardList } from './CardList';
 import { awayFrom, directionsTo, directionsUrl, photoUrl, scoreColor } from './format';
 import { MapView } from './MapView';
@@ -58,6 +59,19 @@ function usePlaceDetails(shop: Shop): Details {
   return d;
 }
 
+/** The shop's storefront photos from Google: from the data if it has them, else asked for once. Null until known. */
+function usePlacePhotos(shop: Shop): PlacePhoto[] | null {
+  const [photos, setPhotos] = useState<PlacePhoto[] | null>(shop.place_photos ?? null);
+  useEffect(() => {
+    if (shop.place_photos) { setPhotos(shop.place_photos); return; }
+    setPhotos(null);
+    let live = true;
+    fetchShopPhotos(shop.shop_id).then((p) => live && setPhotos(p), () => {});
+    return () => { live = false; };
+  }, [shop.shop_id, shop.place_photos]);
+  return photos;
+}
+
 /** Your own sandwich photos from this shop, newest first, each with the sandwich it shows. */
 function shopPhotos(views: SandwichView[]) {
   return views
@@ -81,6 +95,8 @@ export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode, me }:
   const items = useMemo(() => sortViews(views, 'score'), [views]);
   const pins = useMemo(() => mapPins([shop], views), [shop, views]);
   const photos = useMemo(() => shopPhotos(views).slice(0, 5), [views]);
+  const mine = useMemo(() => shopPhotos(views), [views]);
+  const storefront = usePlacePhotos(shop) ?? [];
   const details = usePlaceDetails(shop);
   const guess = useMemo(() => predictShopScore(shop, all), [shop, all]);
   const place = details.state === 'done' ? details.value : null;
@@ -98,7 +114,33 @@ export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode, me }:
     <section class="page shop-page" data-testid="shop-page">
       <a class="back" href={href({ name: 'home' })}>← All sandwiches</a>
 
-      {photos.length > 0 && (
+      {storefront.length > 0 ? (
+        <>
+          <div class={`shop-photos shop-photos-${Math.min(storefront.length, 3)}`} data-testid="shop-photos">
+            {storefront.slice(0, 3).map((p, i) => (
+              <a key={p.id} href={photoUrl(p.id, 1600)} target="_blank" rel="noopener noreferrer" class={i === 0 ? 'shop-photo-main' : 'shop-photo'}>
+                <img src={photoUrl(p.id, i === 0 ? 900 : 400)} alt={`${shop.name}${i === 0 ? '' : ` photo ${i + 1}`}`} />
+              </a>
+            ))}
+          </div>
+          <p class="photo-credit" data-testid="photo-credit">
+            Photos from Google{storefront.some((p) => p.by) ? ' by ' : ''}
+            {[...new Map(storefront.filter((p) => p.by).map((p) => [p.by, p])).values()].map((p, i) => (
+              <span key={p.by}>{i > 0 && ', '}{p.by_uri ? <a href={p.by_uri} target="_blank" rel="noopener noreferrer">{p.by}</a> : p.by}</span>
+            ))}
+          </p>
+          {mine.length > 0 && (
+            <div class="my-photos" data-testid="my-photos" aria-label="Your sandwich photos">
+              {mine.map((p) => (
+                <a key={p.photo} href={href({ name: 'sandwich', id: p.v.sandwich.sandwich_id })} class="my-photo">
+                  <img src={photoUrl(p.photo, 300)} alt={p.v.sandwich.name} loading="lazy" />
+                  <span>{p.v.sandwich.name}</span>
+                </a>
+              ))}
+            </div>
+          )}
+        </>
+      ) : photos.length > 0 && (
         <div class={`shop-photos shop-photos-${Math.min(photos.length, 3)}`} data-testid="shop-photos">
           {photos.slice(0, 3).map((p, i) => (
             <a key={p.photo} href={href({ name: 'sandwich', id: p.v.sandwich.sandwich_id })} class={i === 0 ? 'shop-photo-main' : 'shop-photo'}>
