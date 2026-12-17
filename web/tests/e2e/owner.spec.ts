@@ -251,13 +251,18 @@ test('owner drags a sandwich to rank it in the score list, and it saves to the S
   await expect.poll(order).toEqual(['rs-italian', 'pb-wreck', 'jp-club', 'rs-turkey']);
   await expect.poll(() => posts.find((p) => p.action === 'saveRanking')?.data.order).toEqual(['rs-italian', 'pb-wreck', 'jp-club', 'home-blt', 'rs-turkey']);
   await expect(page.getByTestId('rank-hint')).toContainText('Your own order');
+  // A before/after marker on the card he moved: 4th to 2nd.
+  await expect(page.getByTestId('move-badge')).toHaveCount(1);
+  await expect(rows.nth(1).getByTestId('move-badge')).toHaveText('#4 → #2 ▲2');
 
   // The arrow keys move it too, and "Back to score order" clears the ranking.
   await rows.nth(1).getByTestId('rank-handle').press('ArrowDown');
   await expect.poll(order).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
   expect(posts.at(-1)?.data.order).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'home-blt', 'rs-turkey']);
+  await expect(rows.nth(2).getByTestId('move-badge')).toHaveText('#4 → #3 ▲1');
   await page.getByTestId('rank-reset').click();
   await expect.poll(() => posts.at(-1)?.data.order).toEqual([]);
+  await expect(page.getByTestId('move-badge')).toHaveCount(0);
   await expect.poll(order).toEqual(['rs-italian', 'jp-club', 'rs-turkey', 'pb-wreck']);
 });
 
@@ -267,6 +272,9 @@ test('the ranking stays on this device when the Sheet cannot take it yet', async
   const rows = page.getByTestId('rank-row');
   await rows.nth(3).getByTestId('rank-handle').press('ArrowUp');
   await expect(page.getByRole('status')).toContainText('this device only');
+  await expect(page.getByTestId('move-badge')).toHaveText('#4 → #3 ▲1');
   await page.reload();
+  await expect(rows).toHaveCount(4);
+  await expect(page.getByTestId('move-badge')).toHaveCount(0);
   await expect.poll(() => rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rankId))).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
 });

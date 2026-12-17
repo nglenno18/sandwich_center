@@ -464,3 +464,7 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .shop-teaser-body strong { font-size: 1.05rem; }
 .shop-teaser-others { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shop-teaser-cta { color: var(--accent); font-weight: 600; margin-top: 0.15rem; }
+.move-badge { position: absolute; right: 0.6rem; top: 3rem; font-size: 0.75rem; padding: 0.1rem 0.45rem; border-radius: 999px; pointer-events: none;
+  font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+.move-up { background: #e3f4e6; color: #1d6b32; }
+.move-down { background: #fde8e6; color: #9c2a1e; }
