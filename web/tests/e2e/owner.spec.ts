@@ -121,6 +121,9 @@ test('owner saves a new nearby spot to want-to-try, with its area from the addre
     data: { name: 'Bari Foods', status: 'wishlist', chain: 'local', lat: 41.9, lng: -87.66, address: '1120 W Grand Ave', geography: 'West Town', area_type: 'chicago' },
   });
   expect(posts.find((p) => p.action === 'geocode')).toMatchObject({ data: { query: '41.9,-87.66' } });
+  // It stays in the list, now marked as a want-to-try.
+  await expect(page.getByTestId('discover-saved')).toContainText('Bari Foods');
+  await expect(page.getByTestId('discover-saved').getByTestId('discover-wish-tag')).toBeVisible();
 });
 
 test('owner edits sandwich details and adds a photo to a visit', async ({ page }) => {

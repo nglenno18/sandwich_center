@@ -25,6 +25,9 @@ export interface OtherShop {
   address: string;
   website: string;
   chain?: boolean; // a chain (brand tag or a known chain name), kept apart from local shops
+  hours?: string; // OpenStreetMap opening_hours, as written there
+  phone?: string;
+  cuisine?: string; // e.g. "sandwich;deli"
 }
 
 const polygons = (g: AreaGeometry): Ring[][] => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates);
@@ -183,6 +186,9 @@ export function parseOverpass(json: { elements?: OverpassElement[] }): OtherShop
       id: `${e.type}/${e.id}`, name: tags.name, lat, lng, kind: describe(tags),
       address: street, website: tags.website ?? tags['contact:website'] ?? '',
       ...(chain ? { chain: true } : {}),
+      ...(tags.opening_hours ? { hours: tags.opening_hours } : {}),
+      ...(tags.phone ?? tags['contact:phone'] ? { phone: tags.phone ?? tags['contact:phone'] } : {}),
+      ...(tags.cuisine ? { cuisine: tags.cuisine } : {}),
     });
   }
   return out;

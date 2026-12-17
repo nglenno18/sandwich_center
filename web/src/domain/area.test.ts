@@ -73,9 +73,9 @@ describe('other sandwich shops', () => {
     });
     expect(parsed).toEqual([
       { id: 'node/1', name: 'Bari Foods', lat: 41.9, lng: -87.66, kind: 'Deli', address: '1120 West Grand Avenue', website: '' },
-      { id: 'way/2', name: 'Banh Mi Spot', lat: 41.901, lng: -87.661, kind: 'Bánh mì', address: '', website: '' },
-      { id: 'node/4', name: 'Sub Hub', lat: 41.9, lng: -87.66, kind: 'Sandwiches', address: '', website: '', chain: true },
-      { id: 'node/5', name: "Jimmy John's", lat: 41.9, lng: -87.66, kind: 'Sandwiches', address: '', website: '', chain: true },
+      { id: 'way/2', name: 'Banh Mi Spot', lat: 41.901, lng: -87.661, kind: 'Bánh mì', address: '', website: '', cuisine: 'vietnamese;banh_mi' },
+      { id: 'node/4', name: 'Sub Hub', lat: 41.9, lng: -87.66, kind: 'Sandwiches', address: '', website: '', chain: true, cuisine: 'sandwich' },
+      { id: 'node/5', name: "Jimmy John's", lat: 41.9, lng: -87.66, kind: 'Sandwiches', address: '', website: '', chain: true, cuisine: 'sandwich' },
     ]); // branded and known chains are kept, marked as chains
   });
   it('keeps real sandwich places and drops cafés and diners that only list sandwiches', () => {

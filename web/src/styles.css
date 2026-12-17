@@ -413,3 +413,13 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .new-sort-row { display: flex; justify-content: flex-end; margin: 0.25rem 0; }
 .area-new-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .new-sort select { margin-left: 0.35rem; }
+/* New spots: one list with want-to-trys; tap a spot to expand its details */
+.discover-item { flex-direction: column; align-items: stretch; }
+.discover-item-row { display: flex; align-items: center; gap: 0.6rem; }
+.discover-item-wish { background: rgba(26,115,232,0.05); }
+.wish-tag { font-size: 0.8rem; font-weight: 600; color: #1a73e8; white-space: nowrap; }
+.discover-details { margin: 0.5rem 0 0.25rem 0; padding-top: 0.5rem; border-top: 1px dashed var(--line); cursor: default; }
+.discover-details dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.75rem; margin: 0.5rem 0; font-size: 0.9rem; }
+.discover-details dt { color: var(--muted); }
+.discover-details dd { margin: 0; overflow-wrap: anywhere; }
+.discover-detail-links { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
