@@ -72,6 +72,18 @@ export function App() {
     );
   }, []);
   const nearMe = useCallback(() => locate(true), [locate]);
+  // Show his blue dot from the start: look him up quietly on open, unless he has turned location off for the site.
+  useEffect(() => {
+    if (!navigator.geolocation) return;
+    const quiet = () => navigator.geolocation.getCurrentPosition(
+      (pos) => setMe((cur) => cur ?? { lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      () => {},
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
+    );
+    if (navigator.permissions?.query) {
+      navigator.permissions.query({ name: 'geolocation' as PermissionName }).then((st) => { if (st.state !== 'denied') quiet(); }, quiet);
+    } else quiet();
+  }, []);
   const locateOnMap = useCallback(() => locate(false), [locate]);
 
   const write = useCallback(async <T,>(req: WriteRequest): Promise<T> => {
@@ -206,12 +218,12 @@ export function App() {
       {!data && !error && <p class="loading">Loading sandwiches…</p>}
       {data && route.name === 'sandwich' && (() => {
         const v = views.find((x) => x.sandwich.sandwich_id === route.id);
-        return v ? <Detail v={v} all={views} canEdit={canEdit} auth={auth} /> : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
+        return v ? <Detail v={v} all={views} canEdit={canEdit} auth={auth} me={me} /> : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
       })()}
       {data && route.name === 'shop' && (() => {
         const shop = data.data.shops.find((x) => x.shop_id === route.id);
         return shop
-          ? <ShopPage key={shop.shop_id} shop={shop} views={shopSandwiches(views, shop.shop_id)} all={views} canEdit={canEdit} onSaveShop={addShop} geocode={writer.geocode} />
+          ? <ShopPage key={shop.shop_id} shop={shop} views={shopSandwiches(views, shop.shop_id)} all={views} canEdit={canEdit} onSaveShop={addShop} geocode={writer.geocode} me={me} />
           : <p class="empty">Shop not found. <a href="#/">Back</a></p>;
       })()}
       {data && canEdit && route.name === 'editSandwich' && (() => {

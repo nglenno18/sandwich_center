@@ -37,7 +37,7 @@ export function RatingPopup({ p, name, tried, onClose }: { p: Prediction | null;
         ) : (
           <>
             <p class="small">
-              This is the score Claude expects you'd give {tried ? 'this place, judged only from your other shops' : 'this place if you tried it'}.
+              This is the score Claude expects you'd give {tried ? 'this place next time, from your scores here and at your other shops' : 'this place if you tried it'}.
               It's worked out from your own scores, not from reviews.
             </p>
             <table class="rating-math">
@@ -62,8 +62,9 @@ export function RatingPopup({ p, name, tried, onClose }: { p: Prediction | null;
               <p>
                 Each line compares your average for that group (chain or local, the same area, city or suburbs, shops within about a mile,
                 and for shops you've tried, the breads and meats you ordered) with your overall average. Small groups are pulled toward zero,
-                so one great sandwich somewhere doesn't swing the guess. Area, city and nearby often count the same shops,
-                so every adjustment is trimmed by 20% before it's added. Lines are rounded, so they can be 0.1 off the total.
+                so one great sandwich somewhere else doesn't swing the guess. Area, city and nearby often count the same shops,
+                so those are trimmed by 20% before they're added. Your own scores at this shop count the most: one sandwich
+                moves the rating half way to it, two move it two thirds of the way. Lines are rounded, so they can be 0.1 off the total.
               </p>
             </details>
           </>

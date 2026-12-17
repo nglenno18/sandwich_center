@@ -434,3 +434,13 @@ test('area stats page: "Search this area" after moving the map', async ({ page }
   await page.getByTestId('back-to-area').click();
   await expect(page.getByTestId('other-shops')).toContainText('here');
 });
+
+test('shop and sandwich pages show how far away they are', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.68 });
+  await page.goto('/#/shop/red-star');
+  await page.reload(); // the app looks you up once when it opens
+  await expect(page.getByTestId('shop-away')).toHaveText(/^0\.\d mi away$/);
+  await page.goto('/#/s/rs-italian');
+  await expect(page.getByTestId('sandwich-away')).toHaveText(/mi away$/);
+});
