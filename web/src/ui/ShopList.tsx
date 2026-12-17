@@ -35,7 +35,7 @@ export function WishShopList({ shops, views, me, selectedShop, onSelect }: {
         <h2>Want to try <span class="muted">· {rows.length}</span></h2>
         <label class="option">Sort
           <select value={sort} onChange={(e) => setSort((e.target as HTMLSelectElement).value as Sort)}>
-            <option value="rating">Claude's rating</option>
+            <option value="rating">Projected rating</option>
             <option value="distance" disabled={!me}>Distance</option>
             <option value="name">Name</option>
           </select>
@@ -51,7 +51,7 @@ export function WishShopList({ shops, views, me, selectedShop, onSelect }: {
               <a class="shop-row-name" href={href({ name: 'shop', id: shop.shop_id })}>{shop.name}</a>
               <div class="muted small">{[shop.geography, shop.chain === 'chain' ? 'Chain' : 'Local', formatKm(km)].filter(Boolean).join(' · ')}</div>
               {shop.wishlist_note && <div class="small">{shop.wishlist_note}</div>}
-              {guess && <div class="muted small">Claude's rating for you · {guess.confidence} confidence</div>}
+              {guess && <div class="muted small">Projected rating for you · {guess.confidence} confidence</div>}
             </div>
             <a class="shop-row-go small" href={directionsUrl(shop)} target="_blank" rel="noopener noreferrer">Map</a>
           </li>

@@ -54,8 +54,21 @@ export function ShopCard({ shop, views, onClose, class: extra, all, ranks }: Pro
 
   useEffect(() => { closeBtn.current?.focus({ preventScroll: true }); }, [shop.shop_id]);
 
-  const sub = [shop.geography, shop.chain === 'chain' ? 'Chain' : 'Local'].filter(Boolean).join(' · ');
+  // Phones, home page: the card sits under the map, and its bottom can fall below the screen.
+  // Scroll just enough to show all of it, but never so far that the map's top half goes out of view.
+  useLayoutEffect(() => {
+    const el = sheet.current;
+    if (!el || getComputedStyle(el).position === 'fixed') return;
+    const r = el.getBoundingClientRect();
+    const viewH = window.visualViewport?.height ?? window.innerHeight;
+    const header = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
+    const need = r.bottom + 12 - viewH;
+    const room = r.top - (header + 160);
+    if (need > 0) window.scrollBy({ top: Math.min(need, Math.max(room, 0)), behavior: 'instant' as ScrollBehavior });
+  }, [shop.shop_id]);
+
   const wishlist = shop.status === 'wishlist';
+  const sub = [shop.geography, shop.chain === 'chain' ? 'Chain' : 'Local', wishlist ? 'Want to try' : ''].filter(Boolean).join(' · ');
   // The card wears its pin's color, so it reads as that dot's listing and not part of the page.
   const tone = wishlist ? WISH_YELLOW : pinColor(mapPins([shop], views)[0]?.bestScore ?? null);
 
@@ -68,11 +81,12 @@ export function ShopCard({ shop, views, onClose, class: extra, all, ranks }: Pro
         </div>
         <button ref={closeBtn} type="button" class="shop-card-close" aria-label="Close" onClick={onClose}>×</button>
       </header>
-      <div class="shop-card-addr"><a href={href({ name: 'shop', id: shop.shop_id })} data-testid="shop-card-page">Shop page →</a></div>
-      {shop.address && <div class="shop-card-addr"><a href={directionsUrl(shop)} target="_blank" rel="noopener">{shop.address}</a></div>}
-      {wishlist && (
-        <p class="shop-card-wish"><span class="tag">Want to try</span>{shop.wishlist_note ? ` ${shop.wishlist_note}` : ''}</p>
-      )}
+      {/* Kept short so the whole card fits on a phone screen with the map's dot still in view. */}
+      <div class="shop-card-addr">
+        <a href={href({ name: 'shop', id: shop.shop_id })} data-testid="shop-card-page">Shop page →</a>
+        {shop.address && <> · <a href={directionsUrl(shop)} target="_blank" rel="noopener">{shop.address}</a></>}
+      </div>
+      {wishlist && shop.wishlist_note && <p class="shop-card-wish">{shop.wishlist_note}</p>}
       {wishlist && all && <div class="shop-card-guess"><GuessBadge p={predictShopScore(shop, all)} name={shop.name} label /></div>}
       {views.length > 0 && (
         <>
