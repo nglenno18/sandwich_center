@@ -156,11 +156,9 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
   );
 
   const details = (o: NewPlace) => {
-    const g = guesses.get(o.id);
     const cuisine = (o.cuisine ?? '').split(';').map((c) => c.trim().replace(/_/g, ' ')).filter(Boolean).join(', ');
     return (
       <div class="discover-details" data-testid="discover-details">
-        {g && <div class="discover-detail-rating"><GuessBadge p={g} name={o.name} label /></div>}
         <dl>
           {cuisine && <><dt>Serves</dt><dd>{cuisine}</dd></>}
           <dt>Address</dt><dd>{o.address ? <a href={googleMapsUrl(o)} target="_blank" rel="noopener noreferrer">{o.address}</a> : <span class="muted">Not listed</span>}{o.km ? ` · ${formatKm(o.km)}` : ''}</dd>
@@ -169,7 +167,6 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
           {/^https?:\/\//.test(o.website) && <><dt>Website</dt><dd><a href={o.website} target="_blank" rel="noopener noreferrer">{o.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a></dd></>}
         </dl>
         <div class="discover-detail-links">
-          <a class="button" href={googleMapsUrl(o)} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
           <a class="small" href={`https://www.openstreetmap.org/${o.id}`} target="_blank" rel="noopener noreferrer">Fix details on OpenStreetMap</a>
         </div>
       </div>
@@ -191,17 +188,14 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
   );
 
   const savedDetails = ({ shop }: { shop: Shop }) => {
-    const g = savedGuesses.get(shop.shop_id);
     return (
       <div class="discover-details" data-testid="discover-details">
-        {g && <div class="discover-detail-rating"><GuessBadge p={g} name={shop.name} label /></div>}
         <dl>
           <dt>Address</dt><dd>{shop.address ? <a href={directionsUrl(shop)} target="_blank" rel="noopener noreferrer">{shop.address}</a> : <span class="muted">Not listed</span>}</dd>
           {shop.wishlist_note && <><dt>Why</dt><dd>{shop.wishlist_note}</dd></>}
         </dl>
         <div class="discover-detail-links">
-          <a class="button" href={href({ name: 'shop', id: shop.shop_id })}>Open shop page</a>
-          <a class="small" href={directionsUrl(shop)} target="_blank" rel="noopener noreferrer">Directions</a>
+          <a class="small" href={href({ name: 'shop', id: shop.shop_id })}>Open shop page</a>
         </div>
       </div>
     );
