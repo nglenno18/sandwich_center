@@ -2,7 +2,8 @@ import type { SaveVisitInput, SaveVisitResult, ShopInput } from '../../web/src/d
 import { PREPS, SHAPES, type Visit } from '../../web/src/domain/types';
 import { validateVisit } from '../../web/src/domain/validate';
 import { rowsToObjects, str, toVisit } from './rows';
-import { addListValues, upsert, type Tables } from './store';
+import { addListValues, readDataset, upsert, type Tables } from './store';
+import { buildViews, sortViews } from '../../web/src/domain/logic';
 
 export class InputError extends Error {
   readonly code = 'input';
@@ -80,7 +81,7 @@ export function saveRanking(t: Tables, order: unknown): number {
  * ids, top first) sets each sandwich's rank, his order within a score. The first time a visit's score changes this
  * way, its score before is kept in the hidden original_overall column ("none" if it had none).
  */
-export function saveScores(t: Tables, input: unknown): number {
+export function saveScores(t: Tables, input: unknown, today?: string): number {
   const scores = (input as { scores?: unknown } | null)?.scores;
   if (!Array.isArray(scores)) throw new InputError('scores must be a list');
   const order = (input as { order?: unknown }).order;
@@ -100,6 +101,7 @@ export function saveScores(t: Tables, input: unknown): number {
   });
   if (updates.length) upsert(t.Visits, 'Visits', updates);
   if (order !== undefined) saveRanking(t, order);
+  if (today) recordHistory(t, today);
   return updates.length;
 }
 
@@ -168,4 +170,25 @@ export function saveVisit(t: Tables, input: SaveVisitInput): SaveVisitResult {
 
 function visitRowFor(rows: ReturnType<typeof rowsToObjects>, id: string) {
   return rows.find((r) => str(r.visit_id) === id) ?? {};
+}
+
+/**
+ * Log today's score and place in the score list for every sandwich whose score or place changed since its last
+ * entry. One row per sandwich per day (`entry_id` = date:sandwich): later changes the same day overwrite it, so
+ * each row is how that day ended. The first run logs everyone, as the starting point.
+ */
+export function recordHistory(t: Tables, today: string): number {
+  // Each sandwich's latest entry (dates are YYYY-MM-DD, so they sort as text).
+  const last = new Map<string, { date: string; score: string; place: string }>();
+  for (const r of rowsToObjects(t.History.read())) {
+    const e = { date: str(r.date), score: str(r.score), place: str(r.place) };
+    const prev = last.get(str(r.sandwich_id));
+    if (!prev || e.date >= prev.date) last.set(str(r.sandwich_id), e);
+  }
+  const scored = sortViews(buildViews(readDataset(t)), 'score').filter((v) => v.score != null);
+  const rows = scored.map((v, i) => ({ id: v.sandwich.sandwich_id, score: String(v.score), place: String(i + 1) }))
+    .filter((r) => { const p = last.get(r.id); return !p || p.score !== r.score || p.place !== r.place; })
+    .map((r) => ({ entry_id: `${today}:${r.id}`, date: today, sandwich_id: r.id, score: Number(r.score), place: Number(r.place) }));
+  if (rows.length) upsert(t.History, 'History', rows);
+  return rows.length;
 }

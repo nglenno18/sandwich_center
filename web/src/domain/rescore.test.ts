@@ -25,7 +25,7 @@ describe('dropChoice', () => {
     expect(dropChoice(list(['a', 8.5], ['x', 8.5], ['b', 8.5]), 'x')).toBeNull();
   });
   it('offers keep or bump at the top of its score', () => {
-    expect(dropChoice(list(['a', 9], ['x', 8.5], ['b', 8.5]), 'x')).toEqual({ options: [9, 8.5], current: 8.5, above: 9, below: 8.5 });
+    expect(dropChoice(list(['a', 9], ['x', 8.5], ['b', 8.5]), 'x')).toEqual({ options: [9, 8.5], current: 8.5, above: 9, below: 8.5, aboveName: 'a', belowName: 'b' });
   });
   it('offers every half point between two scores further apart', () => {
     expect(dropChoice(list(['a', 9], ['x', 6], ['b', 8]), 'x')?.options).toEqual([9, 8.5, 8]);

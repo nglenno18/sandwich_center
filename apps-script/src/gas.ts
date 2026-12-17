@@ -43,6 +43,7 @@ export function tables(): Tables {
     Sandwiches: sheetTable(ss, 'Sandwiches'),
     Visits: sheetTable(ss, 'Visits'),
     Lists: sheetTable(ss, 'Lists'),
+    History: sheetTable(ss, 'History'),
   };
 }
 

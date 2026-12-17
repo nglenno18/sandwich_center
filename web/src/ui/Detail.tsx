@@ -1,7 +1,7 @@
 import type { Auth } from '../data/auth';
 import type { LatLng, SandwichView } from '../domain/types';
 import { SignInToEdit } from './SignIn';
-import { awayFrom, directionsUrl, formatDate, photoUrl } from './format';
+import { awayFrom, formatDate, photoUrl } from './format';
 import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
 import { ScoreTrend } from './ScoreTrend';
@@ -18,14 +18,19 @@ function SubScore({ label, value }: { label: string; value: number | null }) {
   );
 }
 
-/** The way to the shop page, laid over the top photo (or standing alone when there's no photo). */
+/** A storefront icon on the top right of the photo: "Enter shop" goes to the shop page. */
 function ShopOnPhoto({ shop, others }: { shop: Shop; others: SandwichView[] }) {
-  const note = others.length > 0 ? `+${others.length} more tried here` : 'Hours, photos & directions';
   return (
     <a class="shop-on-photo" href={href({ name: 'shop', id: shop.shop_id })} data-testid="also-tried"
-      aria-label={`${shop.name} shop page: ${others.length > 0 ? `also tried here: ${others.map((o) => o.sandwich.name).join(', ')}` : note}`}>
-      <span class="sop-text"><strong>{shop.name.length > 16 ? 'See store page' : `See ${shop.name}`}</strong><span>{note}</span></span>
-      <span class="sop-arrow" aria-hidden="true">→</span>
+      aria-label={`Enter ${shop.name}: shop page${others.length > 0 ? `, also tried here: ${others.map((o) => o.sandwich.name).join(', ')}` : ''}`}>
+      <svg class="sop-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M3 9.5 4.6 4h14.8L21 9.5" />
+        <path d="M3 9.5c0 1.4 1 2.5 2.25 2.5S7.5 10.9 7.5 9.5c0 1.4 1 2.5 2.25 2.5S12 10.9 12 9.5c0 1.4 1 2.5 2.25 2.5s2.25-1.1 2.25-2.5c0 1.4 1 2.5 2.25 2.5S21 10.9 21 9.5" />
+        <path d="M4.5 12v8h15v-8" />
+        <path d="M10 20v-5h4v5" />
+      </svg>
+      <span class="sop-label">Enter shop</span>
+      {others.length > 0 && <span class="sop-more" aria-hidden="true">+{others.length}</span>}
     </a>
   );
 }
@@ -34,7 +39,7 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
   const s = v.sandwich;
   const photos = v.visits.filter((x) => x.photo_id);
   const compares = s.compare_to.map((id) => all.find((x) => x.sandwich.sandwich_id === id)).filter(Boolean) as SandwichView[];
-  const tags: [string, string][] = [['Bread', s.bread], ['Meat', s.meat], ['Shape', s.shape], ['Prep', s.prep]];
+  const tags = ([['Bread', s.bread], ['Meat', s.meat], ['Shape', s.shape], ['Prep', s.prep]] as [string, string][]).filter(([, val]) => val);
   const others = v.shop ? all.filter((x) => x.shop?.shop_id === v.shop!.shop_id && x !== v) : [];
   return (
     <article class="detail">
@@ -43,6 +48,7 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
         <h1>{s.homemade || !v.shop ? 'Homemade' : <a class="shop-link" href={href({ name: 'shop', id: v.shop.shop_id })} data-testid="shop-link">{v.shop.name}</a>}</h1>
         <p class="muted">
           {[v.shop?.geography, v.shop ? (v.shop.chain === 'chain' ? 'Chain' : 'Local') : ''].filter(Boolean).join(' · ')}
+          {v.shop && awayFrom(me, v.shop) && <> · <strong class="away" data-testid="sandwich-away">{awayFrom(me, v.shop)}</strong></>}
         </p>
       </div>
       {(photos.length > 0 || (v.shop && !s.homemade)) && (
@@ -59,6 +65,11 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
         <div>
           <p class="detail-sandwich">{s.name}</p>
           {s.description && <p class="detail-ingredients" data-testid="ingredients">{s.description}</p>}
+          {tags.length > 0 && (
+            <div class="tags detail-tags" data-testid="sandwich-tags">
+              {tags.map(([k, val]) => <span class="tag" key={k} title={k}>{val}</span>)}
+            </div>
+          )}
         </div>
         <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
       </header>
@@ -68,19 +79,6 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
       {!canEdit && auth && <SignInToEdit auth={auth} />}
       {v.latest?.score_status === 'draft' && <p class="note">Draft score, read from the notes. {canEdit ? 'Edit the visit to confirm it.' : ''}</p>}
 
-      <dl class="tag-grid">
-        {tags.map(([k, val]) => <div key={k}><dt>{k}</dt><dd>{val || '—'}</dd></div>)}
-      </dl>
-
-
-      {v.shop && (
-        <section>
-          <h2>Where</h2>
-          <p>{v.shop.address || 'Address not confirmed'}{!v.shop.location_confirmed && ' (location to confirm)'}
-            {awayFrom(me, v.shop) && <> · <strong class="away" data-testid="sandwich-away">{awayFrom(me, v.shop)}</strong></>}</p>
-          <p><a href={directionsUrl(v.shop)} target="_blank" rel="noopener noreferrer">Open in Google Maps</a></p>
-        </section>
-      )}
 
       {v.visits.filter((x) => x.overall != null).length > 1 && <ScoreTrend visits={v.visits} />}
 

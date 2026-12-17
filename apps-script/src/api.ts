@@ -1,6 +1,6 @@
 import type { GeocodeResult, WriteRequest } from '../../web/src/domain/api-types';
 import { AuthError, checkClaims, type AuthConfig, type TokenClaims } from './auth';
-import { InputError, saveRanking, saveScores, saveShop, saveVisit } from './writes';
+import { InputError, recordHistory, saveRanking, saveScores, saveShop, saveVisit } from './writes';
 import { readDataset, upsert, type Tables } from './store';
 import type { PlacePhoto, Shop } from '../../web/src/domain/types';
 
@@ -70,13 +70,13 @@ export function handlePost(raw: string, tables: Tables, deps: PostDeps): ApiResp
       case 'whoami':
         return { ok: true, email };
       case 'saveVisit':
-        return { ok: true, ...deps.withLock(() => saveVisit(tables, body.data)) };
+        return { ok: true, ...deps.withLock(() => { const r = saveVisit(tables, body.data); recordHistory(tables, chicagoDate(deps.now())); return r; }) };
       case 'saveShop':
         return { ok: true, shop_id: deps.withLock(() => saveShop(tables, body.data)) };
       case 'saveRanking':
         return { ok: true, ranked: deps.withLock(() => saveRanking(tables, body.data?.order)) };
       case 'saveScores':
-        return { ok: true, saved: deps.withLock(() => saveScores(tables, body.data)) };
+        return { ok: true, saved: deps.withLock(() => saveScores(tables, body.data, chicagoDate(deps.now()))) };
       case 'uploadPhoto': {
         const { mime_type, base64 } = body.data ?? ({} as { mime_type: string; base64: string });
         if (!/^image\/(jpeg|png|webp|heic)$/.test(mime_type ?? '')) throw new InputError('Unsupported photo type');
@@ -97,4 +97,9 @@ export function handlePost(raw: string, tables: Tables, deps: PostDeps): ApiResp
     if (e instanceof InputError) return { ok: false, error: e.message, code: 'input' };
     throw e;
   }
+}
+
+/** The date in Chicago (his time zone) for a time in seconds, as YYYY-MM-DD. */
+export function chicagoDate(seconds: number): string {
+  return new Date(seconds * 1000).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
 }

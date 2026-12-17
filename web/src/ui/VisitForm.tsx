@@ -137,7 +137,7 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
 
       <section>
         <h2>This visit</h2>
-        <ScorePicker label="Overall (1–10)" name="overall" max={10} value={visit.overall ?? null} onChange={setV('overall')} />
+        <ScorePicker label="Overall (1–10)" name="overall" max={10} halves value={visit.overall ?? null} onChange={setV('overall')} />
         <div class="grid3">
           <ScorePicker label="Bread score" name="bread" max={5} value={visit.bread_score ?? null} onChange={setV('bread_score')} />
           <ScorePicker label="Fillings score" name="fillings" max={5} value={visit.fillings_score ?? null} onChange={setV('fillings_score')} />

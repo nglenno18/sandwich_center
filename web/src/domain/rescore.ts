@@ -32,10 +32,14 @@ export interface DropChoice {
   options: number[];
   /** Its score now (null if unscored). */
   current: number | null;
-  /** The score just above and just below where it landed, if any. */
+  /** The score just above and just below where it landed, if any, and which sandwiches those are. */
   above: number | null;
   below: number | null;
+  aboveName?: string;
+  belowName?: string;
 }
+
+const label = (v: SandwichView) => `${v.shop?.name ? `${v.shop.name} ` : ''}${v.sandwich.name}`;
 
 /**
  * What score `id` can have at its new place in `order` (the whole list, top first, after the move). Returns null
@@ -44,8 +48,10 @@ export interface DropChoice {
 export function dropChoice(order: SandwichView[], id: string): DropChoice | null {
   const at = order.findIndex((v) => v.sandwich.sandwich_id === id);
   const current = order[at].score;
-  const above = order.slice(0, at).reverse().find((v) => v.score != null)?.score ?? null;
-  const below = order.slice(at + 1).find((v) => v.score != null)?.score ?? null;
+  const up = order.slice(0, at).reverse().find((v) => v.score != null);
+  const down = order.slice(at + 1).find((v) => v.score != null);
+  const above = up?.score ?? null;
+  const below = down?.score ?? null;
   const hi = above ?? 10;
   const lo = below ?? 1;
   let options: number[] = [];
@@ -54,7 +60,7 @@ export function dropChoice(order: SandwichView[], id: string): DropChoice | null
   if (above == null) options = options.slice(-3);
   if (below == null) options = options.slice(0, 3);
   if (options.length === 1 && options[0] === current) return null;
-  return { options, current, above, below };
+  return { options, current, above, below, ...(up && { aboveName: label(up) }), ...(down && { belowName: label(down) }) };
 }
 
 /**

@@ -7,6 +7,8 @@ export const TABS = {
   Visits: ['visit_id', 'sandwich_id', 'date', 'date_quality', 'overall', 'bread_score', 'fillings_score', 'value_score',
     'score_status', 'mods', 'notes', 'price', 'photo_id', 'source_order', 'original_overall'],
   Lists: ['bread', 'meat'],
+  /** One row per sandwich per day its score or place in the list changed: that day's end score and place. */
+  History: ['entry_id', 'date', 'sandwich_id', 'score', 'place'],
 } as const;
 
 export type TabName = keyof typeof TABS;
@@ -15,7 +17,8 @@ export const ID_COLUMN: Record<Exclude<TabName, 'Lists'>, string> = {
   Shops: 'shop_id',
   Sandwiches: 'sandwich_id',
   Visits: 'visit_id',
+  History: 'entry_id',
 };
 
 /** Columns stored as plain text so Sheets doesn't turn them into dates or numbers. */
-export const TEXT_COLUMNS = ['date', 'shop_id', 'sandwich_id', 'visit_id', 'photo_id', 'compare_to', 'place_photos'];
+export const TEXT_COLUMNS = ['date', 'shop_id', 'sandwich_id', 'visit_id', 'photo_id', 'compare_to', 'place_photos', 'entry_id'];
