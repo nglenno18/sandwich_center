@@ -234,7 +234,7 @@ test('locate button zooms the map to where you are, without re-sorting the list'
   await context.setGeolocation({ latitude: 41.9, longitude: -87.68 });
   await expect(page.getByTestId('areas-toggle')).toHaveCount(0); // the Areas toggle is gone
   await page.getByRole('button', { name: 'Show my location' }).click();
-  const dot = page.locator('path.me-dot');
+  const dot = page.locator('.me-dot');
   await expect(dot).toBeVisible();
   await page.waitForTimeout(1500); // let the fly-to animation finish
   const box = (await page.getByTestId('map').boundingBox())!;

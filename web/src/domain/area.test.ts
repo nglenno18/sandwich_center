@@ -93,10 +93,15 @@ describe('other sandwich shops', () => {
     expect(keep({ name: 'Bean Bar', amenity: 'restaurant', cuisine: 'coffee_shop;sandwich' })).toBe(false);
     // Wider net for suburbs: beef stands, hot dog stands, sub shops, Italian markets, fast food that lists sandwiches.
     expect(keep({ name: "Al's Beef", amenity: 'fast_food' })).toBe(true);
-    expect(keep({ name: 'Gina Hot Dogs', amenity: 'fast_food', cuisine: 'hot_dog' })).toBe(true);
+    expect(keep({ name: 'Gina Hot Dogs', amenity: 'fast_food', cuisine: 'hot_dog' })).toBe(false);
+    expect(keep({ name: 'Dog House', amenity: 'fast_food', cuisine: 'hot_dog;sandwich' })).toBe(false);
+    expect(keep({ name: 'Happy Burger', amenity: 'fast_food', cuisine: 'burger;sandwich' })).toBe(false);
+    expect(keep({ name: "Fatso's", amenity: 'fast_food', cuisine: 'burger;hot_dog;italian_beef' })).toBe(true); // tagged with Italian beef
+    expect(keep({ name: "Fatso's", amenity: 'fast_food', cuisine: 'burger;hot_dog' })).toBe(false);
+    expect(keep({ name: 'Beef & Burger Shack', amenity: 'fast_food' })).toBe(false);
     expect(keep({ name: 'Grandpa Subs', amenity: 'fast_food' })).toBe(true);
     expect(keep({ name: 'Lucky Italian Market', shop: 'convenience' })).toBe(true);
-    expect(keep({ name: 'Burger Barn', amenity: 'fast_food', cuisine: 'burger;sandwich' })).toBe(true);
+    expect(keep({ name: 'Burger Barn', amenity: 'fast_food', cuisine: 'burger;sandwich' })).toBe(false);
     expect(keep({ name: 'Suburban Grill', amenity: 'restaurant', cuisine: 'american' })).toBe(false);
     expect(keep({ name: 'Delight Bakery', amenity: 'cafe' })).toBe(false);
   });

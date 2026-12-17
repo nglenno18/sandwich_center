@@ -113,7 +113,7 @@ export function overpassQuery(b: Bbox): string {
   const box = `(${b.south.toFixed(5)},${b.west.toFixed(5)},${b.north.toFixed(5)},${b.east.toFixed(5)})`;
   return `[out:json][timeout:25];
 (
-  nwr["cuisine"~"sandwich|sub|deli|panini|hoagie|banh_mi|italian_beef|beef_sandwich|hot_dog|cheesesteak",i]${box};
+  nwr["cuisine"~"sandwich|sub|deli|panini|hoagie|banh_mi|italian_beef|beef_sandwich|cheesesteak",i]${box};
   nwr["shop"="deli"]${box};
   nwr["amenity"~"^(fast_food|cafe|restaurant)$"]["name"~"${SANDWICH_WORDS}",i]${box};
   nwr["shop"~"^(butcher|convenience|supermarket|greengrocer|food|bakery)$"]["name"~"deli|salumeria|italian market|italian foods|sandwich|subs",i]${box};
@@ -139,16 +139,16 @@ export function describe(tags: Record<string, string>): string {
   if (/deli/.test(c)) return 'Deli';
   if (/cheesesteak/.test(c)) return 'Cheesesteaks';
   if (/\bbeef\b/i.test(tags.name ?? '')) return 'Italian beef';
-  if (/hot_dog/.test(c)) return 'Hot dogs & beef';
   if (/deli|salumeria|italian (market|foods)/i.test(tags.name ?? '')) return 'Deli';
   return tags.amenity === 'cafe' ? 'Café' : tags.amenity === 'restaurant' ? 'Restaurant' : 'Sandwiches';
 }
 
 /** Sandwich words in a name, matched as whole words so "Delight" or "Suburban" don't count. */
 const NAME_WORDS = /\b(sandwich(es)?|subs?|submarine|deli|delicatessen|panin[io]|hoagies?|banh mi|bánh mì|beef|grinders?|hero(es)?|po'? ?boys?|tortas?|cheesesteaks?|philly|salumeria|italian (market|foods|grocery|specialties))\b/i;
-const SANDWICH_CUISINE = /^(sandwich|sub|subs|deli|delicatessen|panini|hoagie|banh_mi|italian_beef|beef_sandwich|cheesesteak|hot_dog)$/;
-// Hot dog stands count: around Chicago nearly every one serves Italian beef.
-const SPECIFIC_CUISINE = /^(deli|delicatessen|banh_mi|italian_beef|beef_sandwich|hoagie|sub|subs|cheesesteak|hot_dog)$/;
+const SANDWICH_CUISINE = /^(sandwich|sub|subs|deli|delicatessen|panini|hoagie|banh_mi|italian_beef|beef_sandwich|cheesesteak)$/;
+const SPECIFIC_CUISINE = /^(deli|delicatessen|banh_mi|italian_beef|beef_sandwich|hoagie|sub|subs|cheesesteak)$/;
+/** Burger joints, hot dog stands and other fast food: out, unless they're also tagged as a deli or sandwich-specific place. */
+const NOT_SANDWICH = /^(burger|hot_dog|pizza|chicken|fried_chicken|wings|chicken_wings|ice_cream|frozen_yogurt|donut|tacos?|mexican|chinese|fish_and_chips|kebab|bbq|breakfast|diner)$/;
 
 /**
  * Whether a place is really about deli sandwiches, not just a café or diner that lists "sandwich" among
@@ -157,12 +157,14 @@ const SPECIFIC_CUISINE = /^(deli|delicatessen|banh_mi|italian_beef|beef_sandwich
  */
 export function isSandwichPlace(tags: Record<string, string>): boolean {
   if (tags.shop === 'deli') return true;
-  if (NAME_WORDS.test(tags.name ?? '')) return true;
   const cuisines = (tags.cuisine ?? '').toLowerCase().split(/[;,]/).map((c) => c.trim()).filter(Boolean);
+  // A burger or hot dog joint stays out even with "beef" or "sub" in its name, unless it's tagged deli or sandwich-specific.
+  if (cuisines.length && NOT_SANDWICH.test(cuisines[0]) && !cuisines.some((c) => SPECIFIC_CUISINE.test(c))) return false;
+  if (/\b(burgers?|hot ?dogs?|dog house|pizza|wings|chicken|tacos?)\b/i.test(tags.name ?? '') && !/\b(deli|delicatessen|sandwich(es)?|subs?|hoagies?|italian beef)\b/i.test(tags.name ?? '')
+    && !cuisines.some((c) => SPECIFIC_CUISINE.test(c))) return false;
+  if (NAME_WORDS.test(tags.name ?? '')) return true;
   if (!cuisines.length || tags.amenity === 'cafe' || cuisines.includes('coffee_shop')) return false;
-  if (SANDWICH_CUISINE.test(cuisines[0]) || cuisines.some((c) => SPECIFIC_CUISINE.test(c))) return true;
-  // A counter-service spot that lists sandwiches at all (e.g. "burger;sandwich") is a sandwich stop; a sit-down diner isn't.
-  return tags.amenity === 'fast_food' && cuisines.includes('sandwich');
+  return SANDWICH_CUISINE.test(cuisines[0]) || cuisines.some((c) => SPECIFIC_CUISINE.test(c));
 }
 
 export function parseOverpass(json: { elements?: OverpassElement[] }): OtherShop[] {
@@ -173,7 +175,7 @@ export function parseOverpass(json: { elements?: OverpassElement[] }): OtherShop
     const tags = e.tags ?? {};
     if (lat == null || lng == null || !tags.name) continue;
     const chain = !!(tags.brand || tags['brand:wikidata'] || CHAIN_NAMES.test(tags.name));
-    if (!chain && !isSandwichPlace(tags) && !(tags.amenity === 'fast_food' && /sandwich|sub/.test(tags.cuisine ?? ''))) continue;
+    if (!chain && !isSandwichPlace(tags)) continue;
     const street = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
     out.push({
       id: `${e.type}/${e.id}`, name: tags.name, lat, lng, kind: describe(tags),
