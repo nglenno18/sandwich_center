@@ -416,8 +416,9 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 /* New spots: one list with want-to-trys; tap a spot to expand its details */
 .discover-item { flex-direction: column; align-items: stretch; }
 .discover-item-row { display: flex; align-items: center; gap: 0.6rem; }
-.discover-item-wish { background: rgba(26,115,232,0.05); }
-.wish-tag { font-size: 0.8rem; font-weight: 600; color: #1a73e8; white-space: nowrap; }
+.discover-item-wish { background: #f4f4f4; box-shadow: inset 4px 0 0 #3b3b3b; padding-left: 0.6rem; }
+.wish-tag { font-size: 0.75rem; font-weight: 700; white-space: nowrap; background: #3b3b3b; color: #fff; border-radius: 999px; padding: 0.2rem 0.55rem; }
+.row-key { flex: none; }
 .discover-details { margin: 0.5rem 0 0.25rem 0; padding-top: 0.5rem; border-top: 1px dashed var(--line); cursor: default; }
 .discover-details dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.75rem; margin: 0.5rem 0; font-size: 0.9rem; }
 .discover-details dt { color: var(--muted); }

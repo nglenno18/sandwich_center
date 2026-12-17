@@ -138,6 +138,7 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
 
   const row = (o: NewPlace) => (
     <>
+      <span class="mode-key mode-key-new row-key" title="New spot" aria-hidden="true">✦</span>
       <GuessBadge p={guesses.get(o.id) ?? null} name={o.name} />
       <div class="shop-row-body">
         <strong>{o.name}</strong>
@@ -177,13 +178,14 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
 
   const savedRow = ({ shop, km }: { shop: Shop; km: number }) => (
     <>
+      <span class="mode-key mode-key-wish row-key" title="On your want-to-try list" aria-hidden="true" />
       <GuessBadge p={savedGuesses.get(shop.shop_id) ?? null} name={shop.name} />
       <div class="shop-row-body">
         <strong>{shop.name}</strong>
         <div class="muted small">{[formatKm(km), shop.address].filter(Boolean).join(' · ')}</div>
       </div>
       <div class="discover-actions">
-        <span class="wish-tag" data-testid="discover-wish-tag">✓ Want to try</span>
+        <span class="wish-tag" data-testid="discover-wish-tag">★ Want to try</span>
       </div>
     </>
   );
