@@ -31,7 +31,7 @@ export type WriteRequest =
   | { action: 'uploadPhoto'; data: UploadPhotoInput }
   | { action: 'geocode'; data: { query: string } }
   | { action: 'saveRanking'; data: { order: string[] } }
-  | { action: 'saveScores'; data: { scores: { visit_id: string; overall: number }[] } };
+  | { action: 'saveScores'; data: { scores: { visit_id: string; overall: number }[]; order?: string[] } };
 
 export interface GeocodeResult {
   lat: number;

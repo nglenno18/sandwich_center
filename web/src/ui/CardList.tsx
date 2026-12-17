@@ -148,7 +148,7 @@ function RankList({ items, me, selectedShop, reorder }: { items: SandwichView[];
   return (
     <div class={`cards rank-list${drag ? ' rank-dragging' : ''}`} ref={list}>
       <p class="rank-hint" data-testid="rank-hint">
-        Drag <span aria-hidden="true">⠿</span> to rank them. Its score changes to fit between its new neighbors.
+        Drag <span aria-hidden="true">⠿</span> to rank them. Next to a different score, you pick its score.
       </p>
       {reorder.note && <p class="rank-note" role="status">{reorder.note}</p>}
       {items.map((v, i) => {

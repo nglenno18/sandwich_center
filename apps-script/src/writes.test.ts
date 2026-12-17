@@ -146,13 +146,16 @@ describe('saveRanking', () => {
 describe('saveScores', () => {
   const visit = () => rowsToObjects(t.Visits.read()).find((r) => r.visit_id === 'red-star-italian-1')!;
 
-  it('sets the score, keeps the first original quietly, and clears hand ranks', () => {
+  it('sets the score and his order, keeping the first original quietly', () => {
     upsert(t.Sandwiches, 'Sandwiches', [{ sandwich_id: 'red-star-italian', rank: 2 }]);
-    expect(saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 8.456 }] })).toBe(1);
-    expect(visit()).toMatchObject({ overall: 8.46, original_overall: 7, notes: 'old' });
+    expect(saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 8.5 }], order: ['red-star-italian'] })).toBe(1);
+    expect(visit()).toMatchObject({ overall: 8.5, original_overall: 7, notes: 'old' });
+    expect(readDataset(t).sandwiches[0].rank).toBe(1);
     saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 9 }] });
     expect(visit()).toMatchObject({ overall: 9, original_overall: 7 });
-    expect(readDataset(t).sandwiches[0].rank).toBeNull();
+    expect(readDataset(t).sandwiches[0].rank).toBe(1);
+    expect(() => saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 5 }], order: ['nope'] })).toThrow(InputError);
+    expect(visit().overall).toBe(9);
     expect(readDataset(t).visits[0].overall).toBe(9);
   });
 
