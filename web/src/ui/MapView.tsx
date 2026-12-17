@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { Pin } from '../domain/logic';
 import type { NewPlace } from '../domain/nearby';
 import type { AreaBoundary, Bbox } from '../domain/area';
+import { watchUserMoves } from './mapMoves';
 import type { LatLng } from '../domain/types';
 import { otherPopup } from './AreaMap';
 import { addBasemap } from './basemap';
@@ -99,20 +100,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     layer.current = L.layerGroup().addTo(m);
     m.on('click', () => clearRef.current?.());
     m.on('zoomend moveend', () => updateLabelsRef.current());
-    // Tell "Search this area" when he moved the map himself: a drag, a wheel or pinch zoom, or the zoom buttons.
-    let byHand = false;
-    const mark = () => { byHand = true; };
-    m.on('dragstart', mark);
-    const box = m.getContainer();
-    box.addEventListener('wheel', mark, { passive: true });
-    box.addEventListener('touchstart', (e) => { if (e.touches.length > 1) mark(); }, { passive: true });
-    box.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.leaflet-control-zoom')) mark(); }, true);
-    m.on('moveend', () => {
-      if (!byHand) return;
-      byHand = false;
-      const b = m.getBounds();
-      userMoveRef.current?.({ south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() });
-    });
+    watchUserMoves(m, (b) => userMoveRef.current?.(b));
     if (locateRef.current) {
       const Locate = L.Control.extend({
         onAdd() {

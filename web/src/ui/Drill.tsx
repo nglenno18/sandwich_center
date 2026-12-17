@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { fetchAreaBoundary, fetchSandwichPlaces } from '../data/osm';
-import { otherShopsInArea, pointInArea, type AreaBoundary, type OtherShop } from '../domain/area';
+import { otherShopsInArea, pointInArea, type AreaBoundary, type Bbox, type OtherShop } from '../domain/area';
+import { useDiscover } from './Discover';
 import { drillTitle, drillViews, type Drill } from '../domain/drill';
 import { groupViews, mapPins, sortViews } from '../domain/logic';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
@@ -54,30 +55,51 @@ function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
       || (s.status === 'wishlist' && boundary && s.lat != null && s.lng != null && pointInArea({ lat: s.lat, lng: s.lng }, boundary.geometry)));
     return mapPins(here, views, { showWishlist: showWish });
   }, [shops, area, views, boundary, showWish]);
-  const others = useMemo(
+  const areaOthers = useMemo(
     () => (boundary && places.state === 'done' ? otherShopsInArea(places.value.filter((o) => !o.chain), boundary.geometry, shops) : []),
     [boundary, places, shops],
   );
+  // "Search this area": after he pans or zooms, look in the map view instead of the area's outline.
+  const [viewBox, setViewBox] = useState<Bbox | null>(null);
+  const [searchBox, setSearchBox] = useState<Bbox | null>(null);
+  useEffect(() => { setViewBox(null); setSearchBox(null); }, [area]);
+  const inView = useDiscover(!!searchBox, null, 1, shops, searchBox);
+  const others: OtherShop[] = searchBox ? inView.places : areaOthers;
+  const othersLoad = searchBox ? inView.load : places.state;
   const eaten = pins.filter((p) => !p.wishlist).length;
   const wanted = pins.length - eaten;
 
   return (
     <>
-      <div class="drill-map"><AreaMap boundary={boundary} pins={pins} others={others} onSelect={onSelect} /><WishToggle on={showWish} onChange={setShowWish} /></div>
+      <div class="drill-map">
+        <AreaMap boundary={boundary} pins={pins} others={others} onSelect={onSelect} onUserMove={setViewBox} />
+        <WishToggle on={showWish} onChange={setShowWish} />
+        {viewBox && viewBox !== searchBox && (
+          <button type="button" class="search-here search-here-drill" data-testid="search-here" onClick={() => setSearchBox(viewBox)}>
+            <span aria-hidden="true">⟳</span> Search this area
+          </button>
+        )}
+      </div>
       <ul class="legend" aria-label="Map key">
         <li><span class="key key-mine" />Eaten here · {eaten}</li>
         {wanted > 0 && <li><span class="key key-wish" />Want to try · {wanted}</li>}
-        <li><span class="key" style={{ background: OTHER_COLOR }} />Not on your lists{places.state === 'done' ? ` · ${others.length}` : ''}</li>
+        <li><span class="key" style={{ background: OTHER_COLOR }} />Not on your lists{searchBox ? ' in this map view' : ''}{othersLoad === 'done' ? ` · ${others.length}` : ''}</li>
       </ul>
       <p class="muted small" data-testid="area-status">
         {!boundary && 'Finding the area outline…'}
         {boundary?.approximate && 'No outline for this area on OpenStreetMap, so the dashed circle covers your shops there. '}
-        {boundary && places.state === 'loading' && 'Looking for other sandwich shops…'}
-        {places.state === 'error' && <>Couldn't load other shops: {places.message} <button type="button" class="link" onClick={retry}>Retry</button></>}
+        {searchBox ? <>
+          {othersLoad !== 'done' && othersLoad !== 'error' && <><span class="spinner" aria-hidden="true" /> Looking for sandwich shops in this map view… </>}
+          {othersLoad === 'error' && <>Couldn't search here: {inView.error} <button type="button" class="link" onClick={inView.retry}>Retry</button> </>}
+          <button type="button" class="link" data-testid="back-to-area" onClick={() => { setSearchBox(null); setViewBox(null); }}>Back to just {area}</button>
+        </> : <>
+          {boundary && places.state === 'loading' && 'Looking for other sandwich shops…'}
+          {places.state === 'error' && <>Couldn't load other shops: {places.message} <button type="button" class="link" onClick={retry}>Retry</button></>}
+        </>}
       </p>
-      {places.state === 'done' && (
-        <details class="others" data-testid="other-shops">
-          <summary>{others.length ? `${others.length} other local sandwich shop${others.length === 1 ? '' : 's'} here` : 'No other local sandwich shops found here'}</summary>
+      {othersLoad === 'done' && (
+        <details class="others" data-testid="other-shops" open={!!searchBox}>
+          <summary>{others.length ? `${others.length} other local sandwich shop${others.length === 1 ? '' : 's'} ${searchBox ? 'in this map view' : 'here'}` : `No other local sandwich shops found ${searchBox ? 'in this map view' : 'here'}`}</summary>
           <ul>
             {others.map((o) => (
               <li key={o.id}>

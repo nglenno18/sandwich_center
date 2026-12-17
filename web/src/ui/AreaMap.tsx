@@ -1,9 +1,10 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'preact/hooks';
-import type { AreaBoundary, OtherShop } from '../domain/area';
+import type { AreaBoundary, Bbox, OtherShop } from '../domain/area';
 import type { Pin } from '../domain/logic';
 import { addBasemap } from './basemap';
+import { watchUserMoves } from './mapMoves';
 import { pinColor, WISH_EDGE, WISH_YELLOW } from './format';
 
 export const OTHER_COLOR = '#9e9e9e';
@@ -27,7 +28,9 @@ export function otherPopup(o: OtherShop): string {
 }
 
 /** One area shaded, with his shops as score-colored pins and other sandwich places as small slate dots. */
-export function AreaMap({ boundary, pins, others, onSelect }: Props) {
+export function AreaMap({ boundary, pins, others, onSelect, onUserMove }: Props & { onUserMove?: (b: Bbox) => void }) {
+  const userMoveRef = useRef(onUserMove);
+  userMoveRef.current = onUserMove;
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const shade = useRef<L.LayerGroup | null>(null);
@@ -41,6 +44,7 @@ export function AreaMap({ boundary, pins, others, onSelect }: Props) {
     shade.current = L.layerGroup().addTo(m);
     rest.current = L.layerGroup().addTo(m);
     mine.current = L.layerGroup().addTo(m);
+    watchUserMoves(m, (b) => userMoveRef.current?.(b));
     map.current = m;
     return () => { m.remove(); map.current = null; };
   }, []);
