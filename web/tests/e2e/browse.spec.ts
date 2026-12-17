@@ -175,7 +175,7 @@ test('an area opens a shaded map with his shops and other sandwich shops', async
   await expect(map).toBeVisible();
   await expect(map.locator('path.leaflet-interactive').first()).toBeVisible();
   await expect(map.locator('path.pin:not(.pin-other)')).toHaveCount(1); // Red Star
-  await expect(map.locator('path.pin-other')).toHaveCount(1); // Bari Foods; the Red Star listing is his own shop
+  await expect(map.locator('.pin-other')).toHaveCount(1); // Bari Foods; the Red Star listing is his own shop
   await expect(page.getByTestId('other-shops')).toContainText('1 other local sandwich shop here');
   await page.getByTestId('other-shops').locator('summary').click();
   await expect(page.getByTestId('other-shops')).toContainText('Bari Foods');
@@ -183,6 +183,10 @@ test('an area opens a shaded map with his shops and other sandwich shops', async
   await map.locator('path.pin:not(.pin-other)').click();
   await expect(page.getByTestId('shop-card').getByRole('heading', { name: 'Red Star' })).toBeVisible();
   await expect(page.getByTestId('shop-card').getByTestId('shop-item')).toHaveCount(2);
+  await page.getByTestId('shop-card').getByRole('button', { name: 'Close' }).click();
+  // Tapping it shows it on the map, not on OpenStreetMap.
+  await page.getByTestId('other-shop').filter({ hasText: 'Bari Foods' }).click();
+  await expect(map.locator('.leaflet-popup')).toContainText('Bari Foods');
 });
 
 test('a Chicago neighborhood uses the city outline', async ({ page }) => {

@@ -7,7 +7,8 @@ import { addBasemap } from './basemap';
 import { watchUserMoves } from './mapMoves';
 import { pinColor, WISH_EDGE, WISH_YELLOW } from './format';
 
-export const OTHER_COLOR = '#9e9e9e';
+/** Places not on his lists: the same dark ✦ marker as the home map's New mode, so they stand out from his green and yellow pins. */
+export const OTHER_COLOR = '#1a1a1a';
 
 interface Props {
   boundary: AreaBoundary | null;
@@ -27,8 +28,9 @@ export function otherPopup(o: OtherShop): string {
     + `<a href="${osm}" target="_blank" rel="noopener">OpenStreetMap</a>`;
 }
 
-/** One area shaded, with his shops as score-colored pins and other sandwich places as small slate dots. */
-export function AreaMap({ boundary, pins, others, onSelect, onUserMove }: Props & { onUserMove?: (b: Bbox) => void }) {
+/** One area shaded, with his shops as score-colored pins and other sandwich places as dark ✦ markers on top. */
+export function AreaMap({ boundary, pins, others, onSelect, onUserMove, focusOther = null }: Props & { onUserMove?: (b: Bbox) => void; focusOther?: { id: string } | null }) {
+  const otherMarkers = useRef(new Map<string, L.Marker>());
   const userMoveRef = useRef(onUserMove);
   userMoveRef.current = onUserMove;
   const el = useRef<HTMLDivElement>(null);
@@ -95,13 +97,28 @@ export function AreaMap({ boundary, pins, others, onSelect, onUserMove }: Props 
     const g = rest.current;
     if (!g) return;
     g.clearLayers();
+    otherMarkers.current.clear();
     for (const o of others) {
-      L.circleMarker([o.lat, o.lng], { radius: 5, color: '#fff', weight: 1.5, fillColor: OTHER_COLOR, fillOpacity: 0.95, className: 'pin pin-other' })
+      // A marker, not a circle, so it sits above his pins instead of hiding under them.
+      const marker = L.marker([o.lat, o.lng], {
+        icon: L.divIcon({ className: 'new-pin pin-other', html: '<span>✦</span>', iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12], tooltipAnchor: [0, -12] }),
+        keyboard: false,
+      })
         .bindTooltip(o.name, { direction: 'top', offset: [0, -4] })
         .bindPopup(otherPopup(o))
         .addTo(g);
+      otherMarkers.current.set(o.id, marker);
     }
   }, [others]);
+
+  // A shop picked from the list under the map: center on it and open its popup.
+  useEffect(() => {
+    const m = map.current;
+    const marker = focusOther ? otherMarkers.current.get(focusOther.id) : undefined;
+    if (!m || !marker) return;
+    m.setView(marker.getLatLng(), Math.max(m.getZoom(), 15), { animate: false });
+    marker.openPopup();
+  }, [focusOther, others]);
 
   return <div ref={el} class="map" role="region" aria-label="Map of the area" data-testid="area-map" />;
 }
