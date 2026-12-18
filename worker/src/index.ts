@@ -5,7 +5,8 @@ import type { GeocodeResult } from '../../web/src/domain/api-types';
 import { route, type LogStore } from './app';
 
 export interface Env {
-  DB: D1Database;
+  /** Missing in branch previews. */
+  DB?: D1Database;
   ASSETS: Fetcher;
   GOOGLE_CLIENT_ID: string;
 }
@@ -76,8 +77,11 @@ async function geocode(query: string): Promise<GeocodeResult | null> {
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
+    if (!env.DB && new URL(req.url).pathname.startsWith('/api')) {
+      return Response.json({ ok: false, error: 'Personal logs are turned off in this preview' }, { status: 503 });
+    }
     const res = await route(req, {
-      store: d1Store(env.DB),
+      store: d1Store(env.DB!),
       clientId: env.GOOGLE_CLIENT_ID,
       fetchClaims,
       geocode,
