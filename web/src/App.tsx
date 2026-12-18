@@ -388,7 +388,7 @@ export function App() {
       {!data && !error && <p class="loading">Loading sandwiches…</p>}
       {data && route.name === 'sandwich' && (() => {
         const v = views.find((x) => x.sandwich.sandwich_id === route.id);
-        return v ? <Detail v={v} all={views} canEdit={canEdit} auth={auth} me={me} /> : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
+        return v ? <Detail v={v} all={views} canEdit={canEdit} auth={auth} me={me} ranks={overallRank} /> : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
       })()}
       {data && route.name === 'shop' && (() => {
         const shop = data.data.shops.find((x) => x.shop_id === route.id);
