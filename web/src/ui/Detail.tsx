@@ -1,7 +1,8 @@
 import type { Auth } from '../data/auth';
 import type { LatLng, SandwichView } from '../domain/types';
 import { SignInToEdit } from './SignIn';
-import { readNavContext, stepsFor } from '../data/navContext';
+import { readNavContext, saveNavContext, stepsFor } from '../data/navContext';
+import { rankWindow } from '../domain/rank';
 import type { Visit } from '../domain/types';
 import { awayFrom, formatDate, photoUrl } from './format';
 import { href } from './route';
@@ -75,7 +76,58 @@ function ListSteps({ id }: { id: string }) {
   );
 }
 
-export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: SandwichView[]; canEdit: boolean; auth?: Auth; me?: LatLng | null }) {
+/**
+ * "Your ranking": where this sandwich sits among all of his, with the two ranked just above and below it.
+ * Opening one remembers the full ranking, so the ‹ › arrows step through it.
+ */
+function RankingSection({ id, ranks, all }: { id: string; ranks: Map<string, number>; all: SandwichView[] }) {
+  const ids = rankWindow(ranks, id);
+  if (!ids.length) return null;
+  const byId = new Map(all.map((x) => [x.sandwich.sandwich_id, x]));
+  const remember = () => saveNavContext({
+    label: 'Your ranking', back: '#/', ids: [...ranks.entries()].sort((a, b) => a[1] - b[1]).map(([x]) => x),
+  });
+  return (
+    <section class="detail-ranking" data-testid="detail-ranking">
+      <h2>Your ranking <span class="muted">#{ranks.get(id)} of {ranks.size}</span></h2>
+      <ol class="shop-card-list">
+        {ids.map((rid) => {
+          const r = byId.get(rid);
+          if (!r) return null;
+          const here = rid === id;
+          const photo = [...r.visits].reverse().find((x) => x.photo_id)?.photo_id ?? '';
+          const body = (
+            <>
+              <span class="shop-item-rank">#{ranks.get(rid)}</span>
+              <span class="shop-item-photo">
+                {photo ? <img src={photoUrl(photo, 160)} alt="" loading="lazy" /> : <span aria-hidden="true">🥪</span>}
+              </span>
+              <span class="shop-item-body">
+                <span class="shop-item-name">{r.sandwich.name}</span>
+                <span class="shop-item-meta">{r.sandwich.homemade || !r.shop ? 'Homemade' : r.shop.name}</span>
+              </span>
+              <ScoreBadge score={r.score} draft={r.latest?.score_status === 'draft'} />
+            </>
+          );
+          return (
+            <li key={rid}>
+              {here
+                ? <div class="shop-item rank-here" aria-current="true" data-testid="ranking-here">{body}</div>
+                : <a class="shop-item" href={href({ name: 'sandwich', id: rid })} onClick={remember} data-testid="ranking-item">{body}</a>}
+            </li>
+          );
+        })}
+      </ol>
+      <a class="link" href="#/" onClick={remember} data-testid="ranking-all">See your full ranking →</a>
+    </section>
+  );
+}
+
+export function Detail({ v, all, canEdit, auth, me, ranks }: {
+  v: SandwichView; all: SandwichView[]; canEdit: boolean; auth?: Auth; me?: LatLng | null;
+  /** Each scored sandwich's place in his overall ranking (1 = best). */
+  ranks?: Map<string, number>;
+}) {
   const s = v.sandwich;
   const photos = v.visits.filter((x) => x.photo_id);
   const compares = s.compare_to.map((id) => all.find((x) => x.sandwich.sandwich_id === id)).filter(Boolean) as SandwichView[];
@@ -117,7 +169,14 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
             </div>
           )}
         </div>
-        <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
+        <div class="detail-score">
+          <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
+          {ranks?.has(s.sandwich_id) && (
+            <span class="shop-item-rank" data-testid="detail-rank" title={`#${ranks.get(s.sandwich_id)} of ${ranks.size} in your ranking`}>
+              #{ranks.get(s.sandwich_id)}<small>of {ranks.size}</small>
+            </span>
+          )}
+        </div>
       </header>
       {newest.length > 0 && (
         <section class="latest-visit" data-testid="latest-visit">
@@ -127,6 +186,8 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
         </section>
       )}
       {!canEdit && auth && <SignInToEdit auth={auth} />}
+
+      {ranks && <RankingSection id={s.sandwich_id} ranks={ranks} all={all} />}
 
 
       {v.visits.filter((x) => x.overall != null).length > 1 && <ScoreTrend visits={v.visits} />}

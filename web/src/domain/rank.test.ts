@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixture } from './fixtures';
 import { buildViews, sortViews } from './logic';
-import { moveTo, rankMap, rankedOrder } from './rank';
+import { moveTo, rankMap, rankWindow, rankedOrder } from './rank';
 
 const views = buildViews(fixture);
 const ids = (vs: { sandwich: { sandwich_id: string } }[]) => vs.map((v) => v.sandwich.sandwich_id);
@@ -29,5 +29,20 @@ describe('ranking the score list', () => {
     expect(moveTo(order, 'd', { beforeId: 'b' })).toEqual(['a', 'd', 'b', 'c']);
     expect(moveTo(order, 'a', { afterId: 'c' })).toEqual(['b', 'c', 'a', 'd']);
     expect(moveTo(order, 'b', {})).toEqual(['a', 'c', 'd', 'b']);
+  });
+});
+
+describe('the ranking around one sandwich', () => {
+  const ranks = new Map(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id, i) => [id, i + 1]));
+  it('centres the sandwich with two above and two below', () => {
+    expect(rankWindow(ranks, 'd')).toEqual(['b', 'c', 'd', 'e', 'f']);
+  });
+  it('keeps five rows at the top and bottom of the list', () => {
+    expect(rankWindow(ranks, 'a')).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(rankWindow(ranks, 'g')).toEqual(['c', 'd', 'e', 'f', 'g']);
+  });
+  it('shows the whole list when it is short, and nothing for an unranked sandwich', () => {
+    expect(rankWindow(new Map([['x', 1], ['y', 2]]), 'y')).toEqual(['x', 'y']);
+    expect(rankWindow(ranks, 'zzz')).toEqual([]);
   });
 });
