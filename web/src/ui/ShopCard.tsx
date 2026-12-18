@@ -57,18 +57,27 @@ export function ShopCard({ shop, views, onClose, class: extra, all, ranks }: Pro
 
   useEffect(() => { closeBtn.current?.focus({ preventScroll: true }); }, [shop.shop_id]);
 
-  // Phones, home page: the card sits under the map and is only as tall as what's in it.
-  // A tall card scrolls the page up just enough to show its bottom (never so far that the map's top goes out of view);
-  // a shorter one after it scrolls the page back down, so the card never keeps the last one's size.
+  // Phones, home page: the card sits under the map, is only as tall as what's in it, and its bottom lines up
+  // with the bottom of the screen. A tall card scrolls the page up just enough (never so far that the map's top
+  // goes out of view); a shorter one after it scrolls the page back down; and when the page is all the way up and
+  // the card is still short, the map grows to fill the room instead of the card, so the list stays out of sight.
   useLayoutEffect(() => {
     const el = sheet.current;
     if (!el || getComputedStyle(el).position === 'fixed') return;
+    const mapBox = el.closest('.home')?.querySelector<HTMLElement>('.home-map');
+    if (mapBox) mapBox.style.height = '';
     const viewH = window.visualViewport?.height ?? window.innerHeight;
     const header = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
-    const r = el.getBoundingClientRect();
+    let r = el.getBoundingClientRect();
     const need = r.bottom + 8 - viewH;
     const by = need > 0 ? Math.min(need, Math.max(r.top - (header + 160), 0)) : Math.max(need, -window.scrollY);
-    if (by) window.scrollBy({ top: by, behavior: 'instant' as ScrollBehavior });
+    if (by) {
+      window.scrollBy({ top: by, behavior: 'instant' as ScrollBehavior });
+      r = el.getBoundingClientRect();
+    }
+    const room = viewH - 8 - r.bottom;
+    if (mapBox && room > 1) mapBox.style.height = `${mapBox.getBoundingClientRect().height + room}px`;
+    return () => { if (mapBox) mapBox.style.height = ''; };
   }, [shop.shop_id]);
 
   const wishlist = shop.status === 'wishlist';

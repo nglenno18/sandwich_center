@@ -332,8 +332,10 @@ test('on a phone the shop card shrinks back to fit when a dot with fewer sandwic
   await expect(card.getByTestId('shop-item')).toHaveCount(1);
   expect((await card.boundingBox())!.height).toBeLessThan(tall - 30);
   expect(await snug()).toBeLessThan(30);
-  // The page is back where the map shows in full.
+  // The page is back where the map shows in full, and the card still ends at the bottom of the screen (the map takes up the room).
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  const box = (await card.boundingBox())!;
+  expect(Math.abs(box.y + box.height - 844)).toBeLessThan(12);
 });
 
 test('find something new lists local spots near him that are not on his lists', async ({ page, context }) => {
@@ -582,7 +584,8 @@ test('on a phone, opening a shop card shows all of it with its dot still in view
   await expect(page.locator('path.pin-selected')).toBeInViewport();
   const box = (await card.boundingBox())!;
   expect((await page.locator('path.pin-selected').boundingBox())!.y).toBeLessThan(box.y);
-  expect(box.y + box.height).toBeLessThanOrEqual(700); // the whole card is on screen, only as tall as what's in it
+  expect(Math.abs(box.y + box.height - 700)).toBeLessThan(12); // the card reaches the bottom of the screen
+  expect((await page.locator('.search').boundingBox())!.y).toBeGreaterThan(700); // the list stays below it
 });
 
 test('New mode has a search: typing narrows the spots, and a typed place moves the map there', async ({ page, context }) => {
