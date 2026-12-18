@@ -22,6 +22,7 @@ import { AccountMenu } from './ui/AccountMenu';
 import { Review } from './ui/Review';
 import { SandwichForm } from './ui/SandwichForm';
 import { GoogleButton } from './ui/SignIn';
+import { findPlace } from './data/osm';
 import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
 import { MapModes, type MapMode } from './ui/MapModes';
@@ -55,6 +56,8 @@ export function App() {
   // "Search this area": the last map view he panned or zoomed to, and the one he asked to search.
   const [viewBox, setViewBox] = useState<Bbox | null>(null);
   const [searchBox, setSearchBox] = useState<Bbox | null>(null);
+  /** A place he typed in New mode: the map flies there, and the label names it in the list's status. */
+  const [goTo, setGoTo] = useState<{ name: string; box: Bbox } | null>(null);
   const [miles, setMiles] = useState<RadiusMi>(1);
   const [focusPlace, setFocusPlace] = useState<string | null>(null);
   const auth = useAuth();
@@ -261,9 +264,19 @@ export function App() {
     setFocusPlace(null);
     setViewBox(null);
     setSearchBox(null);
+    setGoTo(null);
     setMapMode(m);
   }, [me, locateOnMap]);
   const closeDiscover = useCallback(() => changeMode('all'), [changeMode]);
+  const goToPlace = useCallback(async (q: string) => {
+    const found = await findPlace(q);
+    if (!found) return false;
+    setFocusPlace(null);
+    setViewBox(null);
+    setGoTo(found);
+    setSearchBox(found.box);
+    return true;
+  }, []);
   // The Want to try tab is gone (the map has a Want to try mode); old links land there.
   useEffect(() => {
     if (route.name !== 'wishlist') return;
@@ -361,10 +374,10 @@ export function App() {
               onLocate={locateOnMap} locating={locating}
               discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={area ? `area:${area}` : mapMode} outline={area ? areaLook.boundary : null}
               onSaveNew={canSave ? saveNewPlace : undefined}
-              onUserMove={discoverOn || area ? setViewBox : undefined} />
+              onUserMove={discoverOn || area ? setViewBox : undefined} goTo={goTo?.box ?? null} />
             <MapModes mode={mapMode} onChange={changeMode} />
             {(discoverOn || area) && viewBox && viewBox !== searchBox && (
-              <button type="button" class="search-here" data-testid="search-here" onClick={() => { setFocusPlace(null); setSearchBox(viewBox); }}>
+              <button type="button" class="search-here" data-testid="search-here" onClick={() => { setFocusPlace(null); setGoTo(null); setSearchBox(viewBox); }}>
                 <span aria-hidden="true">⟳</span> Search this area
               </button>
             )}
@@ -380,7 +393,8 @@ export function App() {
             {selected && <ShopCard shop={selected.shop} views={selected.views} all={views} onClose={clearShop} class="shop-card-home" ranks={overallRank} />}
             {discoverOn && (
               <DiscoverPanel me={me} locating={locating} onLocate={locateOnMap} miles={miles} inView={!!searchBox}
-                setMiles={(m) => { setMiles(m); setSearchBox(null); setViewBox(null); }}
+                inViewLabel={goTo && searchBox === goTo.box ? goTo.name : 'this map view'} onGoTo={goToPlace}
+                setMiles={(m) => { setMiles(m); setSearchBox(null); setViewBox(null); setGoTo(null); }}
                 load={discover.load} error={discover.error} retry={discover.retry} places={discover.places} saved={nearbyWish} onShop={onSelect} views={views}
                 focusId={focusPlace} setFocus={setFocusPlace} canEdit={canSave} onSave={saveNewPlace} onClose={closeDiscover} />
             )}

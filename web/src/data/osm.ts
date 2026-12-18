@@ -1,6 +1,6 @@
 import {
   areaQuery, matchCityNeighborhood, circleAround, geometryBbox, overpassQuery, parseOverpass, pickBoundary,
-  type AreaBoundary, type OtherShop,
+  type AreaBoundary, type Bbox, type OtherShop,
 } from '../domain/area';
 import { pickPlace, placeQuery, type OverpassPlace, type PlaceDetails } from '../domain/place';
 import type { LatLng, Shop } from '../domain/types';
@@ -91,6 +91,36 @@ export async function fetchAreaBoundary(
   } catch {
     return fallback;
   }
+}
+
+/** How far a typed place reaches at most, in degrees each way from its middle (about 4 miles), so "Chicago" stays searchable. */
+const PLACE_HALF_SPAN = 0.06;
+
+/**
+ * A neighborhood, town or address he typed in New mode, as a box to search for sandwich shops. Leans toward
+ * the Chicago area; null when nothing matches. Cached like the area outlines. Throws on a network error.
+ */
+export async function findPlace(
+  query: string, fetchFn: typeof fetch = fetch, storage: Storage | undefined = defaultStorage(),
+): Promise<{ name: string; box: Bbox } | null> {
+  const q = query.trim();
+  if (!q) return null;
+  const key = `place:${q.toLowerCase()}`;
+  const hit = cached<{ name: string; box: Bbox } | 'none'>(key, storage);
+  if (hit) return hit === 'none' ? null : hit;
+  const params = new URLSearchParams({ q, format: 'jsonv2', limit: '1', countrycodes: 'us', viewbox: '-88.6,42.5,-87.3,41.4', bounded: '0' });
+  const res = await fetchFn(`${NOMINATIM_URL}?${params}`, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`place search failed (${res.status})`);
+  const [top] = (await res.json()) as { boundingbox?: string[]; lat: string; lon: string; name?: string; display_name?: string }[];
+  if (!top) { remember(key, 'none', storage); return null; }
+  const [s, n, w, e] = (top.boundingbox ?? []).map(Number);
+  const lat = Number(top.lat), lng = Number(top.lon);
+  const half = (lo: number, hi: number, min: number) => Math.min(Math.max((hi - lo) / 2, min), PLACE_HALF_SPAN) || min;
+  const dLat = Number.isFinite(s) ? half(s, n, 0.008) : 0.008;
+  const dLng = Number.isFinite(w) ? half(w, e, 0.01) : 0.01;
+  const found = { name: top.name || (top.display_name ?? q).split(',')[0], box: { south: lat - dLat, north: lat + dLat, west: lng - dLng, east: lng + dLng } };
+  remember(key, found, storage);
+  return found;
 }
 
 /** Sandwich places inside the area's bounding box. Throws on a network or server error. */
