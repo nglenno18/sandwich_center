@@ -5,7 +5,7 @@ import type { AreaBoundary, Bbox, OtherShop } from '../domain/area';
 import type { Pin } from '../domain/logic';
 import { addBasemap } from './basemap';
 import { keepClearOfCard, watchUserMoves } from './mapMoves';
-import { pinColor, WISH_EDGE, WISH_YELLOW } from './format';
+import { googleMapsUrl, googleSearchUrl, pinColor, WISH_EDGE, WISH_YELLOW } from './format';
 
 /** Places not on his lists: the same dark ✦ marker as the home map's New mode, so they stand out from his green and yellow pins. */
 export const OTHER_COLOR = '#1a1a1a';
@@ -20,12 +20,13 @@ interface Props {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export function otherPopup(o: OtherShop): string {
-  const osm = `https://www.openstreetmap.org/${o.id}`;
-  const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.name} ${o.address}`.trim())}%20${o.lat},${o.lng}`;
-  const site = /^https?:\/\//.test(o.website) ? `<a href="${esc(o.website)}" target="_blank" rel="noopener">Website</a> · ` : '';
-  return `<strong>${esc(o.name)}</strong><br><span class="muted">${esc(o.kind)}${o.address ? ` · ${esc(o.address)}` : ''}</span>`
-    + `<br><span class="muted">Not on your lists yet</span><br>${site}<a href="${gmaps}" target="_blank" rel="noopener">Google Maps</a> · `
-    + `<a href="${osm}" target="_blank" rel="noopener">OpenStreetMap</a>`;
+  const site = /^https?:\/\//.test(o.website) ? `<a href="${esc(o.website)}" target="_blank" rel="noopener">Website</a>` : '';
+  const osm = o.source === 'google' ? '' : `<a href="https://www.openstreetmap.org/${esc(o.id)}" target="_blank" rel="noopener">OpenStreetMap</a>`;
+  const links = [site, osm].filter(Boolean).join(' · ');
+  const address = o.address ? ` · <a href="${esc(googleMapsUrl(o))}" target="_blank" rel="noopener">${esc(o.address)}</a>` : '';
+  return `<strong><a class="place-name" href="${esc(googleSearchUrl(o))}" target="_blank" rel="noopener" data-testid="popup-google">${esc(o.name)}</a></strong>`
+    + `<br><span class="muted">${esc(o.kind)}${address}</span>`
+    + `<br><span class="muted">Not on your lists yet</span>${links ? `<br>${links}` : ''}`;
 }
 
 /** One area shaded, with his shops as score-colored pins and other sandwich places as dark ✦ markers on top. */

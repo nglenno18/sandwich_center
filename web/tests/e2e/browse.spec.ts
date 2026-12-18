@@ -170,6 +170,26 @@ test('every stat drills into its sandwiches', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Undated visits' })).toBeVisible();
 });
 
+test('New mode adds shops found on Google, and a new shop\'s name opens its Google search page', async ({ page, context }) => {
+  // Google knows a sub shop OpenStreetMap doesn't, plus Bari Foods again (which shows once).
+  await page.route(/action=places&/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, places: [
+    { id: 'g1', name: 'Hidden Sub Shop', lat: 41.902, lng: -87.668, address: '1400 W Grand Ave, Chicago, IL 60642, USA', type: 'sandwich_shop', label: 'Sandwich shop', types: ['sandwich_shop'] },
+    { id: 'g2', name: 'Bari Foods', lat: 41.9001, lng: -87.6601, address: '1120 W Grand Ave, Chicago, IL 60642, USA', type: 'deli', label: 'Deli', types: ['deli'] },
+    { id: 'g3', name: 'Burger Barn', lat: 41.901, lng: -87.667, address: '1 W Grand Ave, Chicago, IL 60642, USA', type: 'hamburger_restaurant', label: 'Hamburger restaurant', types: ['hamburger_restaurant'] },
+  ] }) }));
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
+  await page.getByTestId('discover-toggle').click();
+  await expect(page.getByTestId('discover-item')).toHaveCount(2);
+  const hidden = page.getByTestId('discover-item').filter({ hasText: 'Hidden Sub Shop' });
+  await expect(hidden).toContainText('Sandwich shop');
+  await expect(hidden.getByTestId('place-google')).toHaveAttribute('href', 'https://www.google.com/search?q=Hidden%20Sub%20Shop%201400%20W%20Grand%20Ave%20Chicago');
+  await expect(hidden.getByTestId('place-google')).toHaveAttribute('target', '_blank');
+  await hidden.locator('.shop-row-body .muted').click();
+  await expect(page.getByTestId('discover-details')).toContainText('Found on Google');
+  await expect(page.locator('.new-pin')).toHaveCount(2);
+});
+
 test('an area opens a shaded map with his shops and other sandwich shops', async ({ page }) => {
   await page.getByRole('link', { name: 'Stats' }).click();
   await page.getByTestId('chart-By area').getByRole('link', { name: /West Town/ }).click();
@@ -191,6 +211,7 @@ test('an area opens a shaded map with his shops and other sandwich shops', async
   // Tapping it shows it on the map, not on OpenStreetMap.
   await page.getByTestId('other-shop').filter({ hasText: 'Bari Foods' }).click();
   await expect(map.locator('.leaflet-popup')).toContainText('Bari Foods');
+  await expect(map.locator('.leaflet-popup').getByTestId('popup-google')).toHaveAttribute('href', /google\.com\/search\?q=Bari%20Foods/);
 });
 
 test('a Chicago neighborhood uses the city outline', async ({ page }) => {
@@ -353,9 +374,9 @@ test('find something new lists local spots near him that are not on his lists', 
   await expect(page.getByTestId('discover-item')).toHaveCount(1);
   await expect(page.getByTestId('discover-item')).toContainText('Bari Foods');
   // Tapping a spot expands it with more details.
-  await page.getByTestId('discover-item').getByText('Bari Foods').click();
+  await page.getByTestId('discover-item').locator('.shop-row-body .muted').click();
   await expect(page.getByTestId('discover-details')).toContainText('1120 W Grand Ave');
-  await page.getByTestId('discover-item').getByText('Bari Foods').click();
+  await page.getByTestId('discover-item').locator('.shop-row-body .muted').click();
   await expect(page.getByTestId('discover-details')).toHaveCount(0);
   await expect(page.locator('.new-pin')).toHaveCount(1);
   await expect(page.locator('path.discover-circle')).toHaveCount(1);

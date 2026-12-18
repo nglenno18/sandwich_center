@@ -567,3 +567,7 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 @keyframes peek-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
 /* Sandwich page: his overall rank under the score. */
 .detail-score { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; flex: none; }
+
+/* A new shop's name opens its Google search page (the business panel). */
+a.place-name { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+a.place-name:hover { text-decoration-style: solid; }

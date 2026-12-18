@@ -83,3 +83,27 @@ describe('fetchSandwichPlaces', () => {
       .rejects.toThrow('busy');
   });
 });
+
+describe('fetchSandwichPlaces with Google', () => {
+  const area = { geometry: square, approximate: false, source: '' };
+  const gPlace = { id: 'abc', name: 'Hidden Sub Shop', lat: 41.89, lng: -87.67, address: '1 W Grand Ave, Chicago, IL 60654, USA', type: 'sandwich_shop', label: 'Sandwich shop', types: ['sandwich_shop'] };
+  const osmJson = { elements: [{ type: 'node', id: 1, lat: 41.9, lon: -87.66, tags: { name: 'Bari Foods', shop: 'deli' } }] };
+
+  it('adds Google places to the OpenStreetMap ones and keeps them on the device', async () => {
+    const s = store();
+    const google = vi.fn(async () => [gPlace]);
+    const places = await fetchSandwichPlaces(area, (async () => json(osmJson)) as typeof fetch, s, google);
+    expect(places.map((p) => p.name)).toEqual(['Bari Foods', 'Hidden Sub Shop']);
+    expect(google.mock.calls[0]).toEqual([{ south: 41.88, west: -87.69, north: 41.91, east: -87.65 }]);
+    await fetchSandwichPlaces(area, (async () => json(osmJson)) as typeof fetch, s, google);
+    expect(google).toHaveBeenCalledTimes(1);
+  });
+
+  it('still answers from Google when the map servers are down, and from OpenStreetMap when Google fails', async () => {
+    const down = (async () => json({}, 503)) as typeof fetch;
+    expect((await fetchSandwichPlaces(area, down, store(), async () => [gPlace])).map((p) => p.name)).toEqual(['Hidden Sub Shop']);
+    const noGoogle = async () => { throw new Error('quota'); };
+    expect((await fetchSandwichPlaces(area, (async () => json(osmJson)) as typeof fetch, store(), noGoogle)).map((p) => p.name)).toEqual(['Bari Foods']);
+    await expect(fetchSandwichPlaces(area, down, store(), noGoogle)).rejects.toThrow(/didn't answer/);
+  });
+});

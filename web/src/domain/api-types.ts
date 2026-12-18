@@ -40,3 +40,15 @@ export interface GeocodeResult {
   neighborhood: string;
   locality: string;
 }
+
+/** A place from the Apps Script's Google Places search. The app decides what counts as a sandwich shop. */
+export interface GooglePlace {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  address: string; // Google's full address: "123 Main St, Downers Grove, IL 60515, USA"
+  type: string; // primary type, e.g. "sandwich_shop"
+  label: string; // its display name, e.g. "Sandwich shop"
+  types: string[];
+}

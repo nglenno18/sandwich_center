@@ -1,9 +1,11 @@
 import {
-  areaQuery, matchCityNeighborhood, nameQuery, circleAround, geometryBbox, overpassQuery, parseOverpass, pickBoundary,
+  areaQuery, fromGoogle, matchCityNeighborhood, mergeFound, nameQuery, circleAround, geometryBbox, overpassQuery, parseOverpass, pickBoundary,
   type AreaBoundary, type Bbox, type OtherShop,
 } from '../domain/area';
 import { pickPlace, placeQuery, type OverpassPlace, type PlaceDetails } from '../domain/place';
 import type { LatLng, Shop } from '../domain/types';
+import type { GooglePlace } from '../domain/api-types';
+import { fetchGooglePlaces, fetchGooglePlacesByName } from './api';
 
 /**
  * Chicago neighborhoods use the City of Chicago's official boundaries (98 neighborhoods, bundled and
@@ -123,28 +125,52 @@ export async function findPlace(
   return found;
 }
 
+/**
+ * OpenStreetMap and Google together. Google's answer is kept on the device only when it found something, so a
+ * miss (or the day's search budget running out) is asked again next time. Throws only when OpenStreetMap failed
+ * and Google found nothing.
+ */
+async function withGoogle(
+  osm: () => Promise<OtherShop[]>, google: () => Promise<GooglePlace[]>, googleKey: string, anyFood: boolean, storage: Storage | undefined,
+): Promise<OtherShop[]> {
+  const fromCache = cached<GooglePlace[]>(googleKey, storage);
+  const [o, g] = await Promise.allSettled([osm(), fromCache ? Promise.resolve(fromCache) : google()]);
+  const gPlaces = g.status === 'fulfilled' ? g.value : [];
+  if (!fromCache && gPlaces.length) remember(googleKey, gPlaces, storage);
+  if (o.status === 'rejected' && !gPlaces.length) throw o.reason;
+  return mergeFound(o.status === 'fulfilled' ? o.value : [], fromGoogle(gPlaces, { anyFood }));
+}
+
 /** Food places named like what he typed, around a point (his location or the map's middle). Throws on a network error. */
 export async function findShopsByName(
   name: string, at: LatLng, fetchFn: typeof fetch = fetch, storage: Storage | undefined = defaultStorage(),
+  google: (q: string, at: LatLng) => Promise<GooglePlace[]> = fetchGooglePlacesByName,
 ): Promise<OtherShop[]> {
   const query = nameQuery(name, at);
-  const hit = cached<OtherShop[]>(`named:${query}`, storage);
-  if (hit) return hit;
-  const places = parseOverpass(await overpass(query, fetchFn) as Parameters<typeof parseOverpass>[0], { anyFood: true });
-  remember(`named:${query}`, places, storage);
-  return places;
+  return withGoogle(async () => {
+    const hit = cached<OtherShop[]>(`named:${query}`, storage);
+    if (hit) return hit;
+    const places = parseOverpass(await overpass(query, fetchFn) as Parameters<typeof parseOverpass>[0], { anyFood: true });
+    remember(`named:${query}`, places, storage);
+    return places;
+  }, () => google(name, at), `gnamed:${name.trim().toLowerCase()}:${at.lat.toFixed(1)},${at.lng.toFixed(1)}`, true, storage);
 }
 
-/** Sandwich places inside the area's bounding box. Throws on a network or server error. */
+/** Sandwich places inside the area's bounding box, from OpenStreetMap and Google. Throws on a network or server error. */
 export async function fetchSandwichPlaces(
   boundary: AreaBoundary, fetchFn: typeof fetch = fetch, storage: Storage | undefined = defaultStorage(),
+  google: (box: Bbox) => Promise<GooglePlace[]> = fetchGooglePlaces,
 ): Promise<OtherShop[]> {
-  const query = overpassQuery(geometryBbox(boundary.geometry));
-  const hit = cached<OtherShop[]>(`shops:${query}`, storage);
-  if (hit) return hit;
-  const places = parseOverpass(await overpass(query, fetchFn) as Parameters<typeof parseOverpass>[0]);
-  remember(`shops:${query}`, places, storage);
-  return places;
+  const box = geometryBbox(boundary.geometry);
+  const query = overpassQuery(box);
+  const r = (x: number) => x.toFixed(3);
+  return withGoogle(async () => {
+    const hit = cached<OtherShop[]>(`shops:${query}`, storage);
+    if (hit) return hit;
+    const places = parseOverpass(await overpass(query, fetchFn) as Parameters<typeof parseOverpass>[0]);
+    remember(`shops:${query}`, places, storage);
+    return places;
+  }, () => google(box), `google:${r(box.south)},${r(box.west)},${r(box.north)},${r(box.east)}`, false, storage);
 }
 
 /** Run an Overpass query on the first server that answers with data. Throws if none do. */
