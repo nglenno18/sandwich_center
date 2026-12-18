@@ -75,7 +75,11 @@ function ListSteps({ id }: { id: string }) {
   );
 }
 
-export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: SandwichView[]; canEdit: boolean; auth?: Auth; me?: LatLng | null }) {
+export function Detail({ v, all, canEdit, auth, me, ranks }: {
+  v: SandwichView; all: SandwichView[]; canEdit: boolean; auth?: Auth; me?: LatLng | null;
+  /** Each scored sandwich's place in his overall ranking (1 = best). */
+  ranks?: Map<string, number>;
+}) {
   const s = v.sandwich;
   const photos = v.visits.filter((x) => x.photo_id);
   const compares = s.compare_to.map((id) => all.find((x) => x.sandwich.sandwich_id === id)).filter(Boolean) as SandwichView[];
@@ -117,7 +121,14 @@ export function Detail({ v, all, canEdit, auth, me }: { v: SandwichView; all: Sa
             </div>
           )}
         </div>
-        <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
+        <div class="detail-score">
+          <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
+          {ranks?.has(s.sandwich_id) && (
+            <span class="shop-item-rank" data-testid="detail-rank" title={`#${ranks.get(s.sandwich_id)} of ${ranks.size} in your ranking`}>
+              #{ranks.get(s.sandwich_id)}<small>of {ranks.size}</small>
+            </span>
+          )}
+        </div>
       </header>
       {newest.length > 0 && (
         <section class="latest-visit" data-testid="latest-visit">

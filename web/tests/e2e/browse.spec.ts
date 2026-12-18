@@ -549,6 +549,12 @@ test('the sandwich page steps through the list it was opened from', async ({ pag
   await expect(page).toHaveURL(/#\/shop\/red-star$/);
 });
 
+test('the sandwich page shows where it sits in your ranking', async ({ page }) => {
+  await page.goto('/#/s/rs-turkey');
+  await expect(page.getByTestId('detail-rank')).toContainText('#4');
+  await expect(page.getByTestId('detail-rank')).toContainText('of 5');
+});
+
 test('the latest visit sits right under the sandwich, older ones further down', async ({ page }) => {
   await page.goto('/#/s/jp-club');
   await expect(page.getByTestId('latest-visit')).toContainText('Latest visit');

@@ -550,3 +550,6 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .welcome-look { display: block; width: 100%; margin-top: 0.5rem; }
 .empty-log { margin: 1rem; padding: 1rem; border: 1px dashed var(--line); border-radius: var(--radius); text-align: center; }
 .empty-log h2 { margin: 0 0 0.35rem; font-size: 1.05rem; }
+
+/* Sandwich page: his overall rank under the score. */
+.detail-score { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; flex: none; }
