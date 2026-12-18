@@ -4,7 +4,7 @@ import type { LatLng, Shop } from './types';
 
 /** "Find something new": local sandwich places around him that aren't on either of his lists yet. */
 
-export const RADII_MI = [1, 2, 5] as const;
+export const RADII_MI = [1, 2, 5, 10] as const;
 export type RadiusMi = (typeof RADII_MI)[number];
 export const MI_TO_KM = 1.609344;
 
@@ -46,6 +46,13 @@ export function newPlacesNear(found: OtherShop[], me: LatLng, miles: number, kno
   return otherShopsInArea(found.filter((o) => !o.chain), circleGeometry(me, km), known) // locals only
     .map((o) => ({ ...o, km: distanceKm(me, o) }))
     .filter((o) => o.km <= km)
+    .sort((a, b) => a.km - b.km || a.name.localeCompare(b.name));
+}
+
+/** Places he looked up by name that aren't on his lists yet, nearest first. */
+export function namedPlaces(found: OtherShop[], from: LatLng, known: Shop[]): NewPlace[] {
+  return otherShopsInArea(found, circleGeometry(from, 45), known)
+    .map((o) => ({ ...o, km: distanceKm(from, o) }))
     .sort((a, b) => a.km - b.km || a.name.localeCompare(b.name));
 }
 

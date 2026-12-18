@@ -528,3 +528,8 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .discover-search { margin: 0.25rem 0 0.5rem; }
 .discover-search .discover-goto { display: block; margin-top: 0.35rem; font-weight: 600; }
 .discover-search p { margin: 0.35rem 0 0; }
+.discover-mine { list-style: none; margin: 0.4rem 0 0; padding: 0; font-size: 0.9rem; }
+.discover-mine li { padding: 0.15rem 0; }
+.discover-named { margin: 0.25rem 0 0.75rem; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.discover-named-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem; }
+.segmented button { white-space: nowrap; }

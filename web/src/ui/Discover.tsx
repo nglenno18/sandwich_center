@@ -107,13 +107,43 @@ interface Props {
   inViewLabel?: string;
   /** Move the map to a typed place and search there; false when it can't be found. */
   onGoTo?: (q: string) => Promise<boolean>;
+  /** Look up shops by name around him; resolves to how many new ones turned up. */
+  onFindShop?: (q: string) => Promise<number>;
+  /** The last name lookup and what it found (shops already on his lists left out). */
+  named?: { q: string; places: NewPlace[] } | null;
+  onClearNamed?: () => void;
+  /** All his shops, so a typed name can jump straight to one he already has. */
+  myShops?: Shop[];
 }
 
-export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, views, focusId, setFocus, canEdit, onSave, onClose, inView = false, inViewLabel = 'this map view', onGoTo }: Props) {
+export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, views, focusId, setFocus, canEdit, onSave, onClose, inView = false, inViewLabel = 'this map view', onGoTo, onFindShop, named = null, onClearNamed, myShops = [] }: Props) {
   // Typing narrows the list by name, kind, cuisine or address; "Go to" moves the map to a place and searches there.
   const [query, setQuery] = useState('');
   const [going, setGoing] = useState(false);
   const [goError, setGoError] = useState('');
+  const findShop = async () => {
+    const q = query.trim();
+    if (!q || !onFindShop) return;
+    setGoing(true);
+    setGoError('');
+    try {
+      const n = await onFindShop(q);
+      if (n) setQuery('');
+      else setGoError(`No new spots named "${q}" nearby.`);
+    } catch (e) { setGoError(`Couldn't search: ${(e as Error).message}`); } finally { setGoing(false); }
+  };
+  // Enter: a shop by that name first, else a place by that name.
+  const enter = async () => {
+    const q = query.trim();
+    if (!q) return;
+    setGoing(true);
+    setGoError('');
+    try {
+      if (onFindShop && await onFindShop(q)) { setQuery(''); return; }
+      if (onGoTo && await onGoTo(q)) { setQuery(''); return; }
+      setGoError(`Couldn't find a shop or place called "${q}".`);
+    } catch (e) { setGoError(`Couldn't search: ${(e as Error).message}`); } finally { setGoing(false); }
+  };
   const goTo = async () => {
     const q = query.trim();
     if (!q || !onGoTo) return;
@@ -140,21 +170,23 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
     try { await onSave(o); setJustSaved((j) => [...j, o]); } catch (e) { setSaveError((e as Error).message); } finally { setSaving(null); }
   };
 
-  const guesses = useMemo(() => new Map(places.map((o) => [o.id, predictShopScore(placeAsShop(o), views)])), [places, views]);
+  const guesses = useMemo(() => new Map([...places, ...(named?.places ?? [])].map((o) => [o.id, predictShopScore(placeAsShop(o), views)])), [places, named, views]);
   const savedGuesses = useMemo(() => new Map(saved.map((w) => [w.shop.shop_id, predictShopScore(w.shop, views)])), [saved, views]);
+  const namedIdsRef = useMemo(() => new Set((named?.places ?? []).map((p) => p.id)), [named]);
   // New spots and his want-to-trys in one list, so a spot he saves stays where it was.
   type Item = { id: string; name: string; km: number; place?: NewPlace; wish?: { shop: Shop; km: number } };
   const items = useMemo<Item[]>(() => [
-    ...places.filter((o) => !justSaved.some((j) => j.id === o.id)).map((o) => ({ id: o.id, name: o.name, km: o.km, place: o })),
+    ...places.filter((o) => !justSaved.some((j) => j.id === o.id) && !namedIdsRef.has(o.id)).map((o) => ({ id: o.id, name: o.name, km: o.km, place: o })),
     ...saved.map((w) => ({ id: `shop:${w.shop.shop_id}`, name: w.shop.name, km: w.km, wish: w })),
     ...justSaved.filter((o) => !saved.some((w) => w.shop.name === o.name))
       .map((o) => ({ id: o.id, name: o.name, km: o.km, wish: { shop: placeAsShop(o), km: o.km } })),
-  ], [places, saved, justSaved]);
+  ], [places, saved, justSaved, namedIdsRef]);
   const scoreOf = (it: Item) => (it.place ? guesses.get(it.id)?.score : savedGuesses.get(it.wish!.shop.shop_id)?.score) ?? null;
   const needle = query.trim().toLowerCase();
   const matches = (it: Item) => !needle || [it.name, it.place?.kind, it.place?.cuisine, it.place?.address, it.wish?.shop.address, it.wish?.shop.wishlist_note]
     .some((t) => (t ?? '').toLowerCase().replace(/_/g, ' ').includes(needle));
   const sorted = sortNewPlaces(items.filter(matches), sort, scoreOf);
+  const mine = needle.length >= 2 ? myShops.filter((sh) => sh.name.toLowerCase().includes(needle) && !items.some((it) => it.wish?.shop.shop_id === sh.shop_id)).slice(0, 5) : [];
   const toggle = (id: string) => setFocus(id === focusId ? null : id);
 
   useEffect(() => {
@@ -259,9 +291,19 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
           {me && load === 'done' && !places.length && !saved.length && miles < RADII_MI[RADII_MI.length - 1] && ' Try a wider circle, or move the map and tap "Search this area".'}
         </>}
       </p>
-      <form class="discover-search" role="search" onSubmit={(e) => { e.preventDefault(); if (needle && !sorted.length) void goTo(); }}>
+      <form class="discover-search" role="search" onSubmit={(e) => { e.preventDefault(); if (needle && !sorted.length && !mine.length) void enter(); }}>
         <input type="search" class="search" placeholder="Search spots, or type a neighborhood or town" aria-label="Search new spots"
           value={query} onInput={(e) => { setQuery((e.target as HTMLInputElement).value); setGoError(''); }} data-testid="discover-search" />
+        {mine.length > 0 && (
+          <ul class="discover-mine" data-testid="discover-mine">
+            {mine.map((sh) => <li key={sh.shop_id}><a href={href({ name: 'shop', id: sh.shop_id })}>{sh.name}</a> <span class="muted small">· {sh.status === 'wishlist' ? 'on your want-to-try list' : 'you\'ve eaten here'}</span></li>)}
+          </ul>
+        )}
+        {needle && onFindShop && (
+          <button type="button" class="link discover-goto" disabled={going} onClick={findShop} data-testid="discover-find-shop">
+            {going ? 'Searching…' : `Find shops named "${query.trim()}" →`}
+          </button>
+        )}
         {needle && onGoTo && (
           <button type="button" class="link discover-goto" disabled={going} onClick={goTo} data-testid="discover-goto">
             {going ? 'Finding…' : `Search the map around "${query.trim()}" →`}
@@ -270,6 +312,25 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
         {goError && <p class="error small" role="alert">{goError}</p>}
         {needle && !sorted.length && !goError && <p class="muted small" data-testid="discover-no-match">No spots here match "{query.trim()}".</p>}
       </form>
+      {named && named.places.length > 0 && (
+        <section class="discover-named" data-testid="discover-named">
+          <div class="discover-named-head">
+            <strong>Shops named "{named.q}"</strong>
+            <button type="button" class="link small" onClick={onClearNamed}>Clear</button>
+          </div>
+          <ul class="discover-list">
+            {named.places.map((o) => {
+              const on = o.id === focusId;
+              return (
+                <li key={o.id} data-item={o.id} class={`discover-item${on ? ' discover-item-on' : ''}`} data-testid="discover-named-item" aria-expanded={on}
+                  onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) toggle(o.id); }}>
+                  <div class="discover-item-row">{row(o)}</div>{on && details(o)}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {saveError && <p class="error" role="alert">{saveError}</p>}
       {items.length > 1 && <div class="new-sort-row"><NewSortSelect sort={sort} setSort={setSort} hasMe={!!me} /></div>}
       {items.length > 0 && (

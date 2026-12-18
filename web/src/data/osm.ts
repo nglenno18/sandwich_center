@@ -1,5 +1,5 @@
 import {
-  areaQuery, matchCityNeighborhood, circleAround, geometryBbox, overpassQuery, parseOverpass, pickBoundary,
+  areaQuery, matchCityNeighborhood, nameQuery, circleAround, geometryBbox, overpassQuery, parseOverpass, pickBoundary,
   type AreaBoundary, type Bbox, type OtherShop,
 } from '../domain/area';
 import { pickPlace, placeQuery, type OverpassPlace, type PlaceDetails } from '../domain/place';
@@ -121,6 +121,18 @@ export async function findPlace(
   const found = { name: top.name || (top.display_name ?? q).split(',')[0], box: { south: lat - dLat, north: lat + dLat, west: lng - dLng, east: lng + dLng } };
   remember(key, found, storage);
   return found;
+}
+
+/** Food places named like what he typed, around a point (his location or the map's middle). Throws on a network error. */
+export async function findShopsByName(
+  name: string, at: LatLng, fetchFn: typeof fetch = fetch, storage: Storage | undefined = defaultStorage(),
+): Promise<OtherShop[]> {
+  const query = nameQuery(name, at);
+  const hit = cached<OtherShop[]>(`named:${query}`, storage);
+  if (hit) return hit;
+  const places = parseOverpass(await overpass(query, fetchFn) as Parameters<typeof parseOverpass>[0], { anyFood: true });
+  remember(`named:${query}`, places, storage);
+  return places;
 }
 
 /** Sandwich places inside the area's bounding box. Throws on a network or server error. */

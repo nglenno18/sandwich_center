@@ -124,6 +124,18 @@ export function overpassQuery(b: Bbox): string {
 out center tags;`;
 }
 
+/** Food places whose name contains the text he typed, within about 25 miles of a point. */
+export function nameQuery(name: string, at: { lat: number; lng: number }, km = 40): string {
+  const re = name.trim().replace(/[\\^$.*+?()[\]{}|"]/g, '.').replace(/\s+/g, '.*');
+  const around = `(around:${Math.round(km * 1000)},${at.lat.toFixed(5)},${at.lng.toFixed(5)})`;
+  return `[out:json][timeout:25];
+(
+  nwr["name"~"${re}",i]["amenity"~"^(fast_food|cafe|restaurant|bar|pub|food_court)$"]${around};
+  nwr["name"~"${re}",i]["shop"]${around};
+);
+out center tags 40;`;
+}
+
 interface OverpassElement {
   type: string;
   id: number;
@@ -172,7 +184,8 @@ export function isSandwichPlace(tags: Record<string, string>): boolean {
   return SANDWICH_CUISINE.test(cuisines[0]) || cuisines.some((c) => SPECIFIC_CUISINE.test(c));
 }
 
-export function parseOverpass(json: { elements?: OverpassElement[] }): OtherShop[] {
+/** Shops from an Overpass answer. With anyFood, a place he searched for by name is kept even if it isn't sandwich-y. */
+export function parseOverpass(json: { elements?: OverpassElement[] }, opts: { anyFood?: boolean } = {}): OtherShop[] {
   const out: OtherShop[] = [];
   for (const e of json.elements ?? []) {
     const lat = e.lat ?? e.center?.lat;
@@ -180,7 +193,7 @@ export function parseOverpass(json: { elements?: OverpassElement[] }): OtherShop
     const tags = e.tags ?? {};
     if (lat == null || lng == null || !tags.name) continue;
     const chain = !!(tags.brand || tags['brand:wikidata'] || CHAIN_NAMES.test(tags.name));
-    if (!chain && !isSandwichPlace(tags)) continue;
+    if (!chain && !opts.anyFood && !isSandwichPlace(tags)) continue;
     const street = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
     out.push({
       id: `${e.type}/${e.id}`, name: tags.name, lat, lng, kind: describe(tags),
