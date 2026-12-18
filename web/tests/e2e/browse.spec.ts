@@ -310,6 +310,32 @@ test('on a phone the shop card sits at the top of the list, and the list still s
   await expect(card).toBeVisible();
 });
 
+test('on a phone the shop card shrinks back to fit when a dot with fewer sandwiches is tapped next', async ({ page }) => {
+  const card = page.getByTestId('shop-card');
+  const openShop = async (name: string) => {
+    for (const pin of await page.locator('path.pin:not(.pin-wishlist)').all()) {
+      await pin.click({ force: true });
+      if (await card.getByRole('heading', { name }).isVisible()) return;
+    }
+    throw new Error(`no pin for ${name}`);
+  };
+  // The card's height is just its contents: no empty room at the bottom.
+  const snug = () => card.evaluate((el) => {
+    const last = el.lastElementChild!.getBoundingClientRect().bottom;
+    return el.getBoundingClientRect().bottom - last;
+  });
+  await openShop('Red Star');
+  await expect(card.getByTestId('shop-item')).toHaveCount(2);
+  const tall = (await card.boundingBox())!.height;
+  expect(await snug()).toBeLessThan(30);
+  await openShop('Potbelly');
+  await expect(card.getByTestId('shop-item')).toHaveCount(1);
+  expect((await card.boundingBox())!.height).toBeLessThan(tall - 30);
+  expect(await snug()).toBeLessThan(30);
+  // The page is back where the map shows in full.
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 test('find something new lists local spots near him that are not on his lists', async ({ page, context }) => {
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
@@ -556,8 +582,7 @@ test('on a phone, opening a shop card shows all of it with its dot still in view
   await expect(page.locator('path.pin-selected')).toBeInViewport();
   const box = (await card.boundingBox())!;
   expect((await page.locator('path.pin-selected').boundingBox())!.y).toBeLessThan(box.y);
-  expect(Math.abs(box.y + box.height - 700)).toBeLessThan(12); // the card reaches the bottom of the screen
-  expect((await page.locator('.search').boundingBox())!.y).toBeGreaterThan(700); // the list stays below it
+  expect(box.y + box.height).toBeLessThanOrEqual(700); // the whole card is on screen, only as tall as what's in it
 });
 
 test('New mode has a search: typing narrows the spots, and a typed place moves the map there', async ({ page, context }) => {
