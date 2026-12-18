@@ -31,7 +31,7 @@ def find_dates(docx_path: str, curated_dir: str, originals: list[str],
     own = {img: d.isoformat() for img, data in media.items() if (d := capture_date(data))}
     to_match = {img: data for img, data in media.items() if img not in own}
     found = scan_originals(originals, since, until, progress)
-    matches = match_photos(to_match, found) if found else []
+    matches = match_photos(to_match, found, progress) if found else []
 
     dates = [{"visit_id": visit_of[img], "date": d, "source": "doc photo EXIF"} for img, d in own.items()]
     dates += [{"visit_id": visit_of[m.image], "date": m.date, "source": m.original, "points": m.inliers}
@@ -74,9 +74,9 @@ def main() -> int:
     ap.add_argument("--until", type=date.fromisoformat, help="skip originals taken after this date")
     a = ap.parse_args()
 
-    def progress(i: int, n: int) -> None:
-        if i == n or i % 200 == 0:
-            print(f"\rReading photos: {i}/{n}", end="\n" if i == n else "", file=sys.stderr, flush=True)
+    def progress(i: int, n: int, label: str = "Reading photos") -> None:
+        if i == n or i % 50 == 0:
+            print(f"\r{label}: {i}/{n}", end="\n" if i == n else "", file=sys.stderr, flush=True)
 
     try:
         payload, lines = find_dates(a.docx, a.curated, a.originals, a.since, a.until, progress)

@@ -160,10 +160,12 @@ def scan_originals(paths: list[str], since: date | None = None, until: date | No
 
 # ---- matching -----------------------------------------------------------------------------------
 
-def match_photos(doc_photos: dict[str, bytes], originals: list[Original]) -> list[Match]:
+def match_photos(doc_photos: dict[str, bytes], originals: list[Original], progress=None) -> list[Match]:
     matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
     results = []
-    for img, data in sorted(doc_photos.items()):
+    for i, (img, data) in enumerate(sorted(doc_photos.items()), start=1):
+        if progress:
+            progress(i, len(doc_photos), "Comparing sandwich photos")
         feats = _features(data)
         scored = sorted(((_inliers(feats, (o.kp, o.des), matcher), o) for o in originals),
                         key=lambda s: -s[0])
