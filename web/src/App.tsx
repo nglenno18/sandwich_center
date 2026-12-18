@@ -22,6 +22,7 @@ import { AccountMenu } from './ui/AccountMenu';
 import { Review } from './ui/Review';
 import { SandwichForm } from './ui/SandwichForm';
 import { GoogleButton } from './ui/SignIn';
+import { DemoBanner } from './ui/DemoBanner';
 import { findPlace, findShopsByName } from './data/osm';
 import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
@@ -348,6 +349,7 @@ export function App() {
         {canEdit && <a class="button add-btn" href={href({ name: 'add' })} aria-label="Log a sandwich">+ Log</a>}
         <AccountMenu auth={auth} />
       </header>
+      <DemoBanner auth={auth} />
       {error && (
         <div class="banner" role="status">
           {data ? 'Showing saved data. ' : ''}Couldn't refresh: {error} <button type="button" class="link" onClick={reload}>Retry</button>

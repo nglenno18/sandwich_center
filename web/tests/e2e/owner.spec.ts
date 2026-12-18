@@ -30,6 +30,8 @@ test('owner logs a new sandwich with a photo (R28)', async ({ page }) => {
     return { ok: true, email: 'owner@example.com' };
   });
   await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Log a sandwich' })).toBeVisible();
+  await expect(page.getByTestId('demo-banner')).toHaveCount(0); // the demo note is for visitors only
   await page.getByRole('link', { name: 'Log a sandwich' }).click();
   await expect(page.getByTestId('visit-form')).toBeVisible();
   await page.getByLabel('Shop', { exact: true }).selectOption('red-star');

@@ -615,3 +615,13 @@ test('New mode finds a shop by name, points to his own shops, and reaches 10 mi'
   await search.fill('red st');
   await expect(page.getByTestId('discover-mine')).toContainText('Red Star');
 });
+
+test('signed-out visitors see a demo note they can hide', async ({ page }) => {
+  const note = page.getByTestId('demo-banner');
+  await expect(note).toContainText("You're looking at demo data.");
+  await page.getByRole('button', { name: 'Hide this note' }).click();
+  await expect(note).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('card').first()).toBeVisible();
+  await expect(note).toHaveCount(0);
+});
