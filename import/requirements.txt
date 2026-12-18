@@ -5,3 +5,4 @@ pytest>=8
 opencv-python-headless>=4.9
 numpy>=1.26
 pillow-heif>=0.16
+tzdata; sys_platform == "win32"  # Windows has no time zone database for Chicago time
