@@ -112,7 +112,7 @@ const SANDWICH_WORDS = 'sandwich|subs|sub shop|submarine|deli|panin|hoagie|banh 
  * Chains to leave out even when OpenStreetMap has no brand tag on them. Only local shops are suggested;
  * anything tagged with a brand is treated as a chain too.
  */
-export const CHAIN_NAMES = /jimmy john|potbelly|pot belly|jersey mike|firehouse sub|subway|portillo|which wich|jason.?s deli|cheba hut|penn station|quizno|erbert|primo hoagies|capriotti|panera|corner bakery|au bon pain|mcalister|schlotzsky|blimpie|cousins sub|jimmy.?s pizza|arby/i;
+export const CHAIN_NAMES = /jimmy john|potbelly|pot belly|jersey mike|firehouse sub|subway|portillo|which wich|jason.?s deli|cheba hut|penn station|quizno|erbert|primo hoagies|capriotti|panera|corner bakery|au bon pain|mcalister|schlotzsky|blimpie|cousins sub|jimmy.?s pizza|arby|honey ?baked|mr\.? ?submarine|\bjewel\b|mariano|whole foods|trader joe|meijer|costco|walmart|\btarget\b|\baldi\b|7-eleven/i;
 
 /** Overpass QL for sandwich places inside a box: delis, sandwich cuisines, and places with sandwich words in the name. */
 export function overpassQuery(b: Bbox): string {
