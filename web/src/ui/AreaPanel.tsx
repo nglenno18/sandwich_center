@@ -6,7 +6,7 @@ import { predictShopScore } from '../domain/predict';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
 import { CardList } from './CardList';
 import { googleMapsUrl, NewSortSelect, placeAsShop, sortNewPlaces, type NewSort } from './Discover';
-import { directionsUrl, formatKm } from './format';
+import { directionsUrl, formatKm, googleSearchUrl } from './format';
 import { href } from './route';
 import { GuessBadge } from './ShopList';
 import type { NewPlace } from '../domain/nearby';
@@ -90,7 +90,7 @@ export function AreaContents({ area, views, wish, others, chains = [], onSave, i
             <li key={o.id} class="shop-row" data-testid="area-new" onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) onPlace(o.id); }}>
               <GuessBadge p={guesses.get(o.id) ?? null} name={o.name} />
               <div class="shop-row-body">
-                <strong>{o.name}</strong>
+                <strong><a class="place-name" href={googleSearchUrl(o)} target="_blank" rel="noopener noreferrer" data-testid="place-google">{o.name}</a></strong>
                 <div class="muted small">{[o.kind, formatKm(me ? o.km : null), o.address].filter(Boolean).join(' · ')}</div>
               </div>
               <div class="discover-actions">
@@ -113,7 +113,7 @@ export function AreaContents({ area, views, wish, others, chains = [], onSave, i
             {chains.map((o) => (
               <li key={o.id} class="shop-row" data-testid="area-chain">
                 <div class="shop-row-body">
-                  <strong>{o.name}</strong>
+                  <strong><a class="place-name" href={googleSearchUrl(o)} target="_blank" rel="noopener noreferrer" data-testid="place-google">{o.name}</a></strong>
                   <div class="muted small">{[formatKm(me ? o.km : null), o.address].filter(Boolean).join(' · ')}</div>
                 </div>
                 <a class="shop-row-go small" href={googleMapsUrl(o)} target="_blank" rel="noopener noreferrer">Map</a>

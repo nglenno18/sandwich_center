@@ -1,4 +1,6 @@
-import type { Dataset, PlacePhoto } from '../domain/types';
+import type { Dataset, LatLng, PlacePhoto } from '../domain/types';
+import type { GooglePlace } from '../domain/api-types';
+import type { Bbox } from '../domain/area';
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? '';
 /** Each signed-in person's own log (the Cloudflare Worker on the same site as the app). */
@@ -76,4 +78,28 @@ export async function fetchShopPhotos(shopId: string, url = API_URL, fetchFn: ty
   const b = (await res.json()) as { ok?: boolean; error?: string; photos?: PlacePhoto[] };
   if (!b.ok || !Array.isArray(b.photos)) throw new Error(b.error ?? 'No photos');
   return b.photos;
+}
+
+const withAction = (url: string, q: Record<string, string>) => `${url}${url.includes('?') ? '&' : '?'}${new URLSearchParams(q)}`;
+
+async function googlePlaces(q: Record<string, string>, url: string, fetchFn: typeof fetch): Promise<GooglePlace[]> {
+  if (!url) return [];
+  const res = await fetchFn(withAction(url, q), { redirect: 'follow' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const b = (await res.json()) as { ok?: boolean; error?: string; places?: GooglePlace[] };
+  // A script deployed before Google search existed doesn't know the action: nothing from Google yet.
+  if (b.ok === false && /unknown action/.test(b.error ?? '')) return [];
+  if (b.ok === false) throw new Error(b.error ?? 'Google search failed');
+  return Array.isArray(b.places) ? b.places : [];
+}
+
+/** Sandwich places in a box from Google (searched and cached by the Apps Script). Empty when there's no API. */
+export function fetchGooglePlaces(box: Bbox, url = API_URL, fetchFn: typeof fetch = fetch): Promise<GooglePlace[]> {
+  const f = (x: number) => x.toFixed(5);
+  return googlePlaces({ action: 'places', south: f(box.south), west: f(box.west), north: f(box.north), east: f(box.east) }, url, fetchFn);
+}
+
+/** Places named like a query near a point, from Google. Empty when there's no API. */
+export function fetchGooglePlacesByName(q: string, at: LatLng, url = API_URL, fetchFn: typeof fetch = fetch): Promise<GooglePlace[]> {
+  return googlePlaces({ action: 'placesByName', q, lat: at.lat.toFixed(4), lng: at.lng.toFixed(4) }, url, fetchFn);
 }

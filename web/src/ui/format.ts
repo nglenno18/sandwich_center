@@ -68,3 +68,15 @@ export function directionsTo(shop: Shop): string {
   const dest = shop.lat != null && shop.lng != null && !shop.address ? `${shop.lat},${shop.lng}` : `${shop.name}, ${shop.address || shop.geography}`;
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`;
 }
+
+/** Google's search page for a place, which shows its business panel (hours, reviews, photos). */
+export function googleSearchUrl(o: { name: string; address?: string; city?: string }): string {
+  const q = [o.name, o.address, o.city || (o.address ? '' : 'Chicago area')].filter(Boolean).join(' ');
+  return `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+}
+
+/** Google Maps at a place: by Google's own ID when it came from Google, otherwise by name and spot. */
+export function googleMapsUrl(o: { id: string; name: string; address: string; lat: number; lng: number; source?: string }): string {
+  const query = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.name} ${o.address}`.trim())}`;
+  return o.source === 'google' ? `${query}&query_place_id=${encodeURIComponent(o.id.replace(/^google\//, ''))}` : `${query}%20${o.lat},${o.lng}`;
+}

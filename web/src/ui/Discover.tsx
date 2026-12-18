@@ -4,7 +4,7 @@ import type { GeocodeResult, ShopInput } from '../domain/api-types';
 import type { Bbox, OtherShop } from '../domain/area';
 import { boxGeometry, newPlacesInBox, newPlacesNear, pickOne, RADII_MI, searchArea, type NewPlace, type RadiusMi } from '../domain/nearby';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
-import { directionsUrl, formatKm } from './format';
+import { directionsUrl, formatKm, googleMapsUrl, googleSearchUrl } from './format';
 import { href } from './route';
 import { GuessBadge } from './ShopList';
 import { predictShopScore } from '../domain/predict';
@@ -58,9 +58,7 @@ export function placeAsShop(o: NewPlace): Shop {
   };
 }
 
-export function googleMapsUrl(o: OtherShop): string {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.name} ${o.address}`.trim())}%20${o.lat},${o.lng}`;
-}
+export { googleMapsUrl } from './format';
 
 /** The new shop row for his want-to-try list, filled in from the map data and, when it answers, Google's address lookup. */
 export async function wishlistShop(o: NewPlace, geocode?: (q: string) => Promise<GeocodeResult>): Promise<ShopInput> {
@@ -198,7 +196,7 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
       <span class="mode-key mode-key-new row-key" title="New spot" aria-hidden="true">✦</span>
       <GuessBadge p={guesses.get(o.id) ?? null} name={o.name} />
       <div class="shop-row-body">
-        <strong>{o.name}</strong>
+        <strong><a class="place-name" href={googleSearchUrl(o)} target="_blank" rel="noopener noreferrer" data-testid="place-google">{o.name}</a></strong>
         <div class="muted small">{[o.kind, formatKm(o.km), o.address].filter(Boolean).join(' · ')}</div>
       </div>
       <div class="discover-actions">
@@ -224,7 +222,9 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
           {/^https?:\/\//.test(o.website) && <><dt>Website</dt><dd><a href={o.website} target="_blank" rel="noopener noreferrer">{o.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a></dd></>}
         </dl>
         <div class="discover-detail-links">
-          <a class="small" href={`https://www.openstreetmap.org/${o.id}`} target="_blank" rel="noopener noreferrer">Fix details on OpenStreetMap</a>
+          {o.source === 'google'
+            ? <span class="muted small">Found on Google</span>
+            : <a class="small" href={`https://www.openstreetmap.org/${o.id}`} target="_blank" rel="noopener noreferrer">Fix details on OpenStreetMap</a>}
         </div>
       </div>
     );
@@ -350,7 +350,7 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
         </ul>
       )}
       {load === 'done' && (
-        <p class="muted small">New spots are local only, with chains left out. They come from OpenStreetMap, so some may be missing or closed. Tap a spot for more.</p>
+        <p class="muted small">New spots are local only, with chains left out. They come from OpenStreetMap and Google, so a few may be closed. Tap a name to look it up on Google, or the rest of a spot for more.</p>
       )}
     </section>
   );

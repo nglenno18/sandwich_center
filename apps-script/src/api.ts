@@ -3,6 +3,7 @@ import { AuthError, checkClaims, type AuthConfig, type TokenClaims } from './aut
 import { InputError, recordHistory, saveRanking, saveScores, saveShop, saveVisit } from './writes';
 import { readDataset, upsert, type Tables } from './store';
 import type { PlacePhoto, Shop } from '../../web/src/domain/types';
+import { placesByName, placesInBox, type PlacesDeps } from './places';
 
 export const API_VERSION = 1;
 
@@ -16,12 +17,21 @@ export interface GetDeps {
   /** Look a shop up on Google and copy its photos to Drive; null when no Places key is set up. */
   findPlacePhotos: ((q: { name: string; address: string; lat: number | null; lng: number | null }) => PlacePhoto[]) | null;
   withLock: <T>(fn: () => T) => T;
+  /** Google Places search for new shops; null when no Places key is set up. */
+  places?: PlacesDeps | null;
 }
 
 export function handleGet(params: Record<string, string>, tables: Tables, deps?: GetDeps): ApiResponse {
   const action = params.action ?? 'all';
   if (action === 'all') return { ok: true, version: API_VERSION, fetched_at: new Date().toISOString(), ...readDataset(tables) };
-  if (action === 'ping') return { ok: true, version: API_VERSION, place_photos: !!deps?.findPlacePhotos };
+  if (action === 'ping') return { ok: true, version: API_VERSION, place_photos: !!deps?.findPlacePhotos, places: !!deps?.places };
+  if (action === 'places' || action === 'placesByName') {
+    if (!deps?.places) return { ok: true, places: [], enabled: false };
+    const n = (k: string) => (params[k] ? Number(params[k]) : NaN);
+    return action === 'places'
+      ? placesInBox({ south: n('south'), west: n('west'), north: n('north'), east: n('east') }, deps.places)
+      : placesByName(params.q ?? '', { lat: n('lat'), lng: n('lng') }, deps.places);
+  }
   if (action === 'shopPhotos') return shopPhotos(params.shop_id ?? '', tables, deps);
   return { ok: false, error: `unknown action: ${action}` };
 }

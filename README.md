@@ -82,6 +82,17 @@ owner is (`OWNER_EMAIL`); every other account is a member.
 Check it: `curl -L "<exec URL>?action=ping"` should print `{"ok":true,"version":1}`.
 The Sheet itself stays private; the script only exposes the data the app shows.
 
+### Google Places (storefront photos and new shops)
+
+With `PLACES_API_KEY` set in Script Properties (Places API (New) enabled on its Cloud project), the script
+fetches storefront photos (`action=shopPhotos`) and searches Google for sandwich shops for New mode and the area
+pages (`action=places`, `action=placesByName`). Searches run on a fixed grid of map tiles and are kept in a
+"Places cache" tab (made on first use) for 30 days, so each part of the map costs one Google search a month. At
+most 150 Google calls a day go out; past that the app shows OpenStreetMap results only until the next day.
+
+After changing the script, redeploy it without changing the URL: `npm run build`, paste `dist/Code.js` into
+`Code.gs`, then Deploy → Manage deployments → edit (pencil) → Version: New version → Deploy.
+
 ## Importing the original Google Doc
 
 1. Download the doc as .docx. Build the bundle:
