@@ -20,7 +20,7 @@ describe('fromGoogle', () => {
       g('Pizza Pal', 'pizza_restaurant'),
       g("Al's Beef", 'sandwich_shop'),
       g('Some Bistro', 'restaurant'),
-      g('Jewel-Osco', 'grocery_store', ['grocery_store', 'deli']),
+      g('Fresh Farms', 'grocery_store', ['grocery_store', 'deli']),
     ])).toEqual([]);
     expect(fromGoogle([g('Caputo Italian Market', 'grocery_store')])).toHaveLength(1);
   });
@@ -54,5 +54,16 @@ describe('Google links', () => {
   it('opens Google Maps by place ID for Google places', () => {
     const [p] = fromGoogle([g('Rye Deli', 'deli')]);
     expect(googleMapsUrl(p)).toContain('query_place_id=RyeDeli');
+  });
+});
+
+describe('chains he flagged', () => {
+  it('leaves out Honey Baked Ham, Mr. Submarine and grocery-store delis', () => {
+    const found = fromGoogle([
+      g('HoneyBaked Ham Company', 'sandwich_shop'), g('Honey Baked Ham', 'deli'), g('Mr. Submarine', 'sandwich_shop'),
+      g('Mr Submarine', 'sandwich_shop'), g('Jewel-Osco Deli', 'deli'), g("Mariano's Deli", 'deli'),
+    ]);
+    expect(found.every((o) => o.chain)).toBe(true);
+    expect(fromGoogle([g('Jewell Street Deli', 'deli'), g('Targeted Subs', 'sandwich_shop')]).some((o) => o.chain)).toBe(false);
   });
 });
