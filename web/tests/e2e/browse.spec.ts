@@ -618,10 +618,28 @@ test('New mode finds a shop by name, points to his own shops, and reaches 10 mi'
 
 test('signed-out visitors see a demo note they can hide', async ({ page }) => {
   const note = page.getByTestId('demo-banner');
-  await expect(note).toContainText("You're looking at demo data.");
+  await expect(note).toContainText("You're looking at sample data");
   await page.getByRole('button', { name: 'Hide this note' }).click();
   await expect(note).toHaveCount(0);
   await page.reload();
   await expect(page.getByTestId('card').first()).toBeVisible();
   await expect(note).toHaveCount(0);
+});
+
+test('a first-time visitor gets a welcome that explains the app and the sample data, once', async ({ browser }) => {
+  const page = await browser.newPage();
+  await mockApi(page, undefined, { welcome: true });
+  await page.goto('/');
+  const welcome = page.getByTestId('welcome');
+  await expect(welcome).toContainText('Log your sandwiches');
+  await expect(welcome).toContainText('Rate and rank them');
+  await expect(welcome).toContainText('Find new shops on the map');
+  await expect(welcome).toContainText('sample data');
+  await page.getByRole('button', { name: 'Look around the sample first' }).click();
+  await expect(welcome).toHaveCount(0);
+  await expect(page.getByTestId('card').first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('card').first()).toBeVisible();
+  await expect(welcome).toHaveCount(0);
+  await page.close();
 });

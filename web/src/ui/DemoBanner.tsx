@@ -20,11 +20,10 @@ export function DemoBanner({ auth }: { auth: Auth }) {
   return (
     <aside class="demo-banner" role="note" aria-label="About this demo" data-testid="demo-banner">
       <div class="demo-text">
-        <strong>You're looking at demo data.</strong>{' '}
-        These are {OWNER_NAME}'s real Chicagoland sandwiches, shared so you can try the map, filters and rankings.{' '}
+        <strong>You're looking at sample data:</strong> {OWNER_NAME}'s real Chicagoland sandwiches.{' '}
         {signedIn
           ? <span>You're signed in as {auth.session?.email}. Starting your own sandwich center is coming soon.</span>
-          : CLIENT_ID ? <span>Sign in with Google to start your own sandwich center.</span> : null}
+          : CLIENT_ID ? <span>Sign in to start your own.</span> : null}
       </div>
       {!signedIn && CLIENT_ID && <div class="demo-signin"><GoogleButton auth={auth} /></div>}
       <button type="button" class="demo-close" aria-label="Hide this note" onClick={hide}>×</button>
