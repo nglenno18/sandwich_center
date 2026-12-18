@@ -90,6 +90,9 @@ pages (`action=places`, `action=placesByName`). Searches run on a fixed grid of 
 "Places cache" tab (made on first use) for 30 days, so each part of the map costs one Google search a month. At
 most 150 Google calls a day go out; past that the app shows OpenStreetMap results only until the next day.
 
+Shops can be flagged as chains from New mode ("Chain?") so they're left out. The owner's flags count at once;
+anyone else's wait in the Chains tab until the owner approves them under "Chains you hide" in New mode.
+
 After changing the script, redeploy it without changing the URL: `npm run build`, paste `dist/Code.js` into
 `Code.gs`, then Deploy → Manage deployments → edit (pencil) → Version: New version → Deploy.
 

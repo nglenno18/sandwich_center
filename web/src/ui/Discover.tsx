@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { fetchSandwichPlaces } from '../data/osm';
 import type { GeocodeResult, ShopInput } from '../domain/api-types';
-import type { Bbox, OtherShop } from '../domain/area';
+import { markChains, type Bbox, type OtherShop } from '../domain/area';
+import { useChainNames } from '../data/chains';
+import type { ChainFlag } from '../domain/api-types';
+import { ChainReview } from './ChainReview';
 import { boxGeometry, newPlacesInBox, newPlacesNear, pickOne, RADII_MI, searchArea, type NewPlace, type RadiusMi } from '../domain/nearby';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
 import { directionsUrl, formatKm, googleMapsUrl, googleSearchUrl } from './format';
@@ -43,10 +46,12 @@ export function useDiscover(on: boolean, me: LatLng | null, miles: RadiusMi, sho
       .catch((e: Error) => live && setLoad({ state: 'error', message: e.message }));
     return () => { live = false; };
   }, [area, attempt]);
-  const places = useMemo(
-    () => (load.state !== 'done' ? [] : box ? newPlacesInBox(load.found, box, me, shops) : me ? newPlacesNear(load.found, me, miles, shops) : []),
-    [load, me, miles, shops, box],
-  );
+  const chains = useChainNames();
+  const places = useMemo(() => {
+    if (load.state !== 'done') return [];
+    const found = markChains(load.found, chains);
+    return box ? newPlacesInBox(found, box, me, shops) : me ? newPlacesNear(found, me, miles, shops) : [];
+  }, [load, me, miles, shops, box, chains]);
   return { load: load.state, error: load.state === 'error' ? load.message : '', places, retry: () => setAttempt((n) => n + 1) };
 }
 
@@ -112,9 +117,35 @@ interface Props {
   onClearNamed?: () => void;
   /** All his shops, so a typed name can jump straight to one he already has. */
   myShops?: Shop[];
+  /** Flag a shop as a chain (signed in only). */
+  onFlagChain?: (name: string) => Promise<ChainFlag['status']>;
+  /** The owner's review of everyone's chain flags. */
+  chainReview?: { load: () => Promise<ChainFlag[]>; review: (f: ChainFlag, approve: boolean) => Promise<void> };
 }
 
-export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, views, focusId, setFocus, canEdit, onSave, onClose, inView = false, inViewLabel = 'this map view', onGoTo, onFindShop, named = null, onClearNamed, myShops = [] }: Props) {
+/** What happened after a chain flag, for the note under the list. */
+export function chainNote(name: string, status: ChainFlag['status']): string {
+  if (status === 'approved') return `${name} is hidden as a chain.`;
+  if (status === 'pending') return `${name} is hidden for you. The app's owner will review your flag.`;
+  return `The app's owner kept ${name} as a local shop.`;
+}
+
+/** "Chain?" on a new spot: hides it as a chain, or asks the owner to. */
+export function FlagChainButton({ name, onFlag, onNote }: { name: string; onFlag: (name: string) => Promise<ChainFlag['status']>; onNote: (note: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button type="button" class="link small" disabled={busy} data-testid="flag-chain" title="Flag as a chain, so it's left out"
+      onClick={async () => {
+        setBusy(true);
+        try { onNote(chainNote(name, await onFlag(name))); } catch (e) { onNote(`Couldn't flag ${name}: ${(e as Error).message}`); setBusy(false); }
+      }}>
+      {busy ? 'Flagging…' : 'Chain?'}
+    </button>
+  );
+}
+
+export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, views, focusId, setFocus, canEdit, onSave, onClose, inView = false, inViewLabel = 'this map view', onGoTo, onFindShop, named = null, onClearNamed, myShops = [], onFlagChain, chainReview }: Props) {
+  const [chainMsg, setChainMsg] = useState('');
   // Typing narrows the list by name, kind, cuisine or address; "Go to" moves the map to a place and searches there.
   const [query, setQuery] = useState('');
   const [going, setGoing] = useState(false);
@@ -225,6 +256,7 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
           {o.source === 'google'
             ? <span class="muted small">Found on Google</span>
             : <a class="small" href={`https://www.openstreetmap.org/${o.id}`} target="_blank" rel="noopener noreferrer">Fix details on OpenStreetMap</a>}
+          {onFlagChain && <> · <FlagChainButton name={o.name} onFlag={onFlagChain} onNote={setChainMsg} /></>}
         </div>
       </div>
     );
@@ -349,6 +381,8 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
           })}
         </ul>
       )}
+      {chainMsg && <p class="small chain-note" role="status" data-testid="chain-note">{chainMsg}</p>}
+      {chainReview && <ChainReview load={chainReview.load} review={chainReview.review} />}
       {load === 'done' && (
         <p class="muted small">New spots are local only, with chains left out. They come from OpenStreetMap and Google, so a few may be closed. Tap a name to look it up on Google, or the rest of a spot for more.</p>
       )}

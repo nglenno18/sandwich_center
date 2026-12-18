@@ -45,6 +45,7 @@ export function tables(): Tables {
     Visits: sheetTable(ss, 'Visits'),
     Lists: sheetTable(ss, 'Lists'),
     History: sheetTable(ss, 'History'),
+    Chains: sheetTable(ss, 'Chains'),
   };
 }
 
@@ -203,7 +204,7 @@ export function setupSheet() {
       if (TEXT_COLUMNS.includes(h)) col.setNumberFormat('@');
       const options: Record<string, readonly string[]> = {
         status: ['visited', 'wishlist'], chain: ['chain', 'local'], area_type: ['chicago', 'suburb'],
-        score_status: ['draft', 'confirmed'], shape: SHAPES, prep: PREPS,
+        score_status: ['draft', 'confirmed'], ...(tab === 'Chains' ? { status: ['approved', 'pending', 'rejected'] } : {}), shape: SHAPES, prep: PREPS,
       };
       if (options[h]) {
         col.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([...options[h]], true).setAllowInvalid(true).build());

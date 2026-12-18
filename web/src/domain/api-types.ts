@@ -31,7 +31,10 @@ export type WriteRequest =
   | { action: 'uploadPhoto'; data: UploadPhotoInput }
   | { action: 'geocode'; data: { query: string } }
   | { action: 'saveRanking'; data: { order: string[] } }
-  | { action: 'saveScores'; data: { scores: { visit_id: string; overall: number }[]; order?: string[] } };
+  | { action: 'saveScores'; data: { scores: { visit_id: string; overall: number }[]; order?: string[] } }
+  | { action: 'flagChain'; data: { name: string } }
+  | { action: 'chains' }
+  | { action: 'reviewChain'; data: { chain_id: string; approve: boolean } };
 
 export interface GeocodeResult {
   lat: number;
@@ -51,4 +54,13 @@ export interface GooglePlace {
   type: string; // primary type, e.g. "sandwich_shop"
   label: string; // its display name, e.g. "Sandwich shop"
   types: string[];
+}
+
+/** A shop flagged as a chain (the Chains tab). */
+export interface ChainFlag {
+  chain_id: string; // normalized name
+  name: string;
+  status: 'approved' | 'pending' | 'rejected';
+  flagged_by: string;
+  flagged_at: string;
 }
