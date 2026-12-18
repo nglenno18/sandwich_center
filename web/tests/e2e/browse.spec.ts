@@ -314,6 +314,8 @@ test('on a phone the shop card shrinks back to fit when a dot with fewer sandwic
   const card = page.getByTestId('shop-card');
   const openShop = async (name: string) => {
     for (const pin of await page.locator('path.pin:not(.pin-wishlist)').all()) {
+      // Opening a card moves the map; Leaflet hides its dots while it zooms, so wait for that to finish.
+      await expect(page.locator('.leaflet-zoom-anim')).toHaveCount(0);
       await pin.click({ force: true });
       if (await card.getByRole('heading', { name }).isVisible()) return;
     }
@@ -678,4 +680,13 @@ test('a first-time visitor gets a welcome that explains the app and the sample d
   await expect(page.getByTestId('card').first()).toBeVisible();
   await expect(welcome).toHaveCount(0);
   await page.close();
+});
+
+test('on a phone, a chip on the map points to the list below and scrolls to it', async ({ page }) => {
+  const chip = page.getByTestId('list-peek');
+  await expect(chip).toHaveText(/4 sandwiches in the list below/);
+  await chip.click();
+  await expect(chip).toHaveCount(0); // gone once the page has scrolled
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  await expect(page.getByTestId('card').first()).toBeInViewport();
 });

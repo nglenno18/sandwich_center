@@ -551,5 +551,19 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .empty-log { margin: 1rem; padding: 1rem; border: 1px dashed var(--line); border-radius: var(--radius); text-align: center; }
 .empty-log h2 { margin: 0 0 0.35rem; font-size: 1.05rem; }
 
+/* Phones: the list is a sheet that slides up over the map, with a handle and a chip pointing to it. */
+.list-peek { display: none; }
+@media (max-width: 899px) {
+  .home-list { border-radius: 18px 18px 0 0; margin-top: -18px; box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.12); padding-top: 14px; }
+  .home-list::before { content: ''; position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px;
+    border-radius: 2px; background: var(--line); }
+  .list-peek { display: inline-flex; align-items: center; gap: 0.4rem; position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%);
+    z-index: 900; white-space: nowrap; padding: 0.5rem 0.95rem; border: 0; border-radius: 999px; background: var(--accent); color: #fff;
+    font: inherit; font-size: 0.9rem; font-weight: 600; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); cursor: pointer; }
+  .home-map .leaflet-bottom { bottom: 18px; } /* keep the map credit clear of the sheet */
+  .list-peek-arrow { display: inline-block; animation: peek-bob 1.6s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .list-peek-arrow { animation: none; } }
+}
+@keyframes peek-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
 /* Sandwich page: his overall rank under the score. */
 .detail-score { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; flex: none; }
