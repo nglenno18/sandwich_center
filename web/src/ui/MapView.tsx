@@ -129,8 +129,12 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       });
       new Locate({ position: 'topleft' }).addTo(m);
     }
+    // The map's box can change size without the window resizing (on phones it grows to meet the shop card).
+    const sized = new ResizeObserver(() => m.invalidateSize({ pan: false }));
+    sized.observe(el.current);
     map.current = m;
     return () => {
+      sized.disconnect();
       m.remove();
       map.current = null;
     };
