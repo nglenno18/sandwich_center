@@ -559,3 +559,31 @@ test('on a phone, opening a shop card shows all of it with its dot still in view
   expect(Math.abs(box.y + box.height - 700)).toBeLessThan(12); // the card reaches the bottom of the screen
   expect((await page.locator('.search').boundingBox())!.y).toBeGreaterThan(700); // the list stays below it
 });
+
+test('New mode has a search: typing narrows the spots, and a typed place moves the map there', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
+  await page.route('https://nominatim.openstreetmap.org/**', (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q') ?? '';
+    const body = q === 'Ukrainian Village' ? [{ name: 'Ukrainian Village', lat: '41.899', lon: '-87.667', boundingbox: ['41.895', '41.903', '-87.687', '-87.667'] }] : [];
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  await page.getByTestId('discover-toggle').click();
+  await expect(page.getByTestId('discover-item')).toHaveCount(1);
+  const search = page.getByTestId('discover-search');
+  await search.fill('bari');
+  await expect(page.getByTestId('discover-item')).toHaveCount(1);
+  await search.fill('pizza');
+  await expect(page.getByTestId('discover-item')).toHaveCount(0);
+  await expect(page.getByTestId('discover-no-match')).toBeVisible();
+  // A place name: Enter (with no matching spots) jumps the map there and searches it.
+  await search.fill('Ukrainian Village');
+  await search.press('Enter');
+  await expect(page.getByTestId('discover-status')).toContainText('in Ukrainian Village');
+  await expect(search).toHaveValue('');
+  await expect(page.getByTestId('discover-item')).toHaveCount(1);
+  // Unknown places say so.
+  await search.fill('Nowheresville');
+  await page.getByTestId('discover-goto').click();
+  await expect(page.getByTestId('discover')).toContainText("Couldn't find \"Nowheresville\"");
+});

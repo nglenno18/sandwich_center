@@ -525,3 +525,6 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 /* His overall ranking on the map's shop card: "#3 of 42" beside the score. */
 .shop-item-rank { flex: none; display: flex; flex-direction: column; align-items: center; line-height: 1.05; font-weight: 700; font-size: 0.95rem; color: var(--ink); }
 .shop-item-rank small { font-weight: 500; font-size: 0.65rem; color: var(--muted); }
+.discover-search { margin: 0.25rem 0 0.5rem; }
+.discover-search .discover-goto { display: block; margin-top: 0.35rem; font-weight: 600; }
+.discover-search p { margin: 0.35rem 0 0; }

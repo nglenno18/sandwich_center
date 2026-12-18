@@ -32,6 +32,8 @@ const ME_ZOOM = 15;
 
 
 interface Props {
+  /** A place he typed in New mode: fit the map to it. */
+  goTo?: Bbox | null;
   pins: Pin[];
   selectedShop: string | null;
   onSelect: (shopId: string) => void;
@@ -54,7 +56,7 @@ interface Props {
   onUserMove?: (b: Bbox) => void;
 }
 
-export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove, goTo = null }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -214,6 +216,12 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     fitAfterZoom(m, circleLayer.current.getBounds(), { padding: [12, 12] });
     circleLayer.current.getElement()?.classList.toggle('discover-searching', discover.searching);
   }, [circleKey]); // redraw and refit only when the circle moves, not when places change
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !goTo) return;
+    fitAfterZoom(m, L.latLngBounds([goTo.south, goTo.west], [goTo.north, goTo.east]), { padding: [8, 8] });
+  }, [goTo]);
 
   const searching = !!discover?.searching;
   useEffect(() => {
