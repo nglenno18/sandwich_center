@@ -9,7 +9,7 @@ Turn Nolan's hand-written "Official Chicagoland Sandwich Log" (a Google Doc with
 ## Users & goals
 
 - **Primary user: Nolan.** Logs, rates, and browses his own sandwiches and keeps a list of shops to try.
-- **Secondary users: friends with the link.** Read-only browsing. They don't sign in and can't edit.
+- **Secondary users: friends with the link.** Signed out, they browse Nolan's log as a demo. Signing in with Google gives them an empty log of their own (added Dec 2026, see R29).
 - **Goals**
   1. A better visualization than a long doc: map, photos, scores, filters.
   2. Answer questions like "best local toasted baguette sandwich near me" in a few taps.
@@ -80,7 +80,7 @@ Turn Nolan's hand-written "Official Chicagoland Sandwich Log" (a Google Doc with
 ### Logging new sandwiches
 
 - **R28 (MUST)** An "Add sandwich" form on the phone: pick an existing shop or add a new one (address lookup), sandwich name, description, mods, notes, photo (camera or gallery), scores, tags, price, and date (defaults to today).
-- **R29 (MUST)** Only Nolan can add or edit, signed in with his Google account. Everyone else is read-only and doesn't sign in.
+- **R29 (MUST)** Only Nolan can add to or edit his log, signed in with his Google account. Anyone else who signs in with Google gets their own separate log (Cloudflare D1) and can never change his.
 - **R30 (SHOULD)** Logging a typical sandwich takes under 2 minutes.
 - **R31 (SHOULD)** Nolan can add a wishlist shop from the phone.
 
@@ -98,7 +98,7 @@ Turn Nolan's hand-written "Official Chicagoland Sandwich Log" (a Google Doc with
 
 ## Out of scope
 
-- Multiple users logging sandwiches, comments, likes, or social features.
+- Comments, likes, or social features between users' logs.
 - Pulling in Yelp or Google reviews or ratings.
 - A native App Store or Play Store app.
 - Anything with a recurring cost.

@@ -20,12 +20,12 @@ export function AccountMenu({ auth }: { auth: Auth }) {
           {auth.session ? (
             <>
               <p class="muted">Signed in as {auth.session.email}</p>
-              {auth.status === 'read-only' && <p>This account can browse only.</p>}
+              {auth.status === 'member' && <p>This is your own sandwich center. Only you can add to it.</p>}
               <button type="button" class="link" onClick={() => { auth.signOut(); setOpen(false); }}>Sign out</button>
             </>
           ) : CLIENT_ID ? (
             <>
-              <p class="muted">Only the log's owner can add sandwiches.</p>
+              <p class="muted">Sign in with Google to start your own sandwich center.</p>
               <GoogleButton auth={auth} onDone={close} />
             </>
           ) : (

@@ -534,3 +534,19 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .discover-named { margin: 0.25rem 0 0.75rem; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .discover-named-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem; }
 .segmented button { white-space: nowrap; }
+
+/* Demo note for visitors who aren't the owner */
+.demo-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.75rem; position: relative;
+  padding: 0.6rem 2.4rem 0.6rem 1rem; background: var(--accent-soft); border-bottom: 1px solid var(--line); font-size: 0.88rem; line-height: 1.35; }
+.demo-text { flex: 1 1 260px; }
+.demo-signin { flex: 0 0 auto; min-height: 32px; }
+.demo-close { position: absolute; top: 0.35rem; right: 0.5rem; background: none; border: 0; font-size: 1.3rem; line-height: 1;
+  padding: 0.2rem 0.4rem; color: var(--muted); cursor: pointer; }
+.welcome h2 { margin: 0.25rem 0 0.25rem; font-size: 1.2rem; }
+.welcome-list { list-style: none; padding: 0; margin: 0.75rem 0; display: grid; gap: 0.6rem; }
+.welcome-list li { display: flex; gap: 0.65rem; align-items: flex-start; }
+.welcome-icon { font-size: 1.4rem; line-height: 1.2; }
+.welcome-demo { background: var(--accent-soft); border-radius: 10px; padding: 0.55rem 0.7rem; }
+.welcome-look { display: block; width: 100%; margin-top: 0.5rem; }
+.empty-log { margin: 1rem; padding: 1rem; border: 1px dashed var(--line); border-radius: var(--radius); text-align: center; }
+.empty-log h2 { margin: 0 0 0.35rem; font-size: 1.05rem; }

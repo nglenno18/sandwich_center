@@ -17,3 +17,12 @@ describe('checkClaims (R29)', () => {
     expect(() => checkClaims(good, { clientId: '', ownerEmails: [] }, now)).toThrow('missing');
   });
 });
+
+describe('checkClaims for the Cloudflare Worker (anyone gets their own log)', () => {
+  const open = { clientId: 'client-1', ownerEmails: [], anyone: true };
+  it('accepts any verified Google account', () => expect(checkClaims({ ...good, email: 'Friend@example.com' }, open, now)).toBe('friend@example.com'));
+  it('still checks the token', () => {
+    expect(() => checkClaims({ ...good, aud: 'other' }, open, now)).toThrow('another app');
+    expect(() => checkClaims({ ...good, email_verified: false }, open, now)).toThrow('verified');
+  });
+});

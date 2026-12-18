@@ -364,7 +364,7 @@ test('find something new lists local spots near him that are not on his lists', 
   await expect(page.getByTestId('discover-focus')).toContainText('Bari Foods');
   // Signed out, the save button still shows but asks to sign in first.
   await page.getByTestId('discover-focus').getByTestId('discover-save').click();
-  await expect(page.getByRole('alert')).toContainText('Sign in as the owner first');
+  await expect(page.getByRole('alert')).toContainText('Sign in with Google first');
   // At 5 mi his want-to-try shop in Logan Square is inside the circle, so it joins the list and the map.
   await page.getByTestId('discover').getByRole('button', { name: '5 mi' }).click();
   await expect(page.getByTestId('discover-saved')).toHaveCount(1);
@@ -642,4 +642,34 @@ test('New mode finds a shop by name, points to his own shops, and reaches 10 mi'
   // Typing one of his own shops links straight to its page.
   await search.fill('red st');
   await expect(page.getByTestId('discover-mine')).toContainText('Red Star');
+});
+
+test('signed-out visitors see a demo note they can hide', async ({ page }) => {
+  const note = page.getByTestId('demo-banner');
+  await expect(note).toContainText("You're looking at sample data");
+  await page.getByRole('button', { name: 'Hide this note' }).click();
+  await expect(note).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('card').first()).toBeVisible();
+  await expect(note).toHaveCount(0);
+});
+
+test('a first-time visitor gets a welcome that explains the app and the sample data, once', async ({ browser }) => {
+  const page = await browser.newPage();
+  await mockApi(page, undefined, { welcome: true });
+  await page.goto('/');
+  const welcome = page.getByTestId('welcome');
+  await expect(welcome).toContainText('Log your sandwiches');
+  await expect(welcome).toContainText('Rate and rank them');
+  await expect(welcome).toContainText('Find new shops on the map');
+  await expect(welcome).toContainText('sample data');
+  await expect(welcome).toContainText('sign in with your Google account');
+  await expect(welcome.getByTestId('google-button')).toHaveCount(0); // sign-in waits until they've seen the sample
+  await page.getByRole('button', { name: 'See the sample sandwiches' }).click();
+  await expect(welcome).toHaveCount(0);
+  await expect(page.getByTestId('card').first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('card').first()).toBeVisible();
+  await expect(welcome).toHaveCount(0);
+  await page.close();
 });

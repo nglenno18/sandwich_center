@@ -3,6 +3,8 @@ import type { LatLng, Shop } from '../domain/types';
 
 /** Drive thumbnail URL. Isolated here because it's an unofficial URL format (design risk). */
 export function photoUrl(id: string, width = 800): string {
+  // Photos in a member's own log are kept by the Cloudflare Worker; the owner's are in Google Drive.
+  if (id.startsWith('cf-')) return `/api/photo/${encodeURIComponent(id)}`;
   return id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${width}` : '';
 }
 
