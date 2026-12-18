@@ -13,5 +13,5 @@ export class FakeTable implements Table {
 }
 
 export function fakeTables(): Record<TabName, FakeTable> {
-  return { Shops: new FakeTable(), Sandwiches: new FakeTable(), Visits: new FakeTable(), Lists: new FakeTable(), History: new FakeTable() };
+  return { Shops: new FakeTable(), Sandwiches: new FakeTable(), Visits: new FakeTable(), Lists: new FakeTable(), History: new FakeTable(), Chains: new FakeTable() };
 }

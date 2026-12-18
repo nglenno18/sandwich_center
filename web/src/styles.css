@@ -571,3 +571,7 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 /* A new shop's name opens its Google search page (the business panel). */
 a.place-name { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
 a.place-name:hover { text-decoration-style: solid; }
+
+.chain-note { margin: 8px 0; color: var(--ink, #333); }
+.chain-review { margin: 10px 0; }
+.chain-review h4 { margin: 10px 0 4px; }

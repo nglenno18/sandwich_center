@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { fetchAreaBoundary, fetchSandwichPlaces } from '../data/osm';
-import { otherShopsInArea, pointInArea, type AreaBoundary, type Bbox, type OtherShop } from '../domain/area';
+import { useChainNames } from '../data/chains';
+import { markChains, otherShopsInArea, pointInArea, type AreaBoundary, type Bbox, type OtherShop } from '../domain/area';
 import { useDiscover } from './Discover';
 import { drillTitle, drillViews, type Drill } from '../domain/drill';
 import { groupViews, mapPins, sortViews } from '../domain/logic';
@@ -42,7 +43,9 @@ export function useArea(area: string, shops: Shop[]) {
     return () => { live = false; };
   }, [area, areaType, points, attempt]);
 
-  return { boundary, places, retry: () => setAttempt((n) => n + 1) };
+  const chains = useChainNames();
+  const marked = useMemo<Load<OtherShop[]>>(() => (places.state === 'done' ? { state: 'done', value: markChains(places.value, chains) } : places), [places, chains]);
+  return { boundary, places: marked, retry: () => setAttempt((n) => n + 1) };
 }
 
 function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {

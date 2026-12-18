@@ -114,6 +114,13 @@ const SANDWICH_WORDS = 'sandwich|subs|sub shop|submarine|deli|panin|hoagie|banh 
  */
 export const CHAIN_NAMES = /jimmy john|potbelly|pot belly|jersey mike|firehouse sub|subway|portillo|which wich|jason.?s deli|cheba hut|penn station|quizno|erbert|primo hoagies|capriotti|panera|corner bakery|au bon pain|mcalister|schlotzsky|blimpie|cousins sub|jimmy.?s pizza|arby|honey ?baked|mr\.? ?submarine|\bjewel\b|mariano|whole foods|trader joe|meijer|costco|walmart|\btarget\b|\baldi\b|7-eleven/i;
 
+/** Places whose name matches a shop flagged as a chain are marked as chains too. */
+export function markChains<T extends OtherShop>(found: T[], flagged: string[]): T[] {
+  if (!flagged.length) return found;
+  const keys = flagged.map(normalizeName).filter(Boolean);
+  return found.map((o) => (o.chain || !keys.some((k) => sameName(k, normalizeName(o.name))) ? o : { ...o, chain: true }));
+}
+
 /** Overpass QL for sandwich places inside a box: delis, sandwich cuisines, and places with sandwich words in the name. */
 export function overpassQuery(b: Bbox): string {
   const box = `(${b.south.toFixed(5)},${b.west.toFixed(5)},${b.north.toFixed(5)},${b.east.toFixed(5)})`;

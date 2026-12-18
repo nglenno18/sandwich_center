@@ -3,7 +3,8 @@ import { API_URL, loadDataset, MEMBER_API, memberCacheKey, parseDataset, type Ca
 import { lastRole, useAuth } from './data/auth';
 import { resizePhoto } from './data/photo';
 import { postWrite, WriteError } from './data/write';
-import type { GeocodeResult, SaveVisitResult, ShopInput, WriteRequest } from './domain/api-types';
+import { hideChainLocally, refreshChains, unhideChainLocally } from './data/chains';
+import type { ChainFlag, GeocodeResult, SaveVisitResult, ShopInput, WriteRequest } from './domain/api-types';
 import {
   applyFilters, buildViews, emptyFilters, groupViews, mapPins, sortViews, type Filters, type GroupBy, type SortBy,
 } from './domain/logic';
@@ -134,6 +135,34 @@ export function App() {
       throw e;
     }
   }, [auth, apiUrl]);
+
+  // Chain flags live in the owner's Sheet for everyone, so they go to the Apps Script whoever is signed in.
+  useEffect(() => { void refreshChains(); }, []);
+  const chainWrite = useCallback(async <T,>(req: WriteRequest): Promise<T> => {
+    if (!auth.session) throw new WriteError('Sign in with Google first', 'auth');
+    return postWrite<T>(req, auth.session.token, API_URL);
+  }, [auth]);
+  const flagChain = useCallback(async (name: string): Promise<ChainFlag['status']> => {
+    hideChainLocally(name);
+    try {
+      const { status } = await chainWrite<{ status: ChainFlag['status'] }>({ action: 'flagChain', data: { name } });
+      if (status === 'approved') await refreshChains();
+      if (status === 'rejected') unhideChainLocally(name);
+      return status;
+    } catch (e) {
+      unhideChainLocally(name);
+      throw e;
+    }
+  }, [chainWrite]);
+  const loadChainFlags = useCallback(async () => (await chainWrite<{ chains: ChainFlag[] }>({ action: 'chains' })).chains, [chainWrite]);
+  const reviewChain = useCallback(async (f: ChainFlag, approve: boolean) => {
+    await chainWrite({ action: 'reviewChain', data: { chain_id: f.chain_id, approve } });
+    if (!approve) unhideChainLocally(f.name);
+    await refreshChains();
+  }, [chainWrite]);
+  const chainProps = canEdit && API_URL
+    ? { onFlagChain: flagChain, chainReview: auth.status === 'owner' ? { load: loadChainFlags, review: reviewChain } : undefined }
+    : {};
 
   const writer: Writer = useMemo(() => ({
     saveVisit: (data) => write<SaveVisitResult>({ action: 'saveVisit', data }),
@@ -456,7 +485,7 @@ export function App() {
                 myShops={data.data.shops}
                 setMiles={(m) => { setMiles(m); setSearchBox(null); setViewBox(null); setGoTo(null); }}
                 load={discover.load} error={discover.error} retry={discover.retry} places={discover.places} saved={nearbyWish} onShop={onSelect} views={views}
-                focusId={focusPlace} setFocus={setFocusPlace} canEdit={canSave} onSave={saveNewPlace} onClose={closeDiscover} />
+                focusId={focusPlace} setFocus={setFocusPlace} canEdit={canSave} onSave={saveNewPlace} onClose={closeDiscover} {...chainProps} />
             )}
             {mapMode === 'wish' && (
               <>
@@ -472,7 +501,7 @@ export function App() {
                   <AreaContents area={area} views={views} wish={areaWish} others={areaNew} chains={areaChains} onSave={canSave ? saveNewPlace : undefined}
                     othersState={areaState} retry={areaInView ? discover.retry : areaLook.retry} inView={areaInView}
                     onBackToArea={() => { setSearchBox(null); setViewBox(null); }}
-                    me={me} selectedShop={selectedShop} onShop={onSelect} onPlace={setFocusPlace} />
+                    me={me} selectedShop={selectedShop} onShop={onSelect} onPlace={setFocusPlace} onFlagChain={chainProps.onFlagChain} />
                 )}
               </>
             )}

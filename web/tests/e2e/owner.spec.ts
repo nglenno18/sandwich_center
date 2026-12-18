@@ -124,6 +124,43 @@ test('owner saves a new nearby spot to want-to-try, with its area from the addre
   await expect(page.getByTestId('discover-saved').getByTestId('discover-wish-tag')).toBeVisible();
 });
 
+test('owner flags a chain, which hides it at once, and reviews flags from others', async ({ page, context }) => {
+  const posts: Record<string, unknown>[] = [];
+  let approved: string[] = [];
+  await signedIn(page, (body) => {
+    posts.push(body);
+    if (body.action === 'flagChain') { approved = ['Bari Foods']; return { ok: true, status: 'approved' }; }
+    if (body.action === 'chains') return { ok: true, chains: [
+      { chain_id: 'mr submarine', name: 'Mr. Submarine', status: 'pending', flagged_by: 'friend@example.com', flagged_at: '2026-12-18' },
+      { chain_id: 'bari foods', name: 'Bari Foods', status: 'approved', flagged_by: 'owner@example.com', flagged_at: '2026-12-18' },
+    ] };
+    if (body.action === 'reviewChain') {
+      if (body.data && (body.data as { chain_id: string }).chain_id === 'bari foods') approved = [];
+      return { ok: true, status: (body.data as { approve: boolean }).approve ? 'approved' : 'rejected' };
+    }
+    return { ok: true, email: 'owner@example.com' };
+  });
+  await page.route(/action=chains$/, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, chains: approved }) }));
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
+  await page.goto('/');
+  await page.getByTestId('discover-toggle').click();
+  await page.getByTestId('discover-item').locator('.shop-row-body .muted').click();
+  await page.getByTestId('discover-details').getByTestId('flag-chain').click();
+  await expect(page.getByTestId('chain-note')).toHaveText('Bari Foods is hidden as a chain.');
+  await expect(page.getByTestId('discover-item')).toHaveCount(0);
+  expect(posts.find((p) => p.action === 'flagChain')).toMatchObject({ data: { name: 'Bari Foods' } });
+  // His review list: someone else's flag to decide on, and the chains he hides.
+  await page.getByTestId('chain-review').locator('summary').click();
+  await expect(page.getByTestId('chain-pending')).toContainText('Mr. Submarine');
+  await expect(page.getByTestId('chain-pending')).toContainText('friend@example.com');
+  await page.getByTestId('chain-approve').click();
+  await expect.poll(() => posts.find((p) => p.action === 'reviewChain')).toMatchObject({ data: { chain_id: 'mr submarine', approve: true } });
+  await expect(page.getByTestId('chain-hidden')).toHaveCount(2);
+  await page.getByTestId('chain-hidden').filter({ hasText: 'Bari Foods' }).getByTestId('chain-unhide').click();
+  await expect(page.getByTestId('discover-item')).toHaveCount(1);
+});
+
 test('owner edits sandwich details and adds a photo to a visit', async ({ page }) => {
   const posts: Record<string, unknown>[] = [];
   await signedIn(page, (body) => {
@@ -350,4 +387,33 @@ test('anyone else who signs in gets their own empty log (R29: never the owner\'s
   await expect(page.getByTestId('card').first()).toBeVisible();
   await expect(page.getByTestId('empty-log')).toHaveCount(0);
   await expect(page.locator('img[src^="/api/photo/cf-abc"]').first()).toBeAttached();
+});
+
+test("someone else's chain flag hides the shop for them and waits for the owner", async ({ page, context }) => {
+  const FRIEND = `h.${b64({ email: 'friend@example.com', exp: Math.floor(Date.now() / 1000) + 3600 })}.s`;
+  await mockApi(page);
+  const flags: unknown[] = [];
+  await page.route(`${API}**`, (route) => {
+    const req = route.request();
+    if (req.method() !== 'POST') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...fixture }) });
+    const body = JSON.parse(req.postData() ?? '{}');
+    if (body.action === 'flagChain') { flags.push(body); return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, status: 'pending' }) }); }
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: false, code: 'auth', error: 'This account is read-only' }) });
+  });
+  await page.route('**/api', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, shops: [], sandwiches: [], visits: [], lists: { bread: [], meat: [] } }) }));
+  await page.addInitScript((tok) => {
+    localStorage.setItem('sandwich-log:auth:v1', JSON.stringify({ token: tok, email: 'friend@example.com', exp: Math.floor(Date.now() / 1000) + 3600 }));
+  }, FRIEND);
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
+  await page.goto('/');
+  await expect(page.getByTestId('empty-log')).toBeVisible();
+  await page.getByTestId('discover-toggle').click();
+  const bari = page.getByTestId('discover-item').filter({ hasText: 'Bari Foods' });
+  await bari.locator('.shop-row-body .muted').click();
+  await page.getByTestId('discover-details').getByTestId('flag-chain').click();
+  await expect(page.getByTestId('chain-note')).toHaveText("Bari Foods is hidden for you. The app's owner will review your flag.");
+  await expect(bari).toHaveCount(0);
+  expect(flags).toMatchObject([{ idToken: FRIEND, action: 'flagChain', data: { name: 'Bari Foods' } }]);
+  await expect(page.getByTestId('chain-review')).toHaveCount(0); // reviewing is the owner's
 });

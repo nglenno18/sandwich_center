@@ -3,6 +3,7 @@ import { AuthError, checkClaims, type AuthConfig, type TokenClaims } from './aut
 import { InputError, recordHistory, saveRanking, saveScores, saveShop, saveVisit } from './writes';
 import { readDataset, upsert, type Tables } from './store';
 import type { PlacePhoto, Shop } from '../../web/src/domain/types';
+import { approvedChains, flagChain, readChains, reviewChain } from './chains';
 import { placesByName, placesInBox, type PlacesDeps } from './places';
 
 export const API_VERSION = 1;
@@ -32,6 +33,7 @@ export function handleGet(params: Record<string, string>, tables: Tables, deps?:
       ? placesInBox({ south: n('south'), west: n('west'), north: n('north'), east: n('east') }, deps.places)
       : placesByName(params.q ?? '', { lat: n('lat'), lng: n('lng') }, deps.places);
   }
+  if (action === 'chains') return { ok: true, chains: approvedChains(tables) };
   if (action === 'shopPhotos') return shopPhotos(params.shop_id ?? '', tables, deps);
   return { ok: false, error: `unknown action: ${action}` };
 }
@@ -75,7 +77,14 @@ export function handlePost(raw: string, tables: Tables, deps: PostDeps): ApiResp
     return { ok: false, error: 'Bad JSON' };
   }
   try {
-    const email = checkClaims(body.idToken ? deps.fetchClaims(body.idToken) : null, deps.config, deps.now());
+    const claims = body.idToken ? deps.fetchClaims(body.idToken) : null;
+    if (body.action === 'flagChain') {
+      // Anyone signed in with Google may flag a chain; only the owner's flag counts right away.
+      const who = checkClaims(claims, { ...deps.config, anyone: true }, deps.now());
+      const owner = deps.config.ownerEmails.some((e) => e.toLowerCase() === who);
+      return { ok: true, status: deps.withLock(() => flagChain(tables, body.data?.name, who, owner, chicagoDate(deps.now()))) };
+    }
+    const email = checkClaims(claims, deps.config, deps.now());
     switch (body.action) {
       case 'whoami':
         return { ok: true, email };
@@ -87,6 +96,10 @@ export function handlePost(raw: string, tables: Tables, deps: PostDeps): ApiResp
         return { ok: true, ranked: deps.withLock(() => saveRanking(tables, body.data?.order)) };
       case 'saveScores':
         return { ok: true, saved: deps.withLock(() => saveScores(tables, body.data, chicagoDate(deps.now()))) };
+      case 'chains':
+        return { ok: true, chains: readChains(tables) };
+      case 'reviewChain':
+        return { ok: true, status: deps.withLock(() => reviewChain(tables, body.data?.chain_id, body.data?.approve)) };
       case 'uploadPhoto': {
         const { mime_type, base64 } = body.data ?? ({} as { mime_type: string; base64: string });
         if (!/^image\/(jpeg|png|webp|heic)$/.test(mime_type ?? '')) throw new InputError('Unsupported photo type');

@@ -4,8 +4,9 @@ import type { OtherShop } from '../domain/area';
 import { groupViews, sortViews } from '../domain/logic';
 import { predictShopScore } from '../domain/predict';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
+import type { ChainFlag } from '../domain/api-types';
 import { CardList } from './CardList';
-import { googleMapsUrl, NewSortSelect, placeAsShop, sortNewPlaces, type NewSort } from './Discover';
+import { FlagChainButton, googleMapsUrl, NewSortSelect, placeAsShop, sortNewPlaces, type NewSort } from './Discover';
 import { directionsUrl, formatKm, googleSearchUrl } from './format';
 import { href } from './route';
 import { GuessBadge } from './ShopList';
@@ -34,10 +35,12 @@ export function AreaPills({ areas, active, onPick, sort, setSort }: {
 }
 
 /** Everything in one area: sandwiches he's had there, shops he wants to try, and new local spots. */
-export function AreaContents({ area, views, wish, others, chains = [], onSave, inView = false, onBackToArea, othersState, retry, me, selectedShop, onShop, onPlace }: {
+export function AreaContents({ area, views, wish, others, chains = [], onSave, inView = false, onBackToArea, othersState, retry, me, selectedShop, onShop, onPlace, onFlagChain }: {
   area: string; views: SandwichView[]; wish: Shop[]; others: NewPlace[]; chains?: NewPlace[]; onSave?: (o: NewPlace) => Promise<void>; inView?: boolean; onBackToArea?: () => void; othersState: 'loading' | 'done' | 'error'; retry: () => void;
   me: LatLng | null; selectedShop: string | null; onShop: (id: string) => void; onPlace: (id: string) => void;
+  onFlagChain?: (name: string) => Promise<ChainFlag['status']>;
 }) {
+  const [chainMsg, setChainMsg] = useState('');
   const [saving, setSaving] = useState<string | null>(null);
   const [saveError, setSaveError] = useState('');
   const [sort, setSort] = useState<NewSort>(me ? 'distance' : 'rating');
@@ -100,12 +103,14 @@ export function AreaContents({ area, views, wish, others, chains = [], onSave, i
                     {saving === o.id ? 'Saving…' : '+ Want to try'}
                   </button>
                 )}
+                {onFlagChain && <FlagChainButton name={o.name} onFlag={onFlagChain} onNote={setChainMsg} />}
               </div>
             </li>
           ))}
         </ul>
       )}
       {saveError && <p class="error" role="alert">{saveError}</p>}
+      {chainMsg && <p class="small chain-note" role="status" data-testid="chain-note">{chainMsg}</p>}
       {chains.length > 0 && (
         <details class="area-chains" data-testid="area-chains">
           <summary class="discover-sub">Chains here · {chains.length}</summary>
