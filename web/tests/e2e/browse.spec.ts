@@ -568,6 +568,9 @@ test('New mode has a search: typing narrows the spots, and a typed place moves t
     const body = q === 'Ukrainian Village' ? [{ name: 'Ukrainian Village', lat: '41.899', lon: '-87.667', boundingbox: ['41.895', '41.903', '-87.687', '-87.667'] }] : [];
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
+  // No shop is named like a neighborhood, so Enter falls through to the place.
+  await page.route(/\/api\/interpreter$/, (route) => (decodeURIComponent(route.request().postData() ?? '').includes('(around:')
+    ? route.fulfill({ status: 200, contentType: 'application/json', body: '{"elements":[]}' }) : route.fallback()));
   await page.getByTestId('discover-toggle').click();
   await expect(page.getByTestId('discover-item')).toHaveCount(1);
   const search = page.getByTestId('discover-search');
@@ -586,4 +589,29 @@ test('New mode has a search: typing narrows the spots, and a typed place moves t
   await search.fill('Nowheresville');
   await page.getByTestId('discover-goto').click();
   await expect(page.getByTestId('discover')).toContainText("Couldn't find \"Nowheresville\"");
+});
+
+test('New mode finds a shop by name, points to his own shops, and reaches 10 mi', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
+  await page.getByTestId('discover-toggle').click();
+  await expect(page.getByTestId('discover').getByRole('button', { name: '10 mi' })).toBeVisible();
+  await expect(page.getByTestId('discover-item')).toHaveCount(1);
+  // A name lookup, answered with a place that isn't sandwich-y (he asked for it by name, so it's kept).
+  await page.route(/\/api\/interpreter$/, (route) => {
+    const q = route.request().postData() ?? '';
+    if (!decodeURIComponent(q).includes('"name"~"Serai"')) return route.fallback();
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ elements: [
+      { type: 'node', id: 9, lat: 41.92, lon: -87.7, tags: { name: 'Serai', amenity: 'restaurant', cuisine: 'malaysian' } },
+    ] }) });
+  });
+  const search = page.getByTestId('discover-search');
+  await search.fill('Serai');
+  await page.getByTestId('discover-find-shop').click();
+  await expect(page.getByTestId('discover-named-item')).toHaveCount(1);
+  await expect(page.getByTestId('discover-named')).toContainText('Serai');
+  await expect(page.getByTestId('discover-named-item').getByTestId('discover-save')).toBeVisible();
+  // Typing one of his own shops links straight to its page.
+  await search.fill('red st');
+  await expect(page.getByTestId('discover-mine')).toContainText('Red Star');
 });

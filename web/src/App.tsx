@@ -22,7 +22,7 @@ import { AccountMenu } from './ui/AccountMenu';
 import { Review } from './ui/Review';
 import { SandwichForm } from './ui/SandwichForm';
 import { GoogleButton } from './ui/SignIn';
-import { findPlace } from './data/osm';
+import { findPlace, findShopsByName } from './data/osm';
 import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
 import { MapModes, type MapMode } from './ui/MapModes';
@@ -36,7 +36,7 @@ import { areaList, type AreaSort } from './domain/areaList';
 import { otherShopsInArea, pointInArea, type Bbox } from './domain/area';
 import { distanceKm } from './domain/logic';
 import { AreaMapStatus, DiscoverMapStatus, DiscoverPanel, pickDiscover, useDiscover, wishlistShop } from './ui/Discover';
-import { boxCenter, MI_TO_KM, snapCenter, wishlistInBox, wishlistNear, type NewPlace, type RadiusMi } from './domain/nearby';
+import { boxCenter, MI_TO_KM, namedPlaces, snapCenter, wishlistInBox, wishlistNear, type NewPlace, type RadiusMi } from './domain/nearby';
 
 const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
@@ -58,6 +58,8 @@ export function App() {
   const [searchBox, setSearchBox] = useState<Bbox | null>(null);
   /** A place he typed in New mode: the map flies there, and the label names it in the list's status. */
   const [goTo, setGoTo] = useState<{ name: string; box: Bbox } | null>(null);
+  /** Shops he looked up by name in New mode. */
+  const [named, setNamed] = useState<{ q: string; places: NewPlace[] } | null>(null);
   const [miles, setMiles] = useState<RadiusMi>(1);
   const [focusPlace, setFocusPlace] = useState<string | null>(null);
   const auth = useAuth();
@@ -265,9 +267,25 @@ export function App() {
     setViewBox(null);
     setSearchBox(null);
     setGoTo(null);
+    setNamed(null);
     setMapMode(m);
   }, [me, locateOnMap]);
   const closeDiscover = useCallback(() => changeMode('all'), [changeMode]);
+  const findByName = useCallback(async (q: string) => {
+    const at = me ?? (viewBox ? boxCenter(viewBox) : searchBox ? boxCenter(searchBox) : { lat: 41.88, lng: -87.65 });
+    const places = namedPlaces(await findShopsByName(q, at), at, data?.data.shops ?? []);
+    setNamed({ q, places });
+    setFocusPlace(places[0]?.id ?? null);
+    if (places.length) {
+      const near = places.slice(0, 5);
+      const pad = 0.004;
+      setGoTo({ name: q, box: {
+        south: Math.min(...near.map((p) => p.lat)) - pad, north: Math.max(...near.map((p) => p.lat)) + pad,
+        west: Math.min(...near.map((p) => p.lng)) - pad, east: Math.max(...near.map((p) => p.lng)) + pad,
+      } });
+    }
+    return places.length;
+  }, [me, viewBox, searchBox, data]);
   const goToPlace = useCallback(async (q: string) => {
     const found = await findPlace(q);
     if (!found) return false;
@@ -283,11 +301,15 @@ export function App() {
     changeMode('wish');
     location.replace('#/');
   }, [route.name, changeMode]);
+  // Shops he looked up by name show on the map with the area's new spots.
+  const newOnMap = useMemo(() => (named?.places.length
+    ? [...named.places, ...discover.places.filter((p) => !named.places.some((n) => n.id === p.id))] : discover.places), [named, discover.places]);
   const discoverMap = useMemo(
-    () => (discoverOn && searchBox ? { center: boxCenter(searchBox), km: 0, places: discover.places, searching: discoverBusy }
-      : discoverOn && me ? { center: snapCenter(me), km: miles * MI_TO_KM, places: discover.places, searching: discoverBusy }
+    () => (discoverOn && searchBox ? { center: boxCenter(searchBox), km: 0, places: newOnMap, searching: discoverBusy }
+      : discoverOn && me ? { center: snapCenter(me), km: miles * MI_TO_KM, places: newOnMap, searching: discoverBusy }
+      : discoverOn && named?.places.length ? { center: named.places[0], km: 0, places: newOnMap, searching: false }
       : area ? { center: { lat: 0, lng: 0 }, km: 0, places: areaNew, searching: false } : null),
-    [discoverOn, me, miles, discover.places, discoverBusy, area, areaNew, searchBox],
+    [discoverOn, me, miles, newOnMap, named, discoverBusy, area, areaNew, searchBox],
   );
   // Signed-out visitors see the save buttons too (he may just not be signed in on this phone); saving asks them to sign in.
   const canSave = auth.status !== 'read-only';
@@ -394,6 +416,8 @@ export function App() {
             {discoverOn && (
               <DiscoverPanel me={me} locating={locating} onLocate={locateOnMap} miles={miles} inView={!!searchBox}
                 inViewLabel={goTo && searchBox === goTo.box ? goTo.name : 'this map view'} onGoTo={goToPlace}
+                onFindShop={findByName} named={named} onClearNamed={() => setNamed(null)}
+                myShops={data.data.shops}
                 setMiles={(m) => { setMiles(m); setSearchBox(null); setViewBox(null); setGoTo(null); }}
                 load={discover.load} error={discover.error} retry={discover.retry} places={discover.places} saved={nearbyWish} onShop={onSelect} views={views}
                 focusId={focusPlace} setFocus={setFocusPlace} canEdit={canSave} onSave={saveNewPlace} onClose={closeDiscover} />
