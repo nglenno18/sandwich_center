@@ -27,8 +27,8 @@ export function Welcome({ auth }: { auth: Auth }) {
   if (!show) return null;
   return (
     <div class="popup-backdrop" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div class="popup welcome" role="dialog" aria-modal="true" aria-label="Welcome to Sandwich Center" data-testid="welcome">
-        <h2>🥪 Welcome to Sandwich Center</h2>
+      <div class="popup welcome" role="dialog" aria-modal="true" aria-label="Welcome to the Sandwich Center" data-testid="welcome">
+        <h2>🥪 Welcome to the Sandwich Center</h2>
         <p class="small">Keep a log of every sandwich you eat and figure out where the best ones are.</p>
         <ul class="welcome-list">
           {FEATURES.map(([icon, title, text]) => (

@@ -24,6 +24,7 @@ import { SandwichForm } from './ui/SandwichForm';
 import { GoogleButton } from './ui/SignIn';
 import { DemoBanner } from './ui/DemoBanner';
 import { Welcome } from './ui/Welcome';
+import { ListPeek } from './ui/ListPeek';
 import { findPlace, findShopsByName } from './data/osm';
 import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
@@ -439,6 +440,10 @@ export function App() {
                 newCount={discover.places.length} savedCount={nearbyWish.length}
                 onPick={() => pickDiscover(discover.places, nearbyWish, focusPlace, setFocusPlace, onSelect)} />
             )}
+            {mapMode === 'all' && !selected && (
+              <ListPeek label={filtered.length ? `${filtered.length} sandwich${filtered.length === 1 ? '' : 'es'} in the list below` : 'Your list is below'} />
+            )}
+            {mapMode === 'wish' && !selected && <ListPeek label="Want-to-try list below" />}
             {area && <AreaMapStatus area={areaInView ? 'this map view' : area} state={areaState} newCount={areaNew.length} retry={areaInView ? discover.retry : areaLook.retry} />}
           </div>
           <div class="home-list">

@@ -673,3 +673,12 @@ test('a first-time visitor gets a welcome that explains the app and the sample d
   await expect(welcome).toHaveCount(0);
   await page.close();
 });
+
+test('on a phone, a chip on the map points to the list below and scrolls to it', async ({ page }) => {
+  const chip = page.getByTestId('list-peek');
+  await expect(chip).toHaveText(/4 sandwiches in the list below/);
+  await chip.click();
+  await expect(chip).toHaveCount(0); // gone once the page has scrolled
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  await expect(page.getByTestId('card').first()).toBeInViewport();
+});
