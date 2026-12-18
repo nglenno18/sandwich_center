@@ -102,13 +102,6 @@ test('owner adds a wishlist shop (R31)', async ({ page }) => {
   await expect.poll(() => posts.find((p) => p.action === 'saveShop')).toMatchObject({ data: { name: 'Vinnie’s', status: 'wishlist', wishlist_note: 'giardiniera' } });
 });
 
-test('another Google account stays read-only (R29)', async ({ page }) => {
-  await signedIn(page, () => ({ ok: false, code: 'auth', error: 'This account is read-only' }));
-  await page.goto('/#/add');
-  await expect(page.getByText('Sign in as the owner')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Log a sandwich' })).toHaveCount(0);
-});
-
 test('owner saves a new nearby spot to want-to-try, with its area from the address lookup', async ({ page, context }) => {
   const posts: Record<string, unknown>[] = [];
   await signedIn(page, (body) => {
@@ -325,4 +318,36 @@ test('in-between scores from before move to half points once, keeping the order'
   }].map((d) => ({ ...d, scores: expect.arrayContaining(d.scores) })));
   await expect.poll(() => ids(page)).toEqual(['rs-italian', 'pb-wreck', 'rs-turkey', 'jp-club']);
   await expect(page.getByTestId('rank-row').nth(1).locator('.score')).toHaveText('8.5');
+});
+
+test('anyone else who signs in gets their own empty log (R29: never the owner\'s), kept apart from the owner\'s', async ({ page }) => {
+  const FRIEND = `h.${b64({ email: 'friend@example.com', exp: Math.floor(Date.now() / 1000) + 3600 })}.s`;
+  await mockApi(page);
+  // The owner's Apps Script says this account isn't the owner.
+  await page.route(`${API}**`, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(route.request().method() === 'POST'
+    ? { ok: false, code: 'auth', error: 'This account is read-only' } : { ok: true, ...fixture }) }));
+  const asked: string[] = [];
+  let mine = { shops: [], sandwiches: [], visits: [], lists: { bread: ['Sourdough'], meat: ['Ham'] } } as Record<string, unknown>;
+  await page.route('**/api', (route) => {
+    const body = JSON.parse(route.request().postData() ?? '{}');
+    asked.push(`${body.action}:${body.idToken === FRIEND}`);
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...mine }) });
+  });
+  await page.addInitScript((tok) => {
+    localStorage.setItem('sandwich-log:auth:v1', JSON.stringify({ token: tok, email: 'friend@example.com', exp: Math.floor(Date.now() / 1000) + 3600 }));
+  }, FRIEND);
+  await page.goto('/');
+  await expect(page.getByTestId('empty-log')).toContainText('Your sandwich center is empty');
+  await expect(page.getByTestId('card')).toHaveCount(0);
+  await expect(page.getByTestId('demo-banner')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Log a sandwich' })).toBeVisible();
+  expect(asked).toContain('all:true');
+
+  // Their own sandwiches come back from their log, photos and all.
+  const { fixture: f } = await import('../../src/domain/fixtures');
+  mine = { ...f, visits: f.visits.map((v) => ({ ...v, photo_id: 'cf-abc' })) };
+  await page.reload();
+  await expect(page.getByTestId('card').first()).toBeVisible();
+  await expect(page.getByTestId('empty-log')).toHaveCount(0);
+  await expect(page.locator('img[src^="/api/photo/cf-abc"]').first()).toBeAttached();
 });

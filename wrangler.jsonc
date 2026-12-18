@@ -1,9 +1,19 @@
-// Cloudflare Workers static-assets config for deploys from the repo root.
+// Cloudflare Worker config for deploys from the repo root: the web app's static files, plus /api for each
+// signed-in person's own log in D1 (worker/). The owner's own log stays in his Google Sheet (apps-script/).
 {
   "name": "sandwich-center",
+  "main": "worker/src/index.ts",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./web/dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api", "/api/*"]
+  },
+  // No database_id: `wrangler deploy` creates the database on the first deploy (automatic provisioning).
+  "d1_databases": [{ "binding": "DB", "database_name": "sandwich-center" }],
+  "vars": {
+    // The Google sign-in client the web app uses (VITE_GOOGLE_CLIENT_ID). Not a secret.
+    "GOOGLE_CLIENT_ID": "136802051919-c8upo6atnm6btsodvo2u87h22lhtbc2s.apps.googleusercontent.com"
   }
 }

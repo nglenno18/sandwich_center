@@ -84,7 +84,11 @@ export function loadGis(): Promise<void> {
   return gisLoading;
 }
 
-export type AuthStatus = 'signed-out' | 'checking' | 'owner' | 'read-only';
+/** owner: edits the owner's Google Sheet. member: anyone else signed in, with their own log in the Cloudflare database. */
+export type AuthStatus = 'signed-out' | 'checking' | 'owner' | 'member';
+const ROLE = 'sandwich-log:auth:role';
+/** What the server last said this device's signed-in account is. */
+export const lastRole = (): string | null => local()?.getItem(ROLE) ?? null;
 
 export interface Auth {
   status: AuthStatus;
@@ -96,7 +100,10 @@ export interface Auth {
   expire: () => void;
 }
 
-/** Sign-in state. Edit controls show only after the server confirms this account is the owner (R29). */
+/**
+ * Sign-in state. The owner's Apps Script says whether this account is the owner (R29); any other Google account
+ * is a member with a log of their own. The answer is remembered, so the right log loads while offline.
+ */
 export function useAuth(): Auth {
   const [session, setSession] = useState<Session | null>(() => loadSession());
   const [status, setStatus] = useState<AuthStatus>(() => (loadSession() ? 'checking' : 'signed-out'));
@@ -107,14 +114,17 @@ export function useAuth(): Auth {
     let live = true;
     setStatus('checking');
     postWrite({ action: 'whoami' }, session.token, API_URL)
-      .then(() => live && setStatus('owner'))
+      .then(() => { if (live) { setStatus('owner'); local()?.setItem(ROLE, 'owner'); } })
       .catch((e: Error) => {
         if (!live) return;
         if (e instanceof WriteError && e.code === 'auth') {
-          setStatus(e.message.includes('read-only') ? 'read-only' : 'signed-out');
-          if (!e.message.includes('read-only')) { saveSession(null); setSession(null); }
+          const member = e.message.includes('read-only');
+          setStatus(member ? 'member' : 'signed-out');
+          if (member) { local()?.setItem(ROLE, 'member'); return; }
+          saveSession(null); setSession(null);
         } else {
-          setStatus('owner'); // offline: trust the cached session; the server still checks every write
+          // Offline: trust the cached session and the last answer; the server still checks every write.
+          setStatus(local()?.getItem(ROLE) === 'member' ? 'member' : 'owner');
         }
         setError(e.message);
       });
@@ -148,6 +158,7 @@ export function useAuth(): Auth {
 
   const signOut = useCallback(() => {
     saveSession(null);
+    local()?.removeItem(ROLE);
     setSignedInBefore(false);
     setSession(null);
     window.google?.accounts.id.disableAutoSelect();

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { API_URL, loadDataset, type Cached } from './data/api';
-import { useAuth } from './data/auth';
+import { API_URL, loadDataset, MEMBER_API, memberCacheKey, parseDataset, type Cached } from './data/api';
+import { lastRole, useAuth } from './data/auth';
 import { resizePhoto } from './data/photo';
 import { postWrite, WriteError } from './data/write';
 import type { GeocodeResult, SaveVisitResult, ShopInput, WriteRequest } from './domain/api-types';
@@ -65,12 +65,39 @@ export function App() {
   const [miles, setMiles] = useState<RadiusMi>(1);
   const [focusPlace, setFocusPlace] = useState<string | null>(null);
   const auth = useAuth();
-  const canEdit = auth.status === 'owner';
+  // Signed out (or the owner): the owner's log from his Google Sheet. Anyone else signed in: their own log.
+  const member = auth.status === 'member';
+  const canEdit = auth.status === 'owner' || member;
+  const apiUrl = member ? MEMBER_API : API_URL;
+  const memberToken = member ? auth.session?.token ?? '' : '';
+  const memberEmail = member ? auth.session?.email ?? '' : '';
+  // Still checking a member's sign-in: wait rather than flash the owner's sandwiches.
+  const waiting = auth.status === 'checking' && lastRole() === 'member';
+  const { expire } = auth;
 
   const reload = useCallback(() => {
-    loadDataset((c) => { setData(c); setError(null); }, (e) => setError(e.message));
-  }, []);
-  useEffect(reload, [reload]);
+    if (waiting) return;
+    const done = (c: Cached) => { setData(c); setError(null); };
+    if (!memberToken) { loadDataset(done, (e) => setError(e.message)); return; }
+    loadDataset(done, (e) => setError(e.message), {
+      cacheKey: memberCacheKey(memberEmail),
+      fetchFresh: async () => {
+        try {
+          return parseDataset(await postWrite({ action: 'all' } as unknown as WriteRequest, memberToken, MEMBER_API));
+        } catch (e) {
+          if (e instanceof WriteError && e.code === 'auth') expire();
+          throw e;
+        }
+      },
+    });
+  }, [waiting, memberToken, memberEmail, expire]);
+  // Whose log is showing changed (signed in or out): start from that log, not the last one.
+  const whose = waiting ? 'wait' : memberEmail || 'owner';
+  const shownFor = useRef(whose);
+  useEffect(() => {
+    if (shownFor.current !== whose) { shownFor.current = whose; setData(null); }
+    reload();
+  }, [reload, whose]);
 
   /** Get the current position; the map zooms to it. "Near me" also sorts the list by distance. */
   const locate = useCallback((sortByDistance: boolean) => {
@@ -100,12 +127,12 @@ export function App() {
   const write = useCallback(async <T,>(req: WriteRequest): Promise<T> => {
     if (!auth.session) throw new WriteError('Sign in first', 'auth');
     try {
-      return await postWrite<T>(req, auth.session.token, API_URL);
+      return await postWrite<T>(req, auth.session.token, apiUrl);
     } catch (e) {
       if (e instanceof WriteError && e.code === 'auth') auth.expire();
       throw e;
     }
-  }, [auth]);
+  }, [auth, apiUrl]);
 
   const writer: Writer = useMemo(() => ({
     saveVisit: (data) => write<SaveVisitResult>({ action: 'saveVisit', data }),
@@ -313,10 +340,10 @@ export function App() {
       : area ? { center: { lat: 0, lng: 0 }, km: 0, places: areaNew, searching: false } : null),
     [discoverOn, me, miles, newOnMap, named, discoverBusy, area, areaNew, searchBox],
   );
-  // Signed-out visitors see the save buttons too (he may just not be signed in on this phone); saving asks them to sign in.
-  const canSave = auth.status !== 'read-only';
+  // Signed-out visitors see the save buttons too; saving asks them to sign in.
+  const canSave = true;
   const saveNewPlace = useCallback(async (o: NewPlace) => {
-    if (!canEdit) throw new Error('Sign in as the owner first: tap the profile icon at the top right.');
+    if (!canEdit) throw new Error('Sign in with Google first: tap the profile icon at the top right.');
     await addShop(await wishlistShop(o, writer.geocode));
   }, [addShop, writer, canEdit]);
 
@@ -375,7 +402,7 @@ export function App() {
           : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
       })()}
       {data && needsOwner && !canEdit && (
-        <div class="empty">{auth.status === 'checking' ? 'Checking sign-in…' : <><p>Sign in as the owner to add or edit sandwiches.</p>{auth.status === 'signed-out' && <GoogleButton auth={auth} />}</>}</div>
+        <div class="empty">{auth.status === 'checking' ? 'Checking sign-in…' : <><p>Sign in with Google to log your own sandwiches.</p>{auth.status === 'signed-out' && <GoogleButton auth={auth} />}</>}</div>
       )}
       {data && canEdit && route.name === 'add' && (
         <VisitForm key={`add-${route.shopId}-${route.sandwichId}`} data={data.data} writer={writer} onSaved={afterSave} shopId={route.shopId} sandwichId={route.sandwichId} />
@@ -443,6 +470,13 @@ export function App() {
                     me={me} selectedShop={selectedShop} onShop={onSelect} onPlace={setFocusPlace} />
                 )}
               </>
+            )}
+            {mapMode === 'all' && member && !views.length && (
+              <div class="empty-log" data-testid="empty-log">
+                <h2>Your sandwich center is empty</h2>
+                <p class="small">Log the first sandwich you eat, then rate it and drag your list into order as it grows. Tap <strong>New</strong> on the map to find shops near you.</p>
+                <a class="button" href={href({ name: 'add' })}>+ Log your first sandwich</a>
+              </div>
             )}
             {mapMode === 'all' && (
               <>

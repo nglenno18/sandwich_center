@@ -10,7 +10,8 @@ A phone-friendly map and log of sandwiches, backed by a Google Sheet.
 | Folder | What |
 |---|---|
 | `web/` | Static web app (Vite + TypeScript + Preact), deployed to Cloudflare Pages |
-| `apps-script/` | Google Apps Script API for the Sheet and Drive |
+| `apps-script/` | Google Apps Script API for the owner's Sheet and Drive |
+| `worker/` | Cloudflare Worker: serves the app, and keeps each other signed-in person's own log in D1 |
 | `import/` | Importer for the original Google Doc (Python) |
 
 ## Develop
@@ -52,6 +53,19 @@ setup (Worker `sandwich-center`) uses:
 | Build variables | `NODE_VERSION=22`, `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID` |
 
 `VITE_*` values are baked in at build time, so a change to them needs a new build.
+
+### Everyone else's logs (Cloudflare D1)
+
+Signed out, the app shows the owner's log from the Sheet as a demo. Anyone else who signs in with Google gets an
+empty log of their own, kept by the Worker (`worker/`) in a D1 database at `/api`. The Apps Script decides who the
+owner is (`OWNER_EMAIL`); every other account is a member.
+
+- The first `npx wrangler deploy` creates the `sandwich-center` D1 database by itself (no `database_id` in
+  `wrangler.jsonc`), and the Worker makes its tables on first use. Nothing to set up by hand.
+- `GOOGLE_CLIENT_ID` in `wrangler.jsonc` must match `VITE_GOOGLE_CLIENT_ID`.
+- Photos are stored in D1 (the app shrinks them to 1600 px first), and geocoding uses OpenStreetMap. Storefront
+  photos from Google Places stay owner-only.
+- Local: `cd worker && npm install && npm test`; `npm run dev` runs the Worker with a local D1 (build `web/` first).
 
 ## Google Sheet + Apps Script (one-time setup)
 

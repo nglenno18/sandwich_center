@@ -20,7 +20,7 @@ export function AccountMenu({ auth }: { auth: Auth }) {
           {auth.session ? (
             <>
               <p class="muted">Signed in as {auth.session.email}</p>
-              {auth.status === 'read-only' && <p>You're browsing the demo log. Your own sandwich center is coming soon.</p>}
+              {auth.status === 'member' && <p>This is your own sandwich center. Only you can add to it.</p>}
               <button type="button" class="link" onClick={() => { auth.signOut(); setOpen(false); }}>Sign out</button>
             </>
           ) : CLIENT_ID ? (

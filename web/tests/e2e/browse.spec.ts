@@ -336,7 +336,7 @@ test('find something new lists local spots near him that are not on his lists', 
   await expect(page.getByTestId('discover-focus')).toContainText('Bari Foods');
   // Signed out, the save button still shows but asks to sign in first.
   await page.getByTestId('discover-focus').getByTestId('discover-save').click();
-  await expect(page.getByRole('alert')).toContainText('Sign in as the owner first');
+  await expect(page.getByRole('alert')).toContainText('Sign in with Google first');
   // At 5 mi his want-to-try shop in Logan Square is inside the circle, so it joins the list and the map.
   await page.getByTestId('discover').getByRole('button', { name: '5 mi' }).click();
   await expect(page.getByTestId('discover-saved')).toHaveCount(1);

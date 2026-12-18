@@ -1,16 +1,20 @@
 import type { Dataset, PlacePhoto } from '../domain/types';
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? '';
+/** Each signed-in person's own log (the Cloudflare Worker on the same site as the app). */
+export const MEMBER_API = '/api';
 const CACHE_KEY = 'sandwich-log:data:v1';
+/** Where the app keeps a copy of a person's own log, apart from the owner's. */
+export const memberCacheKey = (email: string) => `${CACHE_KEY}:${email.toLowerCase()}`;
 
 export interface Cached {
   data: Dataset;
   fetched_at: string;
 }
 
-export function readCache(storage: Storage = localStorage): Cached | null {
+export function readCache(storage: Storage = localStorage, key = CACHE_KEY): Cached | null {
   try {
-    const raw = storage.getItem(CACHE_KEY);
+    const raw = storage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Cached;
     return parsed?.data?.sandwiches ? parsed : null;
@@ -19,9 +23,9 @@ export function readCache(storage: Storage = localStorage): Cached | null {
   }
 }
 
-export function writeCache(c: Cached, storage: Storage = localStorage) {
+export function writeCache(c: Cached, storage: Storage = localStorage, key = CACHE_KEY) {
   try {
-    storage.setItem(CACHE_KEY, JSON.stringify(c));
+    storage.setItem(key, JSON.stringify(c));
   } catch {
     // Storage full or blocked: the app still works without a cache.
   }
@@ -51,13 +55,13 @@ export async function fetchDataset(url = API_URL, fetchFn: typeof fetch = fetch)
 export async function loadDataset(
   onData: (c: Cached, fromCache: boolean) => void,
   onError: (e: Error) => void,
-  opts: { url?: string; fetchFn?: typeof fetch; storage?: Storage } = {},
+  opts: { url?: string; fetchFn?: typeof fetch; storage?: Storage; cacheKey?: string; fetchFresh?: () => Promise<Cached> } = {},
 ) {
-  const cached = readCache(opts.storage);
+  const cached = readCache(opts.storage, opts.cacheKey);
   if (cached) onData(cached, true);
   try {
-    const fresh = await fetchDataset(opts.url, opts.fetchFn);
-    writeCache(fresh, opts.storage);
+    const fresh = await (opts.fetchFresh ?? (() => fetchDataset(opts.url, opts.fetchFn)))();
+    writeCache(fresh, opts.storage, opts.cacheKey);
     onData(fresh, false);
   } catch (e) {
     onError(e as Error);

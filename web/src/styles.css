@@ -547,3 +547,5 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .welcome-icon { font-size: 1.4rem; line-height: 1.2; }
 .welcome-demo { background: var(--accent-soft); border-radius: 10px; padding: 0.55rem 0.7rem; }
 .welcome-look { display: block; width: 100%; margin-top: 0.5rem; }
+.empty-log { margin: 1rem; padding: 1rem; border: 1px dashed var(--line); border-radius: var(--radius); text-align: center; }
+.empty-log h2 { margin: 0 0 0.35rem; font-size: 1.05rem; }
