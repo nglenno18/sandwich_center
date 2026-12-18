@@ -48,14 +48,3 @@ export function moveTo(order: string[], id: string, target: { beforeId?: string;
   return out;
 }
 
-/**
- * The slice of his ranking around `id`: up to `size` ids in rank order, with `id` as near the middle as the ends
- * allow. Empty if `id` isn't ranked.
- */
-export function rankWindow(ranks: Map<string, number>, id: string, size = 5): string[] {
-  if (!ranks.has(id)) return [];
-  const order = [...ranks.entries()].sort((a, b) => a[1] - b[1]).map(([x]) => x);
-  const at = order.indexOf(id);
-  const start = Math.max(0, Math.min(at - Math.floor(size / 2), order.length - size));
-  return order.slice(start, start + size);
-}

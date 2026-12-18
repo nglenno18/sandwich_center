@@ -552,15 +552,7 @@ test('the sandwich page steps through the list it was opened from', async ({ pag
 test('the sandwich page shows where it sits in your ranking', async ({ page }) => {
   await page.goto('/#/s/rs-turkey');
   await expect(page.getByTestId('detail-rank')).toContainText('#4');
-  const ranking = page.getByTestId('detail-ranking');
-  await expect(ranking.getByRole('heading')).toContainText('#4 of 5');
-  await expect(ranking.locator('li')).toHaveCount(5);
-  await expect(ranking.getByTestId('ranking-here')).toContainText('Turkey');
-  // Opening a neighbour keeps the full ranking for the arrows.
-  await ranking.getByTestId('ranking-item').first().click();
-  await expect(page).toHaveURL(/#\/s\/rs-italian$/);
-  await expect(page.getByTestId('list-steps')).toContainText('1 of 5');
-  await expect(page.getByTestId('detail-ranking').getByTestId('ranking-here')).toContainText('#1');
+  await expect(page.getByTestId('detail-rank')).toContainText('of 5');
 });
 
 test('the latest visit sits right under the sandwich, older ones further down', async ({ page }) => {
