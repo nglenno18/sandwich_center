@@ -635,7 +635,9 @@ test('a first-time visitor gets a welcome that explains the app and the sample d
   await expect(welcome).toContainText('Rate and rank them');
   await expect(welcome).toContainText('Find new shops on the map');
   await expect(welcome).toContainText('sample data');
-  await page.getByRole('button', { name: 'Look around the sample first' }).click();
+  await expect(welcome).toContainText('sign in with your Google account');
+  await expect(welcome.getByTestId('google-button')).toHaveCount(0); // sign-in waits until they've seen the sample
+  await page.getByRole('button', { name: 'See the sample sandwiches' }).click();
   await expect(welcome).toHaveCount(0);
   await expect(page.getByTestId('card').first()).toBeVisible();
   await page.reload();

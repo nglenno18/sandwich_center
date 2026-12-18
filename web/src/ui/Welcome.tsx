@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { CLIENT_ID, type Auth } from '../data/auth';
+import type { Auth } from '../data/auth';
 import { OWNER_NAME } from './DemoBanner';
-import { GoogleButton } from './SignIn';
 
 export const WELCOME_KEY = 'sandwich-log:welcome:seen';
 const local = (): Storage | undefined => (typeof localStorage === 'undefined' ? undefined : localStorage);
@@ -12,7 +11,7 @@ const FEATURES: [string, string, string][] = [
   ['🗺️', 'Find new shops on the map', 'See local delis near you that you haven\'t tried and save them for later.'],
 ];
 
-/** First visit, not signed in: what the app does, that the sandwiches behind it are a demo, and Google sign-in. */
+/** First visit, not signed in: what the app does, that the sandwiches behind it are a demo, and where to sign in later. */
 export function Welcome({ auth }: { auth: Auth }) {
   const [seen, setSeen] = useState(() => local()?.getItem(WELCOME_KEY) === '1');
   const look = useRef<HTMLButtonElement>(null);
@@ -39,13 +38,11 @@ export function Welcome({ auth }: { auth: Auth }) {
         <p class="welcome-demo small">
           <strong>The sandwiches behind this are sample data:</strong> {OWNER_NAME}'s real Chicagoland log, so you can try everything first.
         </p>
-        {CLIENT_ID && (
-          <div class="welcome-signin">
-            <span class="small">Start your own sandwich center:</span>
-            <GoogleButton auth={auth} onDone={close} />
-          </div>
-        )}
-        <button ref={look} type="button" class="button welcome-look" onClick={close}>Look around the sample first</button>
+        <p class="small">
+          When you're ready to start your own sandwich center, sign in with your Google account from the note at the top
+          or the profile icon.
+        </p>
+        <button ref={look} type="button" class="button welcome-look" onClick={close}>See the sample sandwiches</button>
       </div>
     </div>
   );
