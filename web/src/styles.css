@@ -575,3 +575,13 @@ a.place-name:hover { text-decoration-style: solid; }
 .chain-note { margin: 8px 0; color: var(--ink, #333); }
 .chain-review { margin: 10px 0; }
 .chain-review h4 { margin: 10px 0 4px; }
+
+/* Stats: sandwiches per month (scrolls sideways when there are many months) */
+.mbars-scroll { overflow-x: auto; scrollbar-width: thin; }
+.mbars { display: flex; align-items: flex-end; gap: 2px; height: 150px; padding-top: 0.5rem; }
+.mbar-col { flex: 1; min-width: 14px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 0.75rem; }
+.mbar-col .vbar { width: 80%; }
+.mbar-label, .mbar-year { color: var(--muted); line-height: 1.2; min-height: 1.2em; white-space: nowrap; }
+.mbar-year { font-size: 0.7rem; }
+.mbar-col .vbar-zero { background: var(--line); border-radius: 1px; }
+.mbar-year { align-self: flex-start; overflow: visible; }
