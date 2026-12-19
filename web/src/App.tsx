@@ -42,7 +42,7 @@ import { useArea } from './ui/Drill';
 import { areaList, type AreaSort } from './domain/areaList';
 import { otherShopsInArea, pointInArea, type Bbox } from './domain/area';
 import { distanceKm } from './domain/logic';
-import { AreaMapStatus, DiscoverMapStatus, DiscoverPanel, pickDiscover, useDiscover, wishlistShop } from './ui/Discover';
+import { AreaMapStatus, chainNote, DiscoverMapStatus, DiscoverPanel, pickDiscover, useDiscover, wishlistShop } from './ui/Discover';
 import { boxCenter, MI_TO_KM, namedPlaces, snapCenter, wishlistInBox, wishlistNear, type NewPlace, type RadiusMi } from './domain/nearby';
 
 const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -58,7 +58,9 @@ export function App() {
   const [locating, setLocating] = useState(false);
   const [selectedShop, setSelectedShop] = useState<string | null>(null);
   /** What the home map shows: everything (per the filters), only want-to-try shops, or "Find something new". */
-  const [mapMode, setMapMode] = useState<MapMode>('all');
+  // Detour survives the page reloading (a phone browser often reloads it after a visit to a shop's website).
+  const [mapMode, setMapMode] = useState<MapMode>(() => (sessionStorage.getItem('map-mode') === 'detour' ? 'detour' : 'all'));
+  useEffect(() => { sessionStorage.setItem('map-mode', mapMode); }, [mapMode]);
   // The Areas page (from Stats) is the home map in Areas mode, without the mode switch.
   const areasPage = route.name === 'areas';
   const mode: MapMode = areasPage ? 'area' : mapMode;
@@ -486,13 +488,17 @@ export function App() {
               discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={area ? `area:${area}` : mode} outline={area ? areaLook.boundary : null}
               onSaveNew={canSave ? saveNewPlace : undefined}
               onUserMove={discoverOn || area || (mode === 'detour' && detour.route) ? setViewBox : undefined} goTo={goTo?.box ?? null} route={mode === 'detour' ? detourRoute : null} views={views}
-              placeInfo={mode === 'detour' ? (id) => { const st = stopById(detour, id); return st ? detourPopupInfo(detour, st) : null; } : undefined} />
+              placeInfo={mode === 'detour' ? (id) => {
+                const st = stopById(detour, id);
+                const flag = chainProps.onFlagChain;
+                return st ? detourPopupInfo(detour, st, flag ? async () => chainNote(st.name, await flag(st.name), 'noSandwiches') : undefined) : null;
+              } : undefined} />
             {areasPage
               ? <a class="areas-back" href={href({ name: 'stats' })} data-testid="areas-back"><span aria-hidden="true">←</span> Stats · Areas</a>
               : <MapModes mode={mapMode} onChange={changeMode} />}
             {mode === 'detour' && <DetourForm d={detour} me={me} locating={locating} onLocate={locateOnMap} />}
             {mode === 'detour' && <DetourMapStatus d={detour} />}
-            {mode === 'detour' && detour.state === 'done' && viewBox && viewBox !== detour.area && (
+            {mode === 'detour' && detour.route && viewBox && viewBox !== detour.area && (
               <button type="button" class="search-here detour-only-here" data-testid="detour-only-here" onClick={() => { clearShop(); setFocusPlace(null); detour.setArea(viewBox); }}>
                 Only this stretch
               </button>

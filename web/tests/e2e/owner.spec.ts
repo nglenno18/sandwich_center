@@ -161,6 +161,39 @@ test('owner flags a chain, which hides it at once, and reviews flags from others
   await expect(page.getByTestId('discover-item')).toHaveCount(1);
 });
 
+test('in Detour, "No sandwiches here?" on a new spot hides it from the trip', async ({ page, context }) => {
+  const posts: Record<string, unknown>[] = [];
+  let hidden: string[] = [];
+  await signedIn(page, (body) => {
+    posts.push(body);
+    if (body.action === 'flagChain') { hidden = ['Bari Foods']; return { ok: true, status: 'approved' }; }
+    return { ok: true, email: 'owner@example.com' };
+  });
+  await page.route(/action=chains$/, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, chains: hidden }) }));
+  await page.route('https://router.project-osrm.org/**', (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith('/route/')) {
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ code: 'Ok', routes: [{ duration: 900, distance: 9000,
+        geometry: { coordinates: [[-87.63, 41.88], [-87.67, 41.9], [-87.708, 41.923]] } }] }) });
+    }
+    const n = url.searchParams.get('sources')!.split(';').length - 1;
+    const durations = [[900, ...Array(n).fill(300)], ...Array.from({ length: n }, () => [600, ...Array(n).fill(0)])];
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ code: 'Ok', durations }) });
+  });
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
+  await page.goto('/');
+  await page.getByTestId('mode-detour').click();
+  await page.getByTestId('detour-to').fill('Wish Deli');
+  await page.getByTestId('detour-go').click();
+  await expect(page.getByTestId('detour-list')).toContainText('Bari Foods');
+  await page.locator('.new-pin').click();
+  await page.locator('.leaflet-popup').getByTestId('popup-no-sandwiches').click();
+  await expect(page.locator('.leaflet-popup').getByTestId('popup-no-sandwiches')).toHaveText('Bari Foods is hidden: no sandwiches there.');
+  await expect(page.getByTestId('detour-list')).not.toContainText('Bari Foods');
+  expect(posts.find((p) => p.action === 'flagChain')).toMatchObject({ data: { name: 'Bari Foods' } });
+});
+
 test('owner edits sandwich details and adds a photo to a visit', async ({ page }) => {
   const posts: Record<string, unknown>[] = [];
   await signedIn(page, (body) => {

@@ -111,6 +111,7 @@ export function AreaContents({ area, views, wish, others, chains = [], onSave, i
                   </button>
                 )}
                 {onFlagChain && <FlagChainButton name={o.name} onFlag={onFlagChain} onNote={setChainMsg} />}
+                {onFlagChain && <FlagChainButton kind="noSandwiches" name={o.name} onFlag={onFlagChain} onNote={setChainMsg} />}
               </div>
             </li>
           ))}

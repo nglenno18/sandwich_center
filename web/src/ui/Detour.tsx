@@ -10,6 +10,7 @@ import { bestScoreByShop, distanceKm } from '../domain/logic';
 import { boxGeometry, type NewPlace } from '../domain/nearby';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
 import { fetchRoute, fetchStopTimes, findPoint, type DriveRoute, type FoundPoint } from '../data/route';
+import { useChainNames } from '../data/chains';
 import { fetchSandwichPlacesAlong } from '../data/osm';
 import type { PlaceInfo } from './MapView';
 import { ScoreBadge } from './ScoreBadge';
@@ -18,6 +19,8 @@ import { ScoreBadge } from './ScoreBadge';
 const NEW_CORRIDOR_KM = 3.5;
 const KM_TO_MI = 0.621371;
 const SAVED = 'detour-trip';
+/** He has to be this far (km) from where the trip started before it's planned again on its own. */
+const REPLAN_KM = 2;
 
 export interface Stop extends LatLng {
   id: string;
@@ -85,8 +88,8 @@ function toStops(cands: (LatLng & { id: string; alongKm: number; shop?: Shop; na
   return stops;
 }
 
-function readSaved(): { from: FoundPoint | null; to: FoundPoint | null } {
-  try { return JSON.parse(sessionStorage.getItem(SAVED) ?? '') as { from: FoundPoint | null; to: FoundPoint | null }; } catch { return { from: null, to: null }; }
+function readSaved(): { from: FoundPoint | null; to: FoundPoint | null; area?: Bbox | null } {
+  try { return JSON.parse(sessionStorage.getItem(SAVED) ?? '') as { from: FoundPoint | null; to: FoundPoint | null; area?: Bbox | null }; } catch { return { from: null, to: null }; }
 }
 
 /** The Detour tab's trip: start (his location unless he typed one), end, the route, and the shops along it. */
@@ -104,20 +107,34 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
   const [newsFailed, setNewsFailed] = useState(false);
   const [tries, setTries] = useState(0);
   /** "Only this stretch": the map view he picked; the list and pins keep only stops inside it. */
-  const [area, setArea] = useState<Bbox | null>(null);
+  const [area, setArea] = useState<Bbox | null>(() => readSaved().area ?? null);
+  // Spots flagged as chains or as having no sandwiches drop off the list as soon as they're flagged.
+  const flagged = useChainNames();
   const shopsRef = useRef(shops);
   shopsRef.current = shops;
-  useEffect(() => { sessionStorage.setItem(SAVED, JSON.stringify({ from, to })); }, [from, to]);
+  useEffect(() => { sessionStorage.setItem(SAVED, JSON.stringify({ from, to, area })); }, [from, to, area]);
 
-  // His location moves a little all the time; only a move of a few hundred meters asks for a new route.
-  const start = from ?? me;
-  const startKey = start ? `${start.lat.toFixed(3)},${start.lng.toFixed(3)}` : '';
+  // His location moves all the time, and more so on a drive. The trip starts where he was when it was planned,
+  // and is planned again only when he taps Go or Retry, or has gone more than a couple of km since.
+  const [here, setHere] = useState<LatLng | null>(null);
+  useEffect(() => {
+    if (me && (!here || distanceKm(me, here) > REPLAN_KM)) setHere(me);
+  }, [me, here]);
+  const start = from ?? here;
+  const startKey = start ? `${start.lat.toFixed(4)},${start.lng.toFixed(4)}` : '';
   const startRef = useRef(start);
   startRef.current = start;
   const tripKey = on && start && to ? `${startKey}|${to.lat},${to.lng}|${tries}` : '';
 
+  // A stretch belongs to one trip: a new start or end clears it, a re-plan of the same trip keeps it.
+  const ends = `${from?.lat},${from?.lng}|${to?.lat},${to?.lng}`;
+  const lastEnds = useRef(ends);
   useEffect(() => {
-    setArea(null);
+    if (ends !== lastEnds.current) setArea(null);
+    lastEnds.current = ends;
+  }, [ends]);
+
+  useEffect(() => {
     if (!tripKey || !to) { setRoute(null); setAll([]); setState('idle'); return; }
     const a = startRef.current!;
     let live = true;
@@ -193,14 +210,16 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
   // Open or closed when he'd get there; closed ones go after the open ones (and unknowns) in either order.
   const stops = useMemo(() => {
     const now = Date.now();
+    const keys = flagged.map(normalizeName).filter(Boolean);
+    const hidden = (s: Stop) => s.kind === 'new' && keys.some((k) => sameName(k, normalizeName(s.name)));
     const inArea = (s: Stop) => !area || (s.lat >= area.south && s.lat <= area.north && s.lng >= area.west && s.lng <= area.east);
-    const shown = sortStops(all.filter((s) => s.minutes <= limit && inArea(s)), sort)
+    const shown = sortStops(all.filter((s) => s.minutes <= limit && inArea(s) && !hidden(s)), sort)
       .map((s) => ({ ...s, openState: openAt(s.hours, new Date(now + s.arriveMin * 60000)) }));
     return [...shown.filter((s) => s.openState?.open !== false), ...shown.filter((s) => s.openState?.open === false)];
-  }, [all, limit, sort, area]);
+  }, [all, limit, sort, area, flagged]);
   return {
     from, to, start, limit, setLimit, sort, setSort, state, error, route, stops, newsLoading, newsFailed, place, swap, area, setArea,
-    clearTo: () => setTo(null), retry: () => setTries((n) => n + 1),
+    clearTo: () => setTo(null), retry: () => { if (me) setHere(me); setTries((n) => n + 1); },
   };
 }
 
@@ -243,7 +262,7 @@ export function DetourCardInfo({ d, stop }: { d: Detour; stop: ShownStop }) {
 }
 
 /** The same, for a new place's map popup: the lines as plain HTML, and the Add stop link for its bottom tabs. */
-export function detourPopupInfo(d: Detour, stop: ShownStop): PlaceInfo {
+export function detourPopupInfo(d: Detour, stop: ShownStop, flagNoSandwiches?: () => Promise<string>): PlaceInfo {
   const box = document.createElement('div');
   box.className = 'detour-card-info';
   box.dataset.testid = 'detour-popup-info';
@@ -257,7 +276,7 @@ export function detourPopupInfo(d: Detour, stop: ShownStop): PlaceInfo {
     o.textContent = t.text;
     box.append(o);
   }
-  return { el: box, addStop: d.start && d.to ? directionsWithStop(d.start, d.to, stop) : undefined };
+  return { el: box, addStop: d.start && d.to ? directionsWithStop(d.start, d.to, stop) : undefined, flagNoSandwiches };
 }
 
 /** "47–68 min", or "47 min – 1 h 8 min" once the top end passes an hour. */
@@ -292,6 +311,8 @@ export function DetourForm({ d, me, locating, onLocate }: { d: Detour; me: LatLn
     const problems = [];
     if (fromText !== (d.from?.name ?? '')) problems.push(await d.place('from', fromText));
     if (toText.trim() && toText !== (d.to?.name ?? '')) problems.push(await d.place('to', toText));
+    // Go with nothing changed plans the trip again from where he is now.
+    if (!problems.length && d.to) d.retry();
     setMsg(problems.filter(Boolean).join(' '));
     setBusy(false);
   };
