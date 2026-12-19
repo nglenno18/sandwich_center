@@ -24,7 +24,7 @@ const ids = (t: Tables, tab: 'Shops' | 'Sandwiches' | 'Visits', col: string) =>
 
 const SHOP_FIELDS = ['name', 'status', 'address', 'lat', 'lng', 'geography', 'area_type', 'chain', 'chain_override',
   'location_confirmed', 'wishlist_note'] as const;
-const SANDWICH_FIELDS = ['shop_id', 'name', 'homemade', 'description', 'shape', 'prep', 'bread', 'meat', 'compare_to', 'compare_text'] as const;
+const SANDWICH_FIELDS = ['shop_id', 'name', 'homemade', 'description', 'shape', 'prep', 'bread', 'meat', 'compare_to', 'compare_text', 'custom'] as const;
 const VISIT_FIELDS = ['date', 'overall', 'bread_score', 'fillings_score', 'value_score', 'score_status', 'mods', 'notes', 'price', 'photo_id'] as const;
 
 /** Copy only known fields that were sent, so a partial edit never blanks other columns. */

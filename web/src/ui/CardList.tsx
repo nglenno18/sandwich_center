@@ -11,7 +11,7 @@ export function Card({ v, me, highlighted }: { v: SandwichView; me: LatLng | nul
   const s = v.sandwich;
   const photo = [...v.visits].reverse().find((x) => x.photo_id)?.photo_id ?? '';
   const km = shopDistance(v.shop, me);
-  const tags = [s.bread, s.meat, s.shape, s.prep].filter(Boolean);
+  const tags = [s.custom && !s.homemade ? 'Built my own' : '', s.bread, s.meat, s.shape, s.prep].filter(Boolean);
   return (
     <a class={`card${highlighted ? ' card-highlight' : ''}`} href={href({ name: 'sandwich', id: s.sandwich_id })}
       data-shop={v.shop?.shop_id ?? ''} data-testid="card">
@@ -27,7 +27,7 @@ export function Card({ v, me, highlighted }: { v: SandwichView; me: LatLng | nul
           </div>
           <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} />
         </div>
-        <div class="tags">{tags.map((t) => <span class="tag" key={t}>{t}</span>)}</div>
+        <div class="tags">{tags.map((t) => <span class={`tag${t === 'Built my own' ? ' tag-custom' : ''}`} key={t}>{t}</span>)}</div>
         <div class="card-meta">{formatDate(v.date)}{v.visits.length > 1 ? ` · ${v.visits.length} visits` : ''}{v.shop?.chain === 'chain' ? ' · Chain' : ''}</div>
       </div>
     </a>

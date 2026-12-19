@@ -518,3 +518,26 @@ test('Cancel on the saving notice stops waiting and keeps the form', async ({ pa
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
   expect(page.url()).toContain('#/edit/jp-club-2');
 });
+
+test('a generic name like "Turkey Sandwich" is offered as his own build, which saves as one', async ({ page }) => {
+  const posts: Record<string, unknown>[] = [];
+  await signedIn(page, (body) => {
+    posts.push(body);
+    if (body.action === 'saveVisit') return { ok: true, shop_id: 'red-star', sandwich_id: 'rs-turkey-sandwich', visit_id: 'rs-turkey-sandwich-1' };
+    return { ok: true, email: 'owner@example.com' };
+  });
+  await page.goto('/#/add');
+  await page.getByLabel('Shop', { exact: true }).selectOption('red-star');
+  await expect(page.getByRole('radio', { name: 'From the menu' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByLabel('Sandwich name').fill('Turkey Sandwich');
+  await expect(page.getByTestId('generic-hint')).toBeVisible();
+  await page.getByTestId('generic-hint').getByRole('button', { name: 'Built my own' }).click();
+  await expect(page.getByRole('radio', { name: 'Built my own' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByLabel("What's on it").fill('Turkey, pepper jack, giardiniera');
+  await page.getByTestId('overall-7').click();
+  await page.getByRole('button', { name: 'Save sandwich' }).click();
+  await expect.poll(() => posts.find((p) => p.action === 'saveVisit')).toBeTruthy();
+  const save = posts.find((p) => p.action === 'saveVisit') as { data: { sandwich: Record<string, unknown> } };
+  expect(save.data.sandwich).toMatchObject({ name: 'Turkey Sandwich', custom: true, description: 'Turkey, pepper jack, giardiniera' });
+  expect(save.data.sandwich.sandwich_id).toBeUndefined();
+});
