@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { GeocodeResult, SandwichInput, SaveVisitInput, SaveVisitResult, ShopInput, VisitInput } from '../domain/api-types';
 import { PREPS, SHAPES, type Dataset } from '../domain/types';
-import { ListSelect, ScorePicker } from './fields';
-import { photoUrl } from './format';
+import { LineListEditor, ListSelect, PhotoPicker, ScorePicker } from './fields';
+import { formatDate, photoUrl } from './format';
+import { ScoreBadge } from './ScoreBadge';
 import { href } from './route';
 import { ShopFields } from './ShopFields';
 
@@ -81,14 +82,60 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
 
   const setV = (k: keyof VisitInput) => (val: unknown) => setVisit({ ...visit, [k]: val });
 
+  const editShop = startSandwich?.shop_id ? data.shops.find((x) => x.shop_id === startSandwich.shop_id) : undefined;
+  const cancelHref = editing ? href({ name: 'sandwich', id: editing.sandwich_id }) : href({ name: 'home' });
+
+  const sandwichSection = (
+    <section class="form-card">
+      <h2 class="form-card-title">{editing ? 'Sandwich details' : 'Sandwich'}</h2>
+      {editing && <p class="form-card-hint">Changes here apply to every visit of this sandwich.</p>}
+      {!editing && shopSandwiches.length > 0 && (
+        <label class="field"><span>Had it before?</span>
+          <select value={sandwichId} onChange={(e) => pickSandwich((e.target as HTMLSelectElement).value)} aria-label="Sandwich">
+            <option value="">New sandwich</option>
+            {shopSandwiches.map((s) => <option key={s.sandwich_id} value={s.sandwich_id}>{s.name}</option>)}
+          </select></label>
+      )}
+      <label class="field"><span>Name</span>
+        <input required value={sandwich.name ?? ''} onInput={(e) => setSandwich({ ...sandwich, name: (e.target as HTMLInputElement).value })} aria-label="Sandwich name" /></label>
+      <label class="field"><span>Menu description</span>
+        <textarea rows={2} value={sandwich.description ?? ''} placeholder="What's on it, as the menu says" onInput={(e) => setSandwich({ ...sandwich, description: (e.target as HTMLTextAreaElement).value })} /></label>
+      <div class="grid2">
+        <label class="field"><span>Shape</span>
+          <select value={sandwich.shape ?? ''} aria-label="Shape" onChange={(e) => setSandwich({ ...sandwich, shape: (e.target as HTMLSelectElement).value as SandwichInput['shape'] })}>
+            <option value="">—</option>{SHAPES.map((s) => <option key={s}>{s}</option>)}
+          </select></label>
+        <label class="field"><span>Prep</span>
+          <select value={sandwich.prep ?? ''} aria-label="Prep" onChange={(e) => setSandwich({ ...sandwich, prep: (e.target as HTMLSelectElement).value as SandwichInput['prep'] })}>
+            <option value="">—</option>{PREPS.map((s) => <option key={s}>{s}</option>)}
+          </select></label>
+        <ListSelect label="Bread" options={data.lists.bread} value={sandwich.bread ?? ''} onChange={(v) => setSandwich({ ...sandwich, bread: v })} />
+        <ListSelect label="Meat" options={data.lists.meat} value={sandwich.meat ?? ''} onChange={(v) => setSandwich({ ...sandwich, meat: v })} />
+      </div>
+    </section>
+  );
+
   return (
-    <form class="page form" onSubmit={submit} data-testid="visit-form">
-      <a class="back" href={editing ? href({ name: 'sandwich', id: editing.sandwich_id }) : href({ name: 'home' })}>← Cancel</a>
+    <form class="page form visit-form" onSubmit={submit} data-testid="visit-form">
+      <a class="back" href={cancelHref}>← Cancel</a>
       <h1>{editing ? 'Edit visit' : 'Log a sandwich'}</h1>
 
+      {editing && startSandwich && (
+        <div class="form-context" data-testid="edit-context">
+          <span class="form-context-photo">
+            {editing.photo_id ? <img src={photoUrl(editing.photo_id, 200)} alt="" /> : <span aria-hidden="true">🥪</span>}
+          </span>
+          <span class="form-context-body">
+            <strong>{startSandwich.name}</strong>
+            <span class="muted">{startSandwich.homemade ? 'Homemade' : editShop?.name ?? ''}{editing.date ? ` · ${formatDate(editing.date)}` : ''}</span>
+          </span>
+          {visit.overall != null && <ScoreBadge score={visit.overall} />}
+        </div>
+      )}
+
       {!editing && (
-        <section>
-          <h2>Where</h2>
+        <section class="form-card">
+          <h2 class="form-card-title">Where</h2>
           <div class="segmented" role="radiogroup" aria-label="Kind of place">
             {(['existing', 'new', 'homemade'] as ShopMode[]).map((m) => (
               <button type="button" key={m} role="radio" aria-checked={shopMode === m} class={shopMode === m ? 'on' : ''}
@@ -108,59 +155,54 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
         </section>
       )}
 
-      <section>
-        <h2>Sandwich</h2>
-        {!editing && shopSandwiches.length > 0 && (
-          <label class="field"><span>Had it before?</span>
-            <select value={sandwichId} onChange={(e) => pickSandwich((e.target as HTMLSelectElement).value)} aria-label="Sandwich">
-              <option value="">New sandwich</option>
-              {shopSandwiches.map((s) => <option key={s.sandwich_id} value={s.sandwich_id}>{s.name}</option>)}
-            </select></label>
-        )}
-        <label class="field"><span>Name</span>
-          <input required value={sandwich.name ?? ''} onInput={(e) => setSandwich({ ...sandwich, name: (e.target as HTMLInputElement).value })} aria-label="Sandwich name" /></label>
-        <label class="field"><span>Menu description</span>
-          <textarea rows={2} value={sandwich.description ?? ''} onInput={(e) => setSandwich({ ...sandwich, description: (e.target as HTMLTextAreaElement).value })} /></label>
-        <div class="grid2">
-          <label class="field"><span>Shape</span>
-            <select value={sandwich.shape ?? ''} aria-label="Shape" onChange={(e) => setSandwich({ ...sandwich, shape: (e.target as HTMLSelectElement).value as SandwichInput['shape'] })}>
-              <option value="">—</option>{SHAPES.map((s) => <option key={s}>{s}</option>)}
-            </select></label>
-          <label class="field"><span>Prep</span>
-            <select value={sandwich.prep ?? ''} aria-label="Prep" onChange={(e) => setSandwich({ ...sandwich, prep: (e.target as HTMLSelectElement).value as SandwichInput['prep'] })}>
-              <option value="">—</option>{PREPS.map((s) => <option key={s}>{s}</option>)}
-            </select></label>
-          <ListSelect label="Bread" options={data.lists.bread} value={sandwich.bread ?? ''} onChange={(v) => setSandwich({ ...sandwich, bread: v })} />
-          <ListSelect label="Meat" options={data.lists.meat} value={sandwich.meat ?? ''} onChange={(v) => setSandwich({ ...sandwich, meat: v })} />
+      {!editing && sandwichSection}
+
+      <section class="form-card">
+        <h2 class="form-card-title">Scores</h2>
+        <ScorePicker label="Overall (1–10)" name="overall" max={10} halves value={visit.overall ?? null} onChange={setV('overall')} />
+        <div class="score-rows">
+          <ScorePicker label="Bread" groupLabel="Bread score" name="bread" max={5} value={visit.bread_score ?? null} onChange={setV('bread_score')} />
+          <ScorePicker label="Fillings" groupLabel="Fillings score" name="fillings" max={5} value={visit.fillings_score ?? null} onChange={setV('fillings_score')} />
+          <ScorePicker label="Value" groupLabel="Value score" name="value" max={5} value={visit.value_score ?? null} onChange={setV('value_score')} />
         </div>
       </section>
 
-      <section>
-        <h2>This visit</h2>
-        <ScorePicker label="Overall (1–10)" name="overall" max={10} halves value={visit.overall ?? null} onChange={setV('overall')} />
-        <div class="grid3">
-          <ScorePicker label="Bread score" name="bread" max={5} value={visit.bread_score ?? null} onChange={setV('bread_score')} />
-          <ScorePicker label="Fillings score" name="fillings" max={5} value={visit.fillings_score ?? null} onChange={setV('fillings_score')} />
-          <ScorePicker label="Value score" name="value" max={5} value={visit.value_score ?? null} onChange={setV('value_score')} />
-        </div>
+      <section class="form-card">
+        <h2 class="form-card-title">When and how much</h2>
         <div class="grid2">
           <label class="field"><span>Date</span>
             <input type="date" value={visit.date ?? ''} required={!editing} aria-label="Date" onInput={(e) => setV('date')((e.target as HTMLInputElement).value || null)} /></label>
-          <label class="field"><span>Price ($)</span>
-            <PriceInput value={visit.price ?? null} onChange={setV('price')} /></label>
+          <label class="field"><span>Price</span>
+            <span class="money"><span class="money-sign" aria-hidden="true">$</span><PriceInput value={visit.price ?? null} onChange={setV('price')} /></span></label>
         </div>
-        <label class="field"><span>Changes you asked for</span>
-          <textarea rows={2} value={visit.mods ?? ''} onInput={(e) => setV('mods')((e.target as HTMLTextAreaElement).value)} /></label>
-        <label class="field"><span>Notes (one per line)</span>
-          <textarea rows={4} value={visit.notes ?? ''} aria-label="Notes" onInput={(e) => setV('notes')((e.target as HTMLTextAreaElement).value)} /></label>
-        <label class="field"><span>Photo</span>
-          {editing?.photo_id && !photo && <img class="thumb" src={photoUrl(editing.photo_id, 300)} alt="Current photo" />}
-          <input type="file" accept="image/*" aria-label="Photo" onChange={(e) => setPhoto((e.target as HTMLInputElement).files?.[0] ?? null)} /></label>
       </section>
+
+      <section class="form-card">
+        <h2 class="form-card-title">Changes you asked for</h2>
+        <p class="form-card-hint">Swaps, extras, or anything you left off.</p>
+        <LineListEditor label="Changes" itemLabel="Change" addLabel="Add a change" placeholder="e.g. No mayo, add giardiniera" icon="✎"
+          value={visit.mods ?? ''} onChange={setV('mods')} testid="mods-editor" />
+      </section>
+
+      <section class="form-card">
+        <h2 class="form-card-title">Notes</h2>
+        <p class="form-card-hint">Bread, quality, taste: one thought per line.</p>
+        <LineListEditor label="Notes" itemLabel="Note" addLabel="Add a note" placeholder="e.g. Bread was perfectly toasted" icon="•"
+          value={visit.notes ?? ''} onChange={setV('notes')} testid="notes-editor" />
+      </section>
+
+      <section class="form-card">
+        <h2 class="form-card-title">Photo</h2>
+        <PhotoPicker current={editing?.photo_id ? photoUrl(editing.photo_id, 300) : undefined} file={photo} onPick={setPhoto}
+          alt={photo ? 'New photo' : 'Current photo'} />
+      </section>
+
+      {editing && sandwichSection}
 
       {error && <p class="error" role="alert">{error}</p>}
       <div class="form-actions">
-        <button type="submit" class="button" disabled={!!saving}>{saving || (editing ? 'Save changes' : 'Save sandwich')}</button>
+        <a class="button button-secondary" href={cancelHref}>Cancel</a>
+        <button type="submit" class="button form-save" disabled={!!saving}>{saving || (editing ? 'Save changes' : 'Save sandwich')}</button>
       </div>
     </form>
   );
