@@ -1,7 +1,7 @@
 {
-  "name": "Chicagoland Sandwich Log",
+  "name": "Sandwich Station",
   "short_name": "Sandwiches",
-  "description": "Every sandwich worth remembering, on a map.",
+  "description": "Where's your next stop? Every sandwich worth remembering, on a map.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
