@@ -438,8 +438,10 @@ test('find something new lists local spots near him that are not on his lists', 
   await expect(page.locator('path.pin')).toHaveCount(4);
 });
 
-test('Areas mode: pick an area to see its visits, want-to-trys and new spots', async ({ page }) => {
-  await page.getByTestId('mode-area').click();
+test('Areas page (from Stats): pick an area to see its visits, want-to-trys and new spots', async ({ page }) => {
+  await page.getByRole('link', { name: 'Stats' }).click();
+  await page.getByTestId('open-area-map').click();
+  await expect(page.getByTestId('mode-detour')).toHaveCount(0); // no mode switch here, a way back instead
   await expect(page.getByPlaceholder(/Search sandwiches/)).toHaveCount(0); // the main list steps aside
   const pills = page.getByTestId('area-pills').getByRole('tab');
   await expect(pills.first()).toHaveText('Downers Grove'); // A–Z, first one selected
@@ -460,16 +462,18 @@ test('Areas mode: pick an area to see its visits, want-to-trys and new spots', a
   // North to south puts Logan Square first.
   await page.getByRole('button', { name: 'N→S' }).click();
   await expect(pills.first()).toHaveText('Logan Square');
-  await page.getByTestId('mode-all').click();
-  await expect(page.getByTestId('card')).toHaveCount(4);
+  await page.getByTestId('areas-back').click();
+  await expect(page.getByRole('heading', { name: 'Stats' })).toBeVisible();
+  // An area chip on Stats opens that area.
+  await page.getByTestId('areas-card').locator('.areas-chips').getByRole('link', { name: /^West Town/ }).click();
+  await expect(page.getByTestId('area-contents')).toContainText('West Town');
 });
 
 test('Areas mode shows on the map that new shops are loading', async ({ page }) => {
   let release!: () => void;
   const gate = new Promise<void>((r) => { release = r; });
   await page.route(/\/api\/interpreter$/, async (route) => { await gate; await route.fallback(); });
-  await page.getByTestId('mode-area').click();
-  await page.getByTestId('area-pills').getByRole('tab', { name: 'West Town' }).click();
+  await page.goto('/#/areas/West%20Town');
   await expect(page.getByTestId('area-busy')).toBeVisible();
   await expect(page.getByTestId('area-map-status')).toContainText('Finding new shops in West Town');
   release();
@@ -499,8 +503,7 @@ test('after moving the map, "Search this area" looks in the map view (New and Ar
   await page.getByTestId('back-to-circle').click();
   await expect(page.getByTestId('discover-status')).toContainText('within 1 mi');
   // Areas mode too.
-  await page.getByTestId('mode-area').click();
-  await page.getByTestId('area-pills').getByRole('tab', { name: 'West Town' }).click();
+  await page.goto('/#/areas/West%20Town');
   await expect(page.getByTestId('area-new')).toHaveCount(1);
   await page.waitForTimeout(500);
   await drag();
@@ -745,6 +748,45 @@ test('on a phone, a chip on the map points to the list below and scrolls to it',
   await expect(chip).toHaveCount(0); // gone once the page has scrolled
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
   await expect(page.getByTestId('card').first()).toBeInViewport();
+});
+
+test('Detour: shops along a drive, with the minutes each adds', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
+  const osrm: string[] = [];
+  await page.route('https://router.project-osrm.org/**', (route) => {
+    const url = new URL(route.request().url());
+    osrm.push(url.pathname.split('/')[1]);
+    if (url.pathname.startsWith('/route/')) {
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ code: 'Ok', routes: [{ duration: 900, distance: 9000,
+        geometry: { coordinates: [[-87.63, 41.88], [-87.67, 41.9], [-87.708, 41.923]] } }] }) });
+    }
+    // Each stop adds 3 minutes more than the one before it: 0, 3, 6...
+    const n = url.searchParams.get('sources')!.split(';').length - 1;
+    const durations = [[900, ...Array(n).fill(300)], ...Array.from({ length: n }, (_, i) => [600 + 180 * i, ...Array(n).fill(0)])];
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ code: 'Ok', durations }) });
+  });
+  await page.getByTestId('mode-detour').click();
+  await expect(page.getByTestId('detour-list')).toContainText("Type where you're headed");
+  await page.getByTestId('detour-to').fill('Wish Deli'); // one of his shops: no map search needed
+  await page.getByTestId('detour-go').click();
+  await expect(page.getByTestId('detour-total')).toHaveText('15 min · 6 mi');
+  const stops = page.getByTestId('detour-stop');
+  await expect(stops).toHaveCount(3); // Red Star, Potbelly and the new Bari Foods; not the end itself, far-off J.P. Graham's or the chain
+  await expect(stops.first()).toContainText('+0');
+  await expect(page.getByTestId('detour-list')).toContainText('Bari Foods');
+  await expect(page.locator('path.detour-route')).toHaveCount(1);
+  await expect(page.locator('.new-pin')).toHaveCount(1);
+  expect(osrm).toEqual(['route', 'table']);
+  // A tighter limit filters without asking again.
+  await page.getByTestId('detour-form').getByRole('button', { name: '5 min' }).click();
+  await expect(stops).toHaveCount(2);
+  // Along the route: start and end bracket the stops, each with its extra minutes.
+  await page.getByRole('button', { name: 'Along route' }).click();
+  await expect(page.locator('.detour-end').first()).toContainText('Start · My location');
+  await expect(page.locator('.detour-end').last()).toContainText('End · Wish Deli');
+  await expect(stops.first().locator('.detour-add')).toHaveAttribute('href', /waypoints=/);
+  expect(osrm).toHaveLength(2);
 });
 
 test('each of your photos on a shop page shows its visit, and opens the sandwich at that visit', async ({ page }) => {

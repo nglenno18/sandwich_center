@@ -54,11 +54,13 @@ interface Props {
   onSaveNew?: (o: NewPlace) => Promise<void>;
   /** Called with the visible area after he pans or zooms the map himself (not when the app moves it). */
   onUserMove?: (b: Bbox) => void;
+  /** Detour mode: the drive from start to end, drawn as a line with its two ends marked. */
+  route?: { line: LatLng[]; from: LatLng; to: LatLng } | null;
   /** His sandwiches: when given, labels of shops he hasn't scored show Claude's projected rating. */
   views?: SandwichView[];
 }
 
-export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove, goTo = null, views }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove, goTo = null, route = null, views }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -191,7 +193,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     const switched = fitKey !== fitKeyRef.current;
     fitKeyRef.current = fitKey;
     // "Find something new" (fitKey 'new') fits its own circle instead; an area also fits its new places once they load.
-    if (pins.length && (!fitted.current || (switched && fitKey !== 'new'))) {
+    if (pins.length && (!fitted.current || (switched && fitKey !== 'new' && fitKey !== 'detour'))) {
       // Visits around him open at his neighborhood; everything else fits all its pins.
       if (fitKey === 'all' && meRef.current) homeFit(m, meRef.current, pins);
       else fitAfterZoom(m, L.latLngBounds(pins.map((p) => [p.lat, p.lng] as L.LatLngTuple)), { ...LABEL_ROOM, maxZoom: fitted.current ? 14 : 13, animate: !fitKey.startsWith('area:') });
@@ -216,7 +218,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       // A fix the map already had when it opened doesn't move it.
       // With "Find something new" on, the search circle sets the view instead.
       // The first fix after opening (and before he moves the map) frames his neighborhood's visits instead.
-      if (me !== shownMe.current && !discoverRef.current) {
+      if (me !== shownMe.current && !discoverRef.current && fitKeyRef.current !== 'detour') {
         if (!shownMe.current && fitKeyRef.current === 'all' && !movedByHand.current && pinsRef.current.length) homeFit(m, me, pinsRef.current);
         else m.flyTo([me.lat, me.lng], Math.max(m.getZoom(), ME_ZOOM));
       }
@@ -269,6 +271,27 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     layer.current?.eachLayer((l) => { if ('getLatLng' in l) b.extend((l as L.Marker).getLatLng()); });
     fitAfterZoom(m, b, { ...LABEL_ROOM, maxZoom: 15, animate: false });
   }, [outline]);
+
+  const routeLayer = useRef<L.LayerGroup | null>(null);
+  useEffect(() => {
+    const m = map.current;
+    routeLayer.current?.remove();
+    routeLayer.current = null;
+    if (!m || !route) return;
+    const g = L.layerGroup();
+    const pts = route.line.map((p) => [p.lat, p.lng] as L.LatLngTuple);
+    const halo = L.polyline(pts, { color: '#fff', weight: 9, opacity: 0.9, interactive: false }).addTo(g);
+    const line = L.polyline(pts, { color: '#2b6de0', weight: 5, opacity: 0.9, interactive: false, className: 'detour-route' }).addTo(g);
+    L.marker([route.from.lat, route.from.lng], { icon: L.divIcon({ className: 'detour-a', html: '<span></span>', iconSize: [18, 18], iconAnchor: [9, 9] }), keyboard: false, title: 'Start' }).addTo(g);
+    L.marker([route.to.lat, route.to.lng], { icon: L.divIcon({ className: 'detour-b', html: '<span></span>', iconSize: [22, 30], iconAnchor: [11, 29] }), keyboard: false, title: 'End', zIndexOffset: 900 }).addTo(g);
+    g.addTo(m);
+    // Under the shop pins, so they stay tappable.
+    line.bringToBack();
+    halo.bringToBack();
+    routeLayer.current = g;
+    // Leave room for the start/end card on top of the map.
+    fitAfterZoom(m, line.getBounds(), { paddingTopLeft: [24, 200], paddingBottomRight: [24, 24], maxZoom: 15 });
+  }, [route]);
 
   const newPlaces = discover?.places;
   useEffect(() => {

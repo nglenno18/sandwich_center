@@ -1,0 +1,110 @@
+import type { LatLng } from './types';
+import { distanceKm } from './logic';
+
+/** Detour tab: sandwich shops near a drive from A to B, and how many extra minutes each one adds. */
+
+export const DETOUR_LIMITS = [5, 10, 20] as const;
+export type DetourLimit = (typeof DETOUR_LIMITS)[number];
+/** The widest limit decides which shops are worth asking the router about; the chips then only filter. */
+export const MAX_DETOUR_MIN = DETOUR_LIMITS[DETOUR_LIMITS.length - 1];
+
+/**
+ * How far off the route (straight line) a shop can be and still fit in the widest limit. A shop that far off
+ * means about twice that distance of extra driving; at city speeds (~40 km/h) 20 minutes is about 13 km there and
+ * back, so 6 km each way, with a little room for roads that run the wrong way.
+ */
+export const CORRIDOR_KM = 6;
+
+/** Equirectangular projection around a latitude, in km: fine for the few-km distances used here. */
+function project(p: LatLng, lat0: number): [number, number] {
+  const kx = 111.32 * Math.cos((lat0 * Math.PI) / 180);
+  return [p.lng * kx, p.lat * 110.574];
+}
+
+/**
+ * Where a point sits relative to a route line: how far off it is (km) and how far along the route its nearest
+ * point is (km from the start).
+ */
+export function nearestOnLine(p: LatLng, line: LatLng[]): { offKm: number; alongKm: number } {
+  if (!line.length) return { offKm: Infinity, alongKm: 0 };
+  if (line.length === 1) return { offKm: distanceKm(p, line[0]), alongKm: 0 };
+  const lat0 = p.lat;
+  const [px, py] = project(p, lat0);
+  let best = { offKm: Infinity, alongKm: 0 };
+  let walked = 0;
+  for (let i = 0; i < line.length - 1; i++) {
+    const [ax, ay] = project(line[i], lat0);
+    const [bx, by] = project(line[i + 1], lat0);
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+    const cx = ax + t * dx, cy = ay + t * dy;
+    const off = Math.hypot(px - cx, py - cy);
+    const segLen = Math.sqrt(len2);
+    if (off < best.offKm) best = { offKm: off, alongKm: walked + t * segLen };
+    walked += segLen;
+  }
+  return best;
+}
+
+/** Total length of a line, km. */
+export function lineKm(line: LatLng[]): number {
+  let km = 0;
+  for (let i = 1; i < line.length; i++) km += distanceKm(line[i - 1], line[i]);
+  return km;
+}
+
+/**
+ * Thin a long route line to at most `max` points, evenly spaced along it, keeping both ends: enough for the
+ * Overpass corridor search and for measuring "how far along", without sending thousands of points.
+ */
+export function thinLine(line: LatLng[], max = 60): LatLng[] {
+  if (line.length <= max) return line;
+  const step = (line.length - 1) / (max - 1);
+  const out: LatLng[] = [];
+  for (let i = 0; i < max; i++) out.push(line[Math.round(i * step)]);
+  return out;
+}
+
+export interface Candidate extends LatLng { id: string }
+
+/**
+ * Shops near enough to the route to ask the router about, nearest to the route first, at most `max`.
+ * Each keeps how far off and how far along the route it is.
+ */
+export function corridorCandidates<T extends Candidate>(items: T[], line: LatLng[], max = 80, corridorKm = CORRIDOR_KM):
+  (T & { offKm: number; alongKm: number })[] {
+  return items
+    .map((it) => ({ ...it, ...nearestOnLine(it, line) }))
+    .filter((it) => it.offKm <= corridorKm)
+    .sort((a, b) => a.offKm - b.offKm)
+    .slice(0, max);
+}
+
+/**
+ * Extra minutes for each stop from a duration table: A→stop + stop→B − A→B. Router seconds in, whole minutes out
+ * (never below 0). Null where the router found no road.
+ */
+export function detourMinutes(direct: number, fromStart: (number | null)[], toEnd: (number | null)[]): (number | null)[] {
+  return fromStart.map((a, i) => {
+    const b = toEnd[i];
+    if (a == null || b == null) return null;
+    return Math.max(0, Math.round((a + b - direct) / 60));
+  });
+}
+
+export type DetourSort = 'detour' | 'route';
+
+/** Shortest detour first (ties: earlier on the route), or in order along the route. */
+export function sortStops<T extends { minutes: number; alongKm: number; name: string }>(stops: T[], sort: DetourSort): T[] {
+  return [...stops].sort((a, b) => (sort === 'detour'
+    ? a.minutes - b.minutes || a.alongKm - b.alongKm
+    : a.alongKm - b.alongKm || a.minutes - b.minutes) || a.name.localeCompare(b.name));
+}
+
+/** Google Maps driving directions from A to B with one stop on the way. */
+export function directionsWithStop(from: LatLng, to: LatLng, stop: LatLng): string {
+  const f = (p: LatLng) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
+  const q = new URLSearchParams({ api: '1', origin: f(from), destination: f(to), waypoints: f(stop), travelmode: 'driving' });
+  return `https://www.google.com/maps/dir/?${q}`;
+}

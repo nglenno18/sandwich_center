@@ -385,7 +385,7 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 
 /* Areas map mode: pills under the map, then the area's contents */
 .area-bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem 0.25rem; }
-.area-pills { flex: 1; min-width: 0; display: flex; gap: 0.4rem; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+.area-pills { position: relative; flex: 1; min-width: 0; display: flex; gap: 0.4rem; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
 .area-pills::-webkit-scrollbar { display: none; }
 .area-pills .chip { scroll-snap-align: center; }
 .area-sort { flex: none; }
@@ -749,6 +749,68 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
   padding: 0.4rem 0.9rem; font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
 .saving-cancel:hover, .saving-cancel:focus-visible { background: rgba(255, 255, 255, 0.15); }
 
+/* Detour mode: start, end and limit float on the map; the stops list fills the sheet. */
+.mode-key-detour { border-radius: 0; width: 14px; background: none; position: relative; }
+.mode-key-detour::before { content: ''; position: absolute; inset: 4px 0 auto; height: 4px; border-radius: 2px; background: #2b6de0; box-shadow: 0 0 0 1px #fff; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.detour-form { position: absolute; top: 52px; left: 54px; right: 10px; max-width: 420px; margin-left: auto; z-index: 520; background: var(--surface);
+  border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,0.2); padding: 0.3rem 0.6rem 0.45rem; }
+.detour-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.15rem 2rem 0.15rem 0; }
+.detour-row + .detour-swap + .detour-row { border-top: 1px solid var(--line); }
+.detour-row input { flex: 1; min-width: 0; border: 0; padding: 0.4rem 0; font: inherit; font-size: 16px; background: transparent; }
+.detour-row input:focus { outline: none; }
+.detour-row:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
+.detour-total { white-space: nowrap; flex: none; }
+.detour-key { width: 12px; height: 12px; flex: none; display: inline-block; }
+.detour-key-a { border-radius: 50%; background: #2b6de0; box-shadow: 0 0 0 3px rgba(43,109,224,0.25); }
+.detour-key-b { background: #d8432e; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
+.detour-swap { position: absolute; right: 0.4rem; top: 1.45rem; border: 0; background: none; font-size: 1.1rem; color: var(--muted); cursor: pointer; padding: 0.2rem 0.35rem; }
+.detour-opts { display: flex; align-items: center; gap: 0.35rem; padding-top: 0.35rem; }
+.detour-opts .chip { padding: 0.25rem 0.6rem; font-size: 0.8rem; }
+.detour-go { margin-left: auto; padding: 0.35rem 1rem; font-size: 0.85rem; }
+.detour-msg { margin: 0.3rem 0 0; color: #a3261a; }
+.detour-a span { display: block; width: 18px; height: 18px; border-radius: 50%; background: #2b6de0; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.3); }
+.detour-b span { display: block; width: 22px; height: 22px; margin: 1px 0 0; background: #d8432e; border: 3px solid #fff; border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg); box-shadow: 0 1px 3px rgba(0,0,0,0.4); }
+.detour-list { padding: 0.25rem 0.75rem 1rem; }
+.detour-list h2 { margin: 0.5rem 0; }
+.detour-list .spinner { display: inline-block; vertical-align: -2px; width: 12px; height: 12px; }
+.detour-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.detour-head .segmented button { padding: 0.35rem 0.7rem; font-size: 0.8rem; }
+.detour-stops { list-style: none; margin: 0; padding: 0; }
+.detour-stop { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line); position: relative; }
+.detour-stop-on { background: var(--accent-soft); margin: 0 -0.75rem; padding-left: 0.75rem; padding-right: 0.75rem; }
+.detour-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.65rem; border: 0; background: none; padding: 0; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.detour-plus { flex: none; width: 3.3rem; text-align: center; border-radius: 10px; background: var(--accent-soft); padding: 0.3rem 0; line-height: 1.05; }
+.detour-plus b { display: block; font-size: 1rem; }
+.detour-plus small { font-size: 0.7rem; color: var(--muted); }
+.detour-name { min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; }
+.detour-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detour-tag { display: inline-block; font-size: 0.7rem; font-weight: 600; border-radius: 4px; padding: 0 0.3rem; margin-right: 0.35rem; color: var(--ink); }
+.detour-tag-wish { background: #ffd23f; }
+.detour-tag-visited { background: #bfe3c6; }
+.detour-tag-new { background: #1a1a1a; color: #fff; }
+.detour-add { flex: none; font-size: 0.8rem; font-weight: 600; border: 1px solid var(--accent); border-radius: 999px; padding: 0.25rem 0.6rem; text-decoration: none; white-space: nowrap; }
+.detour-badge { flex: none; font-weight: 700; font-size: 0.8rem; background: var(--accent-soft); border-radius: 999px; padding: 0.2rem 0.5rem; white-space: nowrap; }
+.detour-trip { position: relative; padding-left: 1.4rem; }
+.detour-trip::before { content: ''; position: absolute; left: 0.45rem; top: 0.8rem; bottom: 0.8rem; width: 3px; border-radius: 2px; background: #2b6de0; opacity: 0.75; }
+.detour-mile { flex: none; width: 2.6rem; font-size: 0.75rem; text-align: right; }
+.detour-dot { position: absolute; left: -1.25rem; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.3); }
+.detour-dot-visited { background: #2a9440; }
+.detour-dot-wish { background: #ffd23f; }
+.detour-dot-new { background: #1a1a1a; }
+.detour-end { position: relative; font-size: 0.85rem; color: var(--muted); padding: 0.4rem 0; }
+.detour-end .detour-key { position: absolute; left: -1.3rem; top: 0.65rem; }
+.detour-credit { margin-top: 0.75rem; }
+
+/* Areas page (from Stats): a back link where the mode switch would be. */
+.areas-back { position: absolute; top: 10px; left: 54px; z-index: 500; background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+  padding: 0.45rem 0.9rem; font-size: 0.85rem; font-weight: 600; text-decoration: none; color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
+.areas-card-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.areas-open { padding: 0.35rem 0.85rem; font-size: 0.8rem; }
+.areas-chips .chip { text-decoration: none; color: var(--ink); }
+.areas-card .chart { border: 0; padding: 0; margin: 0.25rem 0 0; }
+.areas-card .chart h2 { font-size: 0.95rem; }
 /* Your shop-page photos, each stamped with the visit it's from: date top-left, "2nd visit" and score along the bottom */
 .my-photo { position: relative; }
 .photo-stamp { position: absolute; top: 6px; left: 6px; background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 0.68rem; font-weight: 600; padding: 0.1rem 0.4rem; border-radius: 6px; white-space: nowrap; }
