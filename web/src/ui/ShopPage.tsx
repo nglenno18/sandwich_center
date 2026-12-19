@@ -9,7 +9,7 @@ import { shopSummary } from '../domain/edit';
 import { mapPins, sortViews } from '../domain/logic';
 import type { LatLng, PlacePhoto, Shop, SandwichView } from '../domain/types';
 import { CardList } from './CardList';
-import { awayFrom, directionsTo, directionsUrl, photoUrl, scoreColor } from './format';
+import { awayFrom, directionsTo, directionsUrl, photoUrl, pinColor, scoreColor, WISH_YELLOW } from './format';
 import { MapView } from './MapView';
 import { href } from './route';
 import { ShopFields } from './ShopFields';
@@ -118,8 +118,11 @@ export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode, me, r
     sum.visits > sum.sandwiches ? `${sum.visits} visits` : '',
   ].filter(Boolean).join(' · ');
 
+  /** The page wears its map pin's color, like the shop card on the map: greens by best score, yellow for a want-to-try. */
+  const tone = shop.status === 'wishlist' ? WISH_YELLOW : pinColor(pins[0]?.bestScore ?? null);
+
   return (
-    <section class="page shop-page" data-testid="shop-page">
+    <section class={`page shop-page${shop.status === 'wishlist' ? ' shop-page-wish' : ''}`} data-testid="shop-page" style={{ '--tone': tone }}>
       <a class="back" href={href({ name: 'home' })}>← All sandwiches</a>
 
       {storefront.length > 0 ? (
@@ -171,7 +174,7 @@ export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode, me, r
         )}
         <p class="muted">{sub}{away && <> · <strong class="away" data-testid="shop-away">{away}</strong></>}</p>
         {guess && <div class="claude-rating" data-testid="claude-rating"><GuessBadge p={guess} name={shop.name} tried={sum.avg != null} label /></div>}
-        {shop.status === 'wishlist' && <p><span class="tag">Want to try</span>{shop.wishlist_note ? ` ${shop.wishlist_note}` : ''}</p>}
+        {shop.status === 'wishlist' && <p><span class="tag tag-wish">Want to try</span>{shop.wishlist_note ? ` ${shop.wishlist_note}` : ''}</p>}
       </header>
 
       <nav class="shop-actions-row" aria-label="Shop actions">
