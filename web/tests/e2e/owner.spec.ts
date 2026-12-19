@@ -465,3 +465,56 @@ test('owner taps +1, picks a date, and logs a repeat as a new dated visit', asyn
   expect(sent.data.visit.visit_id).toBeUndefined();
   expect(sent.data.visit.date).toBe('2024-11-30');
 });
+
+test('while a visit saves, Back and links are held and a notice says it is still saving', async ({ page }) => {
+  let finish!: () => void;
+  const done = new Promise<void>((r) => { finish = r; });
+  await mockApi(page);
+  await page.route(`${API}**`, async (route) => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      const body = JSON.parse(req.postData() ?? '{}');
+      if (body.action === 'saveVisit') await done;
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, email: 'owner@example.com', shop_id: 'jp', sandwich_id: 'jp-club', visit_id: 'jp-club-2' }) });
+    }
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...fixture }) });
+  });
+  await page.addInitScript((tok) => {
+    localStorage.setItem('sandwich-log:auth:v1', JSON.stringify({ token: tok, email: 'owner@example.com', exp: Math.floor(Date.now() / 1000) + 3600 }));
+  }, TOKEN);
+  await page.goto('/#/s/jp-club');
+  await page.getByText('Edit visit').first().click();
+  await expect(page.getByTestId('visit-form')).toBeVisible();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByTestId('saving-notice')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByTestId('saving-notice')).toContainText('Still saving');
+  await expect(page.getByTestId('visit-form')).toBeVisible();
+  expect(page.url()).toContain('#/edit/jp-club-2');
+  finish();
+  await expect(page.getByTestId('saving-notice')).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/s\/jp-club/);
+});
+
+test('Cancel on the saving notice stops waiting and keeps the form', async ({ page }) => {
+  await mockApi(page);
+  await page.route(`${API}**`, async (route) => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      const body = JSON.parse(req.postData() ?? '{}');
+      if (body.action === 'saveVisit') return; // never answers
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, email: 'owner@example.com' }) });
+    }
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...fixture }) });
+  });
+  await page.addInitScript((tok) => {
+    localStorage.setItem('sandwich-log:auth:v1', JSON.stringify({ token: tok, email: 'owner@example.com', exp: Math.floor(Date.now() / 1000) + 3600 }));
+  }, TOKEN);
+  await page.goto('/#/edit/jp-club-2');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByTestId('cancel-save').click();
+  await expect(page.getByTestId('saving-notice')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Save cancelled');
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+  expect(page.url()).toContain('#/edit/jp-club-2');
+});

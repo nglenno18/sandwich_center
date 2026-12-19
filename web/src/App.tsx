@@ -21,6 +21,7 @@ import { FilterBar } from './ui/Filters';
 import { MapView } from './ui/MapView';
 import { href, useRestoreListScroll, useRoute } from './ui/route';
 import { AccountMenu } from './ui/AccountMenu';
+import { SavingNotice } from './ui/SavingNotice';
 import { Review } from './ui/Review';
 import { SandwichForm } from './ui/SandwichForm';
 import { GoogleButton } from './ui/SignIn';
@@ -406,6 +407,7 @@ export function App() {
 
   return (
     <div class="app">
+      <SavingNotice />
       <header class="topbar">
         <a class="brand" href={href({ name: "home" })}>🥪 <span class="brand-text">Sandwich Log</span></a>
         <nav class="tabs" aria-label="Sections">
