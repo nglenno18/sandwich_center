@@ -545,7 +545,7 @@ test('a generic name like "Turkey Sandwich" is offered as his own build, which s
 test('a sandwich had twice shows its average, and logging it again shows the score that ranks it', async ({ page }) => {
   await signedIn(page, () => ({ ok: true, email: 'owner@example.com' }));
   await page.goto('/#/s/jp-club');
-  await expect(page.getByTestId('score-average')).toHaveText('Avg 7.5 over 2 visits');
+  await expect(page.getByTestId('score-average')).toHaveText('Avg 7.5 · 2 visits');
   await page.locator('header:has(.detail-score)').screenshot({ path: '/tmp/repeat-avg-detail.png' });
   await page.getByRole('link', { name: 'Log another visit' }).click();
   await expect(page.getByTestId('score-last')).toContainText('Last time you gave it 8 on Jan 5, 2024');

@@ -73,7 +73,7 @@ test('detail shows visits, average and compare links (R18, R20, R21)', async ({ 
   await expect(page.locator('.detail-sandwich')).toHaveText('Club');
   await expect(page.getByTestId('visit')).toHaveCount(2);
   await expect(page.getByRole('heading', { name: 'Score over time' })).toHaveCount(0);
-  await expect(page.getByTestId('score-average')).toHaveText('Avg 7.5 over 2 visits');
+  await expect(page.getByTestId('score-average')).toHaveText('Avg 7.5 · 2 visits');
   await page.getByRole('link', { name: /Red Star · Turkey/ }).click();
   await expect(page.getByRole('heading', { name: 'Red Star', level: 1 })).toBeVisible();
   await expect(page.locator('.detail-sandwich')).toHaveText('Turkey');

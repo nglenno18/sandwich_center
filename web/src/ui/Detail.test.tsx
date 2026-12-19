@@ -66,17 +66,17 @@ test('a build-your-own shows a "Built my own" tag', () => {
   expect(screen.queryByTestId('custom-tag')).toBeNull();
 });
 
-test('a sandwich had more than once shows its average beside the score, or under it when the rank is shown', () => {
+test('a sandwich had more than once shows its average under the score, on one line when the rank is shown', () => {
   const { views, v } = withRepeats();
   render(<Detail v={v} all={views} canEdit={false} />);
   expect(screen.getByTestId('score-average').textContent).toBe('4.8avg of 4');
   cleanup();
   render(<Detail v={v} all={views} canEdit={false} ranks={new Map([['x', 1], ['pb-wreck', 2]])} />);
   expect(screen.getByTestId('detail-rank').textContent).toBe('#2of 2');
-  expect(screen.getByTestId('score-average').textContent).toBe('Avg 4.8 over 4 visits');
+  expect(screen.getByTestId('score-average').textContent).toBe('Avg 4.8 · 4 visits');
 });
 
-test('a rank outside the top 25 is hidden, and the average takes its place', () => {
+test('a rank outside the top 25 is hidden, and the average still shows', () => {
   const { views, v } = withRepeats();
   const ranks = new Map(Array.from({ length: 40 }, (_, i) => [i === 29 ? 'pb-wreck' : `s${i}`, i + 1]));
   render(<Detail v={v} all={views} canEdit={false} ranks={ranks} />);

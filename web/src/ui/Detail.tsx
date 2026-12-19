@@ -151,6 +151,8 @@ function ListSteps({ id }: { id: string }) {
   );
 }
 
+const avgTitle = (n: number) => `Your ranking uses your latest visit's score. This is the average of all ${n} scored visits.`;
+
 export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
   v: SandwichView; all: SandwichView[]; canEdit: boolean; auth?: Auth; me?: LatLng | null;
   /** "+1" on a visit: had it again on a picked date, the same way (saved as a new dated visit). */
@@ -211,26 +213,24 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
             </div>
           )}
         </div>
-        <div class="detail-score">
+        <div class={`detail-score${rank != null ? ' detail-score-ranked' : ''}`}>
           <div class="detail-score-row">
-            {rank != null ? (
+            {rank != null && (
               <span class="detail-side detail-rank" data-testid="detail-rank" title={`#${rank} of ${ranks!.size} in your ranking`}>
                 <strong>#{rank}</strong><small>of {ranks!.size}</small>
-              </span>
-            ) : avg && (
-              <span class="detail-side" data-testid="score-average"
-                title={`Your ranking uses your latest visit's score. This is the average of all ${avg.n} scored visits.`}>
-                <strong>{avg.avg}</strong><small>avg of {avg.n}</small>
               </span>
             )}
             <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
           </div>
-          {rank != null && avg && (
-            <span class="detail-avg" data-testid="score-average"
-              title={`Your ranking uses your latest visit's score. This is the average of all ${avg.n} scored visits.`}>
-              Avg {avg.avg}<small> over {avg.n} visits</small>
+          {avg && (rank != null ? (
+            <span class="detail-avg-line" data-testid="score-average" title={avgTitle(avg.n)}>
+              Avg <strong>{avg.avg}</strong> · {avg.n} visits
             </span>
-          )}
+          ) : (
+            <span class="detail-side detail-avg" data-testid="score-average" title={avgTitle(avg.n)}>
+              <strong>{avg.avg}</strong><small>avg of {avg.n}</small>
+            </span>
+          ))}
         </div>
       </header>
       {newest.length > 0 && (
