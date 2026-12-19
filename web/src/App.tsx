@@ -8,7 +8,8 @@ import type { ChainFlag, GeocodeResult, SaveVisitResult, ShopInput, WriteRequest
 import {
   applyFilters, buildViews, emptyFilters, groupViews, mapPins, sortViews, type Filters, type GroupBy, type SortBy,
 } from './domain/logic';
-import type { LatLng } from './domain/types';
+import type { LatLng, Visit } from './domain/types';
+import { repeatPayload } from './domain/repeats';
 import { moveTo, rankedOrder, rankMap } from './domain/rank';
 import { dropChoice, snapToHalves, toVisitScores, withScores, type DropChoice } from './domain/rescore';
 import { ScoreChoice } from './ui/ScoreChoice';
@@ -31,7 +32,7 @@ import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
 import { MapModes, type MapMode } from './ui/MapModes';
 import { Stats } from './ui/Stats';
-import { VisitForm, type Writer } from './ui/VisitForm';
+import { todayLocal, VisitForm, type Writer } from './ui/VisitForm';
 import { AddShop } from './ui/Wishlist';
 import { WishShopList } from './ui/ShopList';
 import { AreaContents, AreaPills } from './ui/AreaPanel';
@@ -174,6 +175,12 @@ export function App() {
     reload();
     location.hash = href({ name: 'sandwich', id: r.sandwich_id });
   }, [reload]);
+
+  /** "+1 today" on a visit: a new visit dated today, repeating it exactly. */
+  const hadAgain = useCallback(async (v: Visit) => {
+    await write({ action: 'saveVisit', data: repeatPayload(v, todayLocal()) });
+    reload();
+  }, [write, reload]);
 
   const addShop = useCallback(async (s: ShopInput) => {
     await write({ action: 'saveShop', data: s });
@@ -419,7 +426,7 @@ export function App() {
       {!data && !error && <p class="loading">Loading sandwiches…</p>}
       {data && route.name === 'sandwich' && (() => {
         const v = views.find((x) => x.sandwich.sandwich_id === route.id);
-        return v ? <Detail v={v} all={views} canEdit={canEdit} auth={auth} me={me} ranks={overallRank} /> : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
+        return v ? <Detail v={v} all={views} canEdit={canEdit} auth={auth} me={me} ranks={overallRank} onHadAgain={canEdit ? hadAgain : undefined} /> : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
       })()}
       {data && route.name === 'shop' && (() => {
         const shop = data.data.shops.find((x) => x.shop_id === route.id);
@@ -437,7 +444,7 @@ export function App() {
         <div class="empty">{auth.status === 'checking' ? 'Checking sign-in…' : <><p>Sign in with Google to log your own sandwiches.</p>{auth.status === 'signed-out' && <GoogleButton auth={auth} />}</>}</div>
       )}
       {data && canEdit && route.name === 'add' && (
-        <VisitForm key={`add-${route.shopId}-${route.sandwichId}`} data={data.data} writer={writer} onSaved={afterSave} shopId={route.shopId} sandwichId={route.sandwichId} />
+        <VisitForm key={`add-${route.shopId}-${route.sandwichId}-${route.copyFrom}`} data={data.data} writer={writer} onSaved={afterSave} shopId={route.shopId} sandwichId={route.sandwichId} copyFrom={route.copyFrom} />
       )}
       {data && canEdit && route.name === 'edit' && (
         <VisitForm key={`edit-${route.visitId}`} data={data.data} writer={writer} onSaved={afterSave} visitId={route.visitId} />

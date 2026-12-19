@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, expect, test, vi } from 'vitest';
 import { fixture } from '../domain/fixtures';
-import { parsePrice, VisitForm, type Writer } from './VisitForm';
+import { parsePrice, todayLocal, VisitForm, type Writer } from './VisitForm';
 
 afterEach(cleanup);
 
@@ -60,4 +60,25 @@ test('the add box shows an Enter key on phone keyboards, and leaving it adds wha
   fireEvent.blur(addChange);
   expect((screen.getByLabelText('Change 1') as HTMLInputElement).value).toBe('Extra hot giardiniera');
   expect(addChange.value).toBe('');
+});
+
+test('copying a visit saves a new visit for the same sandwich, with today\'s date and the copied details', async () => {
+  const saveVisit = vi.fn().mockResolvedValue({ ok: true, shop_id: 'jp', sandwich_id: 'jp-club', visit_id: 'jp-club-3' });
+  const writer: Writer = { saveVisit, uploadPhoto: vi.fn(), geocode: vi.fn() };
+  const data = structuredClone(fixture);
+  Object.assign(data.visits.find((v) => v.visit_id === 'jp-club-2')!, { mods: 'No mayo', notes: 'Crusty', price: 13.5, photo_id: 'old-photo' });
+  render(<VisitForm data={data} writer={writer} onSaved={() => {}} copyFrom="jp-club-2" />);
+  expect(screen.getByText('Copy visit')).toBeTruthy();
+  expect(screen.getByTestId('edit-shop').textContent).toContain("J.P. Graham's");
+  const date = screen.getByLabelText('Date') as HTMLInputElement;
+  expect(date.value).toBe(todayLocal());
+  fireEvent.input(date, { target: { value: '2025-03-02' } });
+  fireEvent.submit(screen.getByTestId('visit-form'));
+  await vi.waitFor(() => expect(saveVisit).toHaveBeenCalled());
+  const sent = saveVisit.mock.calls[0][0];
+  expect(sent.shop_id).toBe('jp');
+  expect(sent.sandwich.sandwich_id).toBe('jp-club');
+  expect(sent.visit.visit_id).toBeUndefined();
+  expect(sent.visit.photo_id).toBeUndefined();
+  expect(sent.visit).toMatchObject({ date: '2025-03-02', overall: 8, bread_score: 5, price: 13.5, mods: 'No mayo', notes: 'Crusty' });
 });

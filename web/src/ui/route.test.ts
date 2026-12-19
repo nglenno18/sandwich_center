@@ -22,3 +22,8 @@ describe('stats drill-down routes', () => {
     expect(parseHash('#/stats/bogus/x')).toEqual({ name: 'stats' });
   });
 });
+
+it('a copy-visit link round-trips', () => {
+  expect(href({ name: 'add', copyFrom: 'jp-club-2' })).toBe('#/add?copy=jp-club-2');
+  expect(parseHash('#/add?copy=jp-club-2')).toMatchObject({ name: 'add', copyFrom: 'jp-club-2' });
+});

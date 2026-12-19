@@ -1,3 +1,5 @@
+import { useState } from 'preact/hooks';
+import { groupRepeats } from '../domain/repeats';
 import type { Auth } from '../data/auth';
 import type { LatLng, SandwichView } from '../domain/types';
 import { SignInToEdit } from './SignIn';
@@ -39,7 +41,17 @@ function ShopOnPhoto({ shop, others }: { shop: Shop; others: SandwichView[] }) {
 }
 
 /** One visit: date, price and score, sub-scores, then the changes asked for (as chips) and notes. */
-function VisitItem({ x, n, canEdit }: { x: Visit; n: string; canEdit: boolean }) {
+function VisitItem({ group, n, canEdit, onHadAgain }: {
+  /** One visit, or a run of repeats of the same experience (newest first) shown as one card. */
+  group: Visit[]; n: string; canEdit: boolean; onHadAgain?: (v: Visit) => Promise<void>;
+}) {
+  const x = group[0];
+  const [saving, setSaving] = useState(false);
+  const again = async () => {
+    if (!onHadAgain) return;
+    setSaving(true);
+    try { await onHadAgain(x); } finally { setSaving(false); }
+  };
   const mods = toLines(x.mods);
   const notes = toLines(x.notes);
   const hasSubs = x.bread_score != null || x.fillings_score != null || x.value_score != null;
@@ -49,6 +61,7 @@ function VisitItem({ x, n, canEdit }: { x: Visit; n: string; canEdit: boolean })
         <div class="visit-when">
           <strong>{n}{formatDate(x.date)}</strong>
           {x.price != null && <span class="visit-price" data-testid="visit-price">Paid ${x.price.toFixed(2)}</span>}
+          {group.length > 1 && <span class="visit-times" data-testid="visit-times">Had it {group.length} times</span>}
         </div>
         <ScoreBadge score={x.overall} draft={x.score_status === 'draft'} />
       </div>
@@ -71,8 +84,27 @@ function VisitItem({ x, n, canEdit }: { x: Visit; n: string; canEdit: boolean })
           <ul class="visit-notes">{notes.map((m, i) => <li key={i}>{m}</li>)}</ul>
         </div>
       )}
+      {group.length > 1 && (
+        <details class="repeat-dates" data-testid="repeat-dates">
+          <summary>All {group.length} dates</summary>
+          <ul>
+            {group.map((g) => (
+              <li key={g.visit_id}>
+                {canEdit ? <a href={href({ name: 'edit', visitId: g.visit_id })} title="Edit this visit">{g.date ? formatDate(g.date) : 'Undated'}</a>
+                  : <span>{g.date ? formatDate(g.date) : 'Undated'}</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {canEdit && (
         <div class="visit-foot">
+          {onHadAgain && (
+            <button type="button" class="pill-link pill-again" onClick={again} disabled={saving} data-testid="had-again"
+              title="Had it again today, the same way">{saving ? 'Saving…' : '+1 today'}</button>
+          )}
+          <a class="pill-link" href={href({ name: 'add', copyFrom: x.visit_id })} data-testid="copy-visit"
+            title="Start a new visit with these scores, changes and notes"><span aria-hidden="true">⧉</span> Copy</a>
           <a class="pill-link" href={href({ name: 'edit', visitId: x.visit_id })}><span aria-hidden="true">✎</span> Edit visit</a>
         </div>
       )}
@@ -99,8 +131,10 @@ function ListSteps({ id }: { id: string }) {
   );
 }
 
-export function Detail({ v, all, canEdit, auth, me, ranks }: {
+export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
   v: SandwichView; all: SandwichView[]; canEdit: boolean; auth?: Auth; me?: LatLng | null;
+  /** "+1 today" on a visit: had it again today, the same way (saved as a new dated visit). */
+  onHadAgain?: (v: Visit) => Promise<void>;
   /** Each scored sandwich's place in his overall ranking (1 = best). */
   ranks?: Map<string, number>;
 }) {
@@ -110,6 +144,13 @@ export function Detail({ v, all, canEdit, auth, me, ranks }: {
   const tags = ([['Bread', s.bread], ['Meat', s.meat], ['Shape', s.shape], ['Prep', s.prep]] as [string, string][]).filter(([, val]) => val);
   const others = v.shop ? all.filter((x) => x.shop?.shop_id === v.shop!.shop_id && x !== v) : [];
   const newest = [...v.visits].reverse();
+  const groups = groupRepeats(newest);
+  /** "Visit 3 · ": the newest visit of a card, counted from the first. */
+  const label = (g: Visit[]) => {
+    if (v.visits.length <= 1) return '';
+    const to = v.visits.indexOf(g[0]) + 1;
+    return g.length > 1 ? `Visits ${to - g.length + 1}–${to} · ` : `Visit ${to} · `;
+  };
   return (
     <article class="detail">
       <ListSteps id={s.sandwich_id} />
@@ -157,7 +198,7 @@ export function Detail({ v, all, canEdit, auth, me, ranks }: {
       {newest.length > 0 && (
         <section class="latest-visit" data-testid="latest-visit">
           <h2>{v.visits.length === 1 ? 'Visit' : 'Latest visit'}</h2>
-          <ol class="visits"><VisitItem x={newest[0]} n={v.visits.length > 1 ? `Visit ${v.visits.length} · ` : ''} canEdit={canEdit} /></ol>
+          <ol class="visits"><VisitItem group={groups[0]} n={label(groups[0])} canEdit={canEdit} onHadAgain={onHadAgain} /></ol>
           {canEdit && <a class="button" href={href({ name: 'add', sandwichId: s.sandwich_id, shopId: s.shop_id || undefined })}>Log another visit</a>}
         </section>
       )}
@@ -166,11 +207,11 @@ export function Detail({ v, all, canEdit, auth, me, ranks }: {
 
       {v.visits.filter((x) => x.overall != null).length > 1 && <ScoreTrend visits={v.visits} />}
 
-      {newest.length > 1 && (
+      {groups.length > 1 && (
         <section>
           <h2>Earlier visits</h2>
           <ol class="visits">
-            {newest.slice(1).map((x, i) => <VisitItem key={x.visit_id} x={x} n={`Visit ${v.visits.length - 1 - i} · `} canEdit={canEdit} />)}
+            {groups.slice(1).map((g) => <VisitItem key={g[0].visit_id} group={g} n={label(g)} canEdit={canEdit} onHadAgain={onHadAgain} />)}
           </ol>
         </section>
       )}
