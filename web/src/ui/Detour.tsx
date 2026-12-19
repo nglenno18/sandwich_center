@@ -262,7 +262,7 @@ export function DetourCardInfo({ d, stop }: { d: Detour; stop: ShownStop }) {
 }
 
 /** The same, for a new place's map popup: the lines as plain HTML, and the Add stop link for its bottom tabs. */
-export function detourPopupInfo(d: Detour, stop: ShownStop, flagNoSandwiches?: () => Promise<string>): PlaceInfo {
+export function detourPopupInfo(d: Detour, stop: ShownStop, flags?: PlaceInfo['flags']): PlaceInfo {
   const box = document.createElement('div');
   box.className = 'detour-card-info';
   box.dataset.testid = 'detour-popup-info';
@@ -276,7 +276,7 @@ export function detourPopupInfo(d: Detour, stop: ShownStop, flagNoSandwiches?: (
     o.textContent = t.text;
     box.append(o);
   }
-  return { el: box, addStop: d.start && d.to ? directionsWithStop(d.start, d.to, stop) : undefined, flagNoSandwiches };
+  return { el: box, addStop: d.start && d.to ? directionsWithStop(d.start, d.to, stop) : undefined, flags };
 }
 
 /** "47–68 min", or "47 min – 1 h 8 min" once the top end passes an hour. */

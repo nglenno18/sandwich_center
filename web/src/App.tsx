@@ -491,17 +491,36 @@ export function App() {
               placeInfo={mode === 'detour' ? (id) => {
                 const st = stopById(detour, id);
                 const flag = chainProps.onFlagChain;
-                return st ? detourPopupInfo(detour, st, flag ? async () => chainNote(st.name, await flag(st.name), 'noSandwiches') : undefined) : null;
+                return st ? detourPopupInfo(detour, st, flag ? [
+                  { label: 'Chain?', testid: 'popup-chain', run: async () => chainNote(st.name, await flag(st.name), 'chain') },
+                  { label: 'No sandwiches here?', testid: 'popup-no-sandwiches', run: async () => chainNote(st.name, await flag(st.name), 'noSandwiches') },
+                ] : undefined) : null;
               } : undefined} />
             {areasPage
               ? <a class="areas-back" href={href({ name: 'stats' })} data-testid="areas-back"><span aria-hidden="true">←</span> Stats · Areas</a>
               : <MapModes mode={mapMode} onChange={changeMode} />}
             {mode === 'detour' && <DetourForm d={detour} me={me} locating={locating} onLocate={locateOnMap} />}
             {mode === 'detour' && <DetourMapStatus d={detour} />}
-            {mode === 'detour' && detour.route && viewBox && viewBox !== detour.area && (
-              <button type="button" class="search-here detour-only-here" data-testid="detour-only-here" onClick={() => { clearShop(); setFocusPlace(null); detour.setArea(viewBox); }}>
-                Only this stretch
-              </button>
+            {mode === 'detour' && detour.route && ((viewBox && viewBox !== detour.area) || detour.area) && (
+              <div class="detour-stretch-btns">
+                {viewBox && viewBox !== detour.area && (
+                  <button type="button" class="search-here" data-testid="detour-only-here" onClick={() => { clearShop(); setFocusPlace(null); detour.setArea(viewBox); }}>
+                    Only this stretch
+                  </button>
+                )}
+                {detour.area && (
+                  <button type="button" class="search-here detour-full-route" data-testid="detour-full-route" onClick={() => {
+                    detour.setArea(null);
+                    // Show the whole drive again.
+                    const line = detour.route!.line;
+                    const lats = line.map((p) => p.lat), lngs = line.map((p) => p.lng);
+                    setGoTo({ name: 'route', box: { south: Math.min(...lats), north: Math.max(...lats), west: Math.min(...lngs), east: Math.max(...lngs) } });
+                    setViewBox(null);
+                  }}>
+                    Full route
+                  </button>
+                )}
+              </div>
             )}
             {(discoverOn || area) && viewBox && viewBox !== searchBox && (
               <button type="button" class="search-here" data-testid="search-here" onClick={() => { setFocusPlace(null); setGoTo(null); setSearchBox(viewBox); }}>

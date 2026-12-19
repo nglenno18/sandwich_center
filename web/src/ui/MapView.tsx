@@ -253,7 +253,9 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
   useEffect(() => {
     const m = map.current;
     if (!m || !goTo) return;
-    fitAfterZoom(m, L.latLngBounds([goTo.south, goTo.west], [goTo.north, goTo.east]), { padding: [8, 8] });
+    // In Detour, leave room for the start/end card on top of the map.
+    fitAfterZoom(m, L.latLngBounds([goTo.south, goTo.west], [goTo.north, goTo.east]),
+      routeRef.current ? { paddingTopLeft: [24, 200], paddingBottomRight: [24, 24], maxZoom: 15 } : { padding: [8, 8] });
   }, [goTo]);
 
   const searching = !!discover?.searching;
@@ -346,8 +348,8 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
 export interface PlaceInfo {
   el: HTMLElement;
   addStop?: string;
-  /** Flags the place as having no sandwiches; gives back the note to show. */
-  flagNoSandwiches?: () => Promise<string>;
+  /** Flag links under the details ("Chain?", "No sandwiches here?"): each flags the place and gives back a note. */
+  flags?: { label: string; testid: string; run: () => Promise<string> }[];
 }
 
 /**
@@ -358,20 +360,29 @@ function newPlacePopup(o: NewPlace, save?: (o: NewPlace) => Promise<void>, info:
   const box = document.createElement('div');
   box.innerHTML = otherPopup(o);
   if (info) box.append(info.el);
-  if (info?.flagNoSandwiches) {
-    const flag = info.flagNoSandwiches;
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'link small popup-flag';
-    b.dataset.testid = 'popup-no-sandwiches';
-    b.textContent = 'No sandwiches here?';
-    b.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      b.disabled = true;
-      b.textContent = 'Flagging…';
-      try { b.textContent = await flag(); } catch (ex) { b.disabled = false; b.textContent = `Couldn't flag: ${(ex as Error).message}`; }
-    });
-    box.append(b);
+  if (info?.flags?.length) {
+    const row = document.createElement('div');
+    row.className = 'popup-flags';
+    for (const f of info.flags) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'link small popup-flag';
+      b.dataset.testid = f.testid;
+      b.textContent = f.label;
+      b.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        row.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+        b.textContent = 'Flagging…';
+        try {
+          row.textContent = await f.run();
+        } catch (ex) {
+          row.querySelectorAll('button').forEach((x) => { x.disabled = false; });
+          b.textContent = `Couldn't flag: ${(ex as Error).message}`;
+        }
+      });
+      row.append(b);
+    }
+    box.append(row);
   }
   const err = document.createElement('div');
   err.className = 'small popup-error';

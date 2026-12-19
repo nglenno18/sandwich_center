@@ -829,6 +829,19 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
   await page.getByTestId('detour-only-here').click();
   await expect(page.getByTestId('detour-stretch')).toContainText('up to 10 min');
   expect(await stops.count()).toBeLessThanOrEqual(2);
+  // With a stretch on, the map offers the full route back, and a new stretch once the map moves again.
+  await expect(page.getByTestId('detour-only-here')).toHaveCount(0);
+  await expect(page.getByTestId('detour-full-route')).toBeVisible();
+  await page.locator('.leaflet-control-zoom-out').click();
+  await expect(page.getByTestId('detour-only-here')).toBeVisible();
+  await expect(page.getByTestId('detour-full-route')).toBeVisible();
+  await page.getByTestId('detour-full-route').click();
+  await expect(page.getByTestId('detour-stretch')).toHaveCount(0);
+  await expect(page.getByTestId('detour-full-route')).toHaveCount(0);
+  await expect(stops).toHaveCount(2);
+  // The link in the list does the same.
+  await page.locator('.leaflet-control-zoom-in').click();
+  await page.getByTestId('detour-only-here').click();
   await page.getByTestId('detour-stretch-clear').click();
   await expect(stops).toHaveCount(2);
 });
