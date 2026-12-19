@@ -442,7 +442,7 @@ export function App() {
       {!data && !error && <p class="loading">Loading sandwiches…</p>}
       {data && route.name === 'sandwich' && (() => {
         const v = views.find((x) => x.sandwich.sandwich_id === route.id);
-        return v ? <Detail v={v} all={views} canEdit={canEdit} auth={auth} me={me} ranks={overallRank} onHadAgain={canEdit ? hadAgain : undefined} /> : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
+        return v ? <Detail key={`${route.id}:${route.visit ?? ''}`} v={v} focusVisit={route.visit} all={views} canEdit={canEdit} auth={auth} me={me} ranks={overallRank} onHadAgain={canEdit ? hadAgain : undefined} /> : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
       })()}
       {data && route.name === 'shop' && (() => {
         const shop = data.data.shops.find((x) => x.shop_id === route.id);
@@ -473,7 +473,7 @@ export function App() {
       )}
       {data && route.name === 'stats' && <Stats views={views} shops={data.data.shops} />}
       {data && route.name === 'drill' && (
-        <DrillPage key={`${route.kind}/${route.value}`} drill={{ kind: route.kind, value: route.value }} views={views} shops={data.data.shops} ranks={overallRank} />
+        <DrillPage key={`${route.kind}/${route.value}/${route.period ?? ''}`} drill={{ kind: route.kind, value: route.value, period: route.period }} views={views} shops={data.data.shops} ranks={overallRank} />
       )}
       {data && (route.name === 'home' || areasPage) && (
         <main class="home">

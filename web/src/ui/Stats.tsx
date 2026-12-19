@@ -5,10 +5,10 @@ import type { SandwichView, Shop } from '../domain/types';
 import { areaList } from '../domain/areaList';
 import { href } from './route';
 
-const drillHref = (kind: DrillKind, value = '') => href({ name: 'drill', kind, value });
+const drillHref = (kind: DrillKind, value = '', period: Period = 'all') => href({ name: 'drill', kind, value, period });
 
 /** Horizontal bars: one hue, value labelled at the bar end, scale fixed 0–10 so charts compare. Each row opens its sandwiches. */
-function AvgBars({ title, rows, kind, max = 8, hint }: { title: string; rows: AvgRow[]; kind: DrillKind; max?: number; hint?: string }) {
+function AvgBars({ title, rows, kind, period, max = 8, hint }: { title: string; rows: AvgRow[]; kind: DrillKind; period: Period; max?: number; hint?: string }) {
   if (!rows.length) return null;
   const shown = rows.slice(0, max);
   return (
@@ -17,7 +17,7 @@ function AvgBars({ title, rows, kind, max = 8, hint }: { title: string; rows: Av
       <ul class="hbars">
         {shown.map((r) => (
           <li key={r.label}>
-            <a class="hbar-row" href={drillHref(kind, r.label)}
+            <a class="hbar-row" href={drillHref(kind, r.label, period)}
               title={`${r.label}: average ${r.avg.toFixed(1)} from ${r.count} sandwich${r.count === 1 ? '' : 'es'}`}>
               <span class="hbar-label">{r.label}</span>
               <span class="hbar-track"><span class="hbar" style={{ width: `${(r.avg / 10) * 100}%` }} /></span>
@@ -65,13 +65,15 @@ function MonthBars({ months }: { months: { month: string; count: number }[] }) {
         <div class="mbars" style={{ minWidth: `${months.length * 16}px` }}>
           {months.map((m) => {
             const jan = m.month.endsWith('-01') || m === months[0];
+            const label = `${monthName(m.month)}: ${m.count} visit${m.count === 1 ? '' : 's'}`;
+            const Col = m.count ? 'a' : 'div';
             return (
-              <div class="mbar-col" key={m.month} title={`${monthName(m.month)}: ${m.count} visit${m.count === 1 ? '' : 's'}`}>
+              <Col class="mbar-col" key={m.month} title={label} {...(m.count ? { href: drillHref('month', m.month), 'aria-label': label } : {})}>
                 <span class="vbar-value">{m.count > 0 && (labelAll || m === busiest) ? m.count : ''}</span>
                 <span class={`vbar${m.count ? '' : ' vbar-zero'}`} style={{ height: `${(m.count / max) * 100}%` }} />
                 <span class="mbar-label">{MONTHS[Number(m.month.slice(5, 7)) - 1][0]}</span>
                 <span class="mbar-year">{jan ? m.month.slice(0, 4) : ''}</span>
-              </div>
+              </Col>
             );
           })}
         </div>
@@ -81,7 +83,7 @@ function MonthBars({ months }: { months: { month: string; count: number }[] }) {
 }
 
 /** Areas: open the area map (formerly a map mode), jump to one area, and the average score by area. */
-function AreasCard({ shops, rows }: { shops: Shop[]; rows: AvgRow[] }) {
+function AreasCard({ shops, rows, period }: { shops: Shop[]; rows: AvgRow[]; period: Period }) {
   const areas = areaList(shops, 'az');
   if (!areas.length) return null;
   return (
@@ -95,7 +97,7 @@ function AreasCard({ shops, rows }: { shops: Shop[]; rows: AvgRow[] }) {
           </a>
         ))}
       </div>
-      <AvgBars title="By area" rows={rows} kind="area" max={40} hint="tap for its sandwiches" />
+      <AvgBars title="By area" rows={rows} kind="area" period={period} max={40} hint="tap for its sandwiches" />
     </section>
   );
 }
@@ -130,18 +132,18 @@ export function Stats({ views: allViews, shops = [] }: { views: SandwichView[]; 
         <p class="muted small">{undated} undated visit{undated === 1 ? ' is' : 's are'} only counted in All time.</p>
       )}
       <div class="tiles">
-        <Tile num={s.totals.sandwiches} label="sandwiches" to={drillHref('all')} />
-        <Tile num={s.totals.shops} label="shops" to={drillHref('shops')} />
-        <Tile num={s.totals.visits} label="visits" to={drillHref('visits')} />
-        <Tile num={s.totals.avg != null ? s.totals.avg.toFixed(1) : '–'} label="avg score" to={drillHref('all')} />
+        <Tile num={s.totals.sandwiches} label="sandwiches" to={drillHref('all', '', period)} />
+        <Tile num={s.totals.shops} label="shops" to={drillHref('shops', '', period)} />
+        <Tile num={s.totals.visits} label="visits" to={drillHref('visits', '', period)} />
+        <Tile num={s.totals.avg != null ? s.totals.avg.toFixed(1) : '–'} label="avg score" to={drillHref('all', '', period)} />
       </div>
       <p class="muted small">Tap anything to see the sandwiches behind it. Averages use each sandwich's latest score. Bars run 0–10; the small number is how many sandwiches.</p>
       <MonthBars months={months} />
-      <AvgBars title="Top shops" rows={s.topShops} kind="shop" />
-      <AvgBars title="Chain vs local" rows={s.chainVsLocal} kind="chain" />
-      <AvgBars title="By bread" rows={s.byBread} kind="bread" />
-      <AvgBars title="By meat" rows={s.byMeat} kind="meat" />
-      <AreasCard shops={shops} rows={s.byGeography} />
+      <AvgBars title="Top shops" rows={s.topShops} kind="shop" period={period} />
+      <AvgBars title="Chain vs local" rows={s.chainVsLocal} kind="chain" period={period} />
+      <AvgBars title="By bread" rows={s.byBread} kind="bread" period={period} />
+      <AvgBars title="By meat" rows={s.byMeat} kind="meat" period={period} />
+      <AreasCard shops={shops} rows={s.byGeography} period={period} />
       {period === 'all' && <section class="chart" data-testid="chart-years">
         <h2>Visits per year</h2>
         <div class="vbars">

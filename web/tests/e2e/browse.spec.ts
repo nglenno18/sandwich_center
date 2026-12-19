@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { API, mockApi } from './helpers';
-import { fixture } from '../../src/domain/fixtures';
+import { fixture, visit } from '../../src/domain/fixtures';
 
 test.beforeEach(async ({ page }) => {
   await mockApi(page);
@@ -189,6 +189,20 @@ test('every stat drills into its sandwiches', async ({ page }) => {
   await page.goBack();
   await page.getByTestId('chart-years').getByRole('link', { name: /Undated/ }).click();
   await expect(page.getByRole('heading', { name: 'Undated visits' })).toBeVisible();
+});
+
+test('a stat tapped under a year lists only that year, and month bars open their visits', async ({ page }) => {
+  await page.getByRole('link', { name: 'Stats' }).click();
+  await page.getByRole('button', { name: '2024' }).click();
+  const n = (await page.locator('.tile').first().locator('.tile-num').innerText()).trim();
+  await page.getByRole('link', { name: /sandwiches$/ }).click();
+  await expect(page).toHaveURL(/#\/stats\/all\?p=2024$/);
+  await expect(page.getByRole('heading', { name: 'All sandwiches · 2024' })).toBeVisible();
+  await expect(page.getByTestId('card')).toHaveCount(Number(n));
+  await page.goBack();
+  await page.getByTestId('chart-months').getByRole('link', { name: /Feb 2024: 1 visit/ }).click();
+  await expect(page.getByRole('heading', { name: 'Visits in February 2024' })).toBeVisible();
+  await expect(page.getByTestId('card')).toHaveCount(1);
 });
 
 test('New mode adds shops found on Google, and a new shop\'s name opens its Google search page', async ({ page, context }) => {
@@ -773,4 +787,26 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
   await expect(page.locator('.detour-end').last()).toContainText('End · Wish Deli');
   await expect(stops.first().locator('.detour-add')).toHaveAttribute('href', /waypoints=/);
   expect(osrm).toHaveLength(2);
+});
+
+test('each of your photos on a shop page shows its visit, and opens the sandwich at that visit', async ({ page }) => {
+  // Two Italian visits with photos (a repeat) and a Turkey with none.
+  const visits = [
+    ...fixture.visits.map((v) => (v.visit_id === 'rs-italian-1' ? { ...v, photo_id: 'it-first' } : v)),
+    visit({ visit_id: 'rs-italian-2', sandwich_id: 'rs-italian', overall: 8, date: '2024-05-14', date_quality: 'exact', photo_id: 'it-second', source_order: 7 }),
+  ];
+  await page.unroute(`${API}**`);
+  await page.route(`${API}**`, (route) => route.fulfill({ contentType: 'application/json',
+    body: JSON.stringify(route.request().url().includes('shopPhotos') ? { ok: true, photos: [], enabled: false } : { ok: true, ...fixture, visits }) }));
+  await page.goto('/#/shop/red-star');
+  await page.reload();
+  const tiles = page.getByTestId('shop-photos').locator('a');
+  await expect(tiles).toHaveCount(2);
+  // Newest first, each stamped with its own visit's date.
+  await expect(tiles.nth(0).getByTestId('photo-stamp')).toHaveText(/May 14, 2024/);
+  await expect(tiles.nth(1).getByTestId('photo-stamp')).toHaveText(/Mar 1, 2022/);
+  await tiles.nth(1).click();
+  await expect(page).toHaveURL(/#\/s\/rs-italian\?visit=rs-italian-1$/);
+  await expect(page.locator('[data-testid=visit][data-focused]')).toContainText('Mar 1, 2022');
+  await expect(page.locator('[data-testid=visit][data-focused]')).toBeInViewport();
 });

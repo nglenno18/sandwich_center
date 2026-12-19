@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { groupRepeats } from '../domain/repeats';
 import { averageScore } from '../domain/logic';
 import { rankWorthShowing } from '../domain/rank';
@@ -45,11 +45,16 @@ function ShopOnPhoto({ shop, others }: { shop: Shop; others: SandwichView[] }) {
 }
 
 /** One visit: date, price and score, sub-scores, then the changes asked for (as chips) and notes. */
-function VisitItem({ group, n, canEdit, onHadAgain }: {
+function VisitItem({ group, n, canEdit, onHadAgain, focus }: {
   /** One visit, or a run of repeats of the same experience (newest first) shown as one card. */
   group: Visit[]; n: string; canEdit: boolean; onHadAgain?: (v: Visit, date: string) => Promise<void>;
+  /** The visit a shop-page photo was tapped for: if it's in this card, the card is scrolled to and highlighted. */
+  focus?: string;
 }) {
   const x = group[0];
+  const focused = !!focus && group.some((g) => g.visit_id === focus);
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => { if (focused) ref.current?.scrollIntoView({ block: 'center' }); }, [focused]);
   const [saving, setSaving] = useState(false);
   /** "+1" opens a date (today to start); Save logs the repeat on that date. */
   const [againDate, setAgainDate] = useState<string | null>(null);
@@ -63,7 +68,7 @@ function VisitItem({ group, n, canEdit, onHadAgain }: {
   const notes = toLines(x.notes);
   const hasSubs = x.bread_score != null || x.fillings_score != null || x.value_score != null;
   return (
-    <li class="visit" data-testid="visit">
+    <li ref={ref} class={`visit${focused ? ' visit-focus' : ''}`} data-testid="visit" data-focused={focused || undefined}>
       <div class="visit-head">
         <div class="visit-when">
           <strong>{n}{formatDate(x.date)}</strong>
@@ -153,8 +158,10 @@ function ListSteps({ id }: { id: string }) {
 
 const avgTitle = (n: number) => `Your ranking uses your latest visit's score. This is the average of all ${n} scored visits.`;
 
-export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
+export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain, focusVisit }: {
   v: SandwichView; all: SandwichView[]; canEdit: boolean; auth?: Auth; me?: LatLng | null;
+  /** Open scrolled to this visit (a photo on the shop page was tapped). */
+  focusVisit?: string;
   /** "+1" on a visit: had it again on a picked date, the same way (saved as a new dated visit). */
   onHadAgain?: (v: Visit, date: string) => Promise<void>;
   /** Each scored sandwich's place in his overall ranking (1 = best). */
@@ -236,7 +243,7 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
       {newest.length > 0 && (
         <section class="latest-visit" data-testid="latest-visit">
           <h2>{v.visits.length === 1 ? 'Visit' : 'Latest visit'}</h2>
-          <ol class="visits"><VisitItem group={groups[0]} n={label(groups[0])} canEdit={canEdit} onHadAgain={onHadAgain} /></ol>
+          <ol class="visits"><VisitItem group={groups[0]} n={label(groups[0])} canEdit={canEdit} onHadAgain={onHadAgain} focus={focusVisit} /></ol>
           {canEdit && <a class="button" href={href({ name: 'add', sandwichId: s.sandwich_id, shopId: s.shop_id || undefined })}>Log another visit</a>}
         </section>
       )}
@@ -248,12 +255,13 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
         <section>
           <h2>Earlier visits</h2>
           <ol class="visits">
-            {groups.slice(1).map((g) => <VisitItem key={g[0].visit_id} group={g} n={label(g)} canEdit={canEdit} onHadAgain={onHadAgain} />)}
+            {groups.slice(1).map((g) => <VisitItem key={g[0].visit_id} group={g} n={label(g)} canEdit={canEdit} onHadAgain={onHadAgain} focus={focusVisit} />)}
           </ol>
         </section>
       )}
 
-      {v.visits.length > 1 && <VisitTimeline visits={v.visits} canEdit={canEdit} />}
+      {/* The cards above already show each visit unless some fold repeats together ("Had it 3 times"); only then list every date. */}
+      {groups.length < v.visits.length && <VisitTimeline visits={v.visits} canEdit={canEdit} />}
 
       {(compares.length > 0 || s.compare_text) && (
         <section>

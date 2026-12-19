@@ -58,7 +58,10 @@ export function computeStats(views: SandwichView[]): Stats {
   };
 }
 
-/** 'all', 'last12' (the 12 months up to this one) or a year like '2024'. Undated visits only count under 'all'. */
+/**
+ * 'all', 'last12' (the 12 months up to this one), a year like '2024' or a month like '2024-03'.
+ * Undated visits only count under 'all'.
+ */
 export type Period = string;
 
 const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -72,6 +75,7 @@ function periodRange(period: Period, today: Date): [string, string] | null {
   if (period === 'all') return null;
   const now = monthKey(today);
   if (period === 'last12') return [addMonths(now, -11), now];
+  if (/^\d{4}-\d{2}$/.test(period)) return [period, period];
   return [`${period}-01`, `${period}-12`];
 }
 

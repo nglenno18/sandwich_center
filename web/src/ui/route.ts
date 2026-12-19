@@ -4,13 +4,13 @@ import { isSaving, nudge } from '../data/saveLock';
 
 export type Route =
   | { name: 'home' }
-  | { name: 'sandwich'; id: string }
+  | { name: 'sandwich'; id: string; /** Open at this visit (from a photo on the shop page). */ visit?: string }
   | { name: 'shop'; id: string }
   | { name: 'editSandwich'; id: string }
   | { name: 'wishlist' }
   | { name: 'stats' }
   | { name: 'areas'; area?: string }
-  | { name: 'drill'; kind: DrillKind; value: string }
+  | { name: 'drill'; kind: DrillKind; value: string; period?: string }
   | { name: 'add'; shopId?: string; sandwichId?: string; copyFrom?: string }
   | { name: 'edit'; visitId: string }
   | { name: 'review' };
@@ -20,13 +20,15 @@ export function parseHash(hash: string): Route {
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
   const q = new URLSearchParams(query);
   switch (parts[0]) {
-    case 's': return parts[1] ? { name: 'sandwich', id: parts[1] } : { name: 'home' };
+    case 's': return parts[1] ? { name: 'sandwich', id: parts[1], ...(q.get('visit') ? { visit: q.get('visit')! } : {}) } : { name: 'home' };
     case 'shop': return parts[1] ? { name: 'shop', id: parts[1] } : { name: 'home' };
     case 'edit-sandwich': return parts[1] ? { name: 'editSandwich', id: parts[1] } : { name: 'home' };
     case 'wishlist': return { name: 'wishlist' };
     case 'stats': {
       const kind = parts[1] as DrillKind;
-      return DRILL_KINDS.includes(kind) ? { name: 'drill', kind, value: parts[2] ?? '' } : { name: 'stats' };
+      if (!DRILL_KINDS.includes(kind)) return { name: 'stats' };
+      const period = q.get('p');
+      return period ? { name: 'drill', kind, value: parts[2] ?? '', period } : { name: 'drill', kind, value: parts[2] ?? '' };
     }
     case 'add': return { name: 'add', shopId: q.get('shop') ?? undefined, sandwichId: q.get('sandwich') ?? undefined, copyFrom: q.get('copy') ?? undefined };
     case 'edit': return parts[1] ? { name: 'edit', visitId: parts[1] } : { name: 'home' };
@@ -38,7 +40,7 @@ export function parseHash(hash: string): Route {
 
 export function href(r: Route): string {
   switch (r.name) {
-    case 'sandwich': return `#/s/${encodeURIComponent(r.id)}`;
+    case 'sandwich': return `#/s/${encodeURIComponent(r.id)}${r.visit ? `?visit=${encodeURIComponent(r.visit)}` : ''}`;
     case 'shop': return `#/shop/${encodeURIComponent(r.id)}`;
     case 'editSandwich': return `#/edit-sandwich/${encodeURIComponent(r.id)}`;
     case 'add': {
@@ -50,7 +52,10 @@ export function href(r: Route): string {
       return `#/add${s ? `?${s}` : ''}`;
     }
     case 'edit': return `#/edit/${encodeURIComponent(r.visitId)}`;
-    case 'drill': return `#/stats/${r.kind}${r.value ? `/${encodeURIComponent(r.value)}` : ''}`;
+    case 'drill': {
+      const p = r.period && r.period !== 'all' ? `?p=${encodeURIComponent(r.period)}` : '';
+      return `#/stats/${r.kind}${r.value ? `/${encodeURIComponent(r.value)}` : ''}${p}`;
+    }
     case 'areas': return `#/areas${r.area ? `/${encodeURIComponent(r.area)}` : ''}`;
     case 'home': return '#/';
     default: return `#/${r.name}`;
