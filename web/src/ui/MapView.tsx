@@ -1,7 +1,11 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
 import type { Pin } from '../domain/logic';
+import type { SandwichView } from '../domain/types';
+import { predictShopScore } from '../domain/predict';
+import { placeAsShop } from './Discover';
+import { declutter, labelHtml, type Labeled } from './mapLabels';
 import { homeRadiusKm, type NewPlace } from '../domain/nearby';
 import type { AreaBoundary, Bbox } from '../domain/area';
 import { keepClearOfCard, watchUserMoves } from './mapMoves';
@@ -10,11 +14,7 @@ import { otherPopup } from './AreaMap';
 import { addBasemap } from './basemap';
 import { pinColor, WISH_EDGE, WISH_YELLOW } from './format';
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-/** Pin labels stay short so they fit on a phone. */
-export function shortName(name: string, max = 18): string {
-  return name.length > max ? `${name.slice(0, max - 1).trimEnd()}…` : name;
-}
+export { shortName } from './mapLabels';
 /** Name labels show once zoomed in, or whenever few enough pins are on screen to stay readable. */
 const LABEL_ZOOM = 13;
 const LABEL_MAX_IN_VIEW = 12;
@@ -56,9 +56,11 @@ interface Props {
   onUserMove?: (b: Bbox) => void;
   /** Detour mode: the drive from start to end, drawn as a line with its two ends marked. */
   route?: { line: LatLng[]; from: LatLng; to: LatLng } | null;
+  /** His sandwiches: when given, labels of shops he hasn't scored show Claude's projected rating. */
+  views?: SandwichView[];
 }
 
-export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove, goTo = null, route = null }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove, goTo = null, route = null, views }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -79,6 +81,8 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
   const movedByHand = useRef(false);
   const pinsRef = useRef(pins);
   pinsRef.current = pins;
+  /** Every labeled pin, so labels can be moved apart after each pan or zoom. */
+  const labeled = useRef<{ mine: Labeled[]; added: Labeled[] }>({ mine: [], added: [] });
   const updateLabelsRef = useRef(() => {});
   updateLabelsRef.current = () => {
     const m = map.current;
@@ -88,7 +92,9 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     for (const g of [layer.current, newLayer.current]) {
       g?.eachLayer((l) => { if ('getLatLng' in l && view.contains((l as L.Marker).getLatLng())) inView++; });
     }
-    m.getContainer().classList.toggle('labels-on', m.getZoom() >= LABEL_ZOOM || inView <= LABEL_MAX_IN_VIEW);
+    const on = m.getZoom() >= LABEL_ZOOM || inView <= LABEL_MAX_IN_VIEW;
+    m.getContainer().classList.toggle('labels-on', on);
+    if (on) declutter(m, [...labeled.current.mine, ...labeled.current.added]);
   };
   const fitKeyRef = useRef(fitKey);
   const meRef = useRef(me);
@@ -132,7 +138,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       new Locate({ position: 'topleft' }).addTo(m);
     }
     // The map's box can change size without the window resizing (on phones it grows to meet the shop card).
-    const sized = new ResizeObserver(() => m.invalidateSize({ pan: false }));
+    const sized = new ResizeObserver(() => { m.invalidateSize({ pan: false }); updateLabelsRef.current(); });
     sized.observe(el.current);
     map.current = m;
     return () => {
@@ -142,11 +148,22 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     };
   }, []);
 
+  // Claude's projected rating for each shop he hasn't scored, and for each new place.
+  const guessFor = useMemo(() => {
+    const cache = new Map<string, number | null>();
+    return (id: string, shop: () => Parameters<typeof predictShopScore>[0]) => {
+      if (!views) return null;
+      if (!cache.has(id)) cache.set(id, predictShopScore(shop(), views)?.score ?? null);
+      return cache.get(id)!;
+    };
+  }, [views]);
+
   useEffect(() => {
     const m = map.current;
     const g = layer.current;
     if (!m || !g) return;
     g.clearLayers();
+    labeled.current.mine = [];
     for (const p of pins) {
       const selected = p.shop.shop_id === selectedShop;
       const marker = L.circleMarker([p.lat, p.lng], {
@@ -157,10 +174,14 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
         fillOpacity: 1,
         className: `pin${p.wishlist ? ' pin-wishlist' : ''}${selected ? ' pin-selected' : ''}`,
       });
-      const score = !p.wishlist && p.bestScore != null ? ` <b>${p.bestScore}</b>` : '';
-      marker.bindTooltip(`${esc(shortName(p.shop.name))}${score}`, {
-        permanent: true, direction: 'right', offset: [8, 0], className: `pin-label${p.wishlist ? ' pin-label-wish' : ''}`,
+      const guess = p.wishlist || p.bestScore == null ? guessFor(p.shop.shop_id, () => p.shop) : null;
+      const rating = !p.wishlist && p.bestScore != null ? { score: p.bestScore } : guess != null ? { score: guess, projected: true } : null;
+      const r = selected ? 11 : 8;
+      marker.bindTooltip(labelHtml(p.shop.name, rating), {
+        permanent: true, direction: 'right', offset: [r + 5, 0], className: `pin-label${p.wishlist ? ' pin-label-wish' : ''}`,
       });
+      // His best-scored shops get first pick of label spots, then want-to-try ones by how much he'd likely like them.
+      labeled.current.mine.push({ marker, r: r + 1, priority: 100 + (rating?.projected ? rating.score - 10 : rating?.score ?? -10), keep: selected });
       marker.on('click', (e) => {
         L.DomEvent.stopPropagation(e);
         onSelect(p.shop.shop_id);
@@ -179,7 +200,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       fitted.current = true;
     }
     updateLabelsRef.current();
-  }, [pins, selectedShop, onSelect, fitKey]);
+  }, [pins, selectedShop, onSelect, fitKey, guessFor]);
 
   useEffect(() => {
     const m = map.current;
@@ -278,16 +299,19 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     if (!g) return;
     g.clearLayers();
     newMarkers.current.clear();
+    labeled.current.added = [];
     for (const o of newPlaces ?? []) {
+      const guess = guessFor(o.id, () => placeAsShop(o));
       const marker = L.marker([o.lat, o.lng], {
-        icon: L.divIcon({ className: 'new-pin', html: '<span>✦</span>', iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12], tooltipAnchor: [0, -12] }),
+        icon: L.divIcon({ className: 'new-pin', html: '<span>✦</span>', iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12], tooltipAnchor: [0, 0] }),
         title: o.name, keyboard: true,
       })
-        .bindTooltip(esc(shortName(o.name)), { permanent: true, direction: 'right', offset: [10, 0], className: 'pin-label pin-label-new' })
+        .bindTooltip(labelHtml(o.name, guess != null ? { score: guess, projected: true } : null), { permanent: true, direction: 'right', offset: [17, 0], className: 'pin-label pin-label-new' })
         .bindPopup(() => newPlacePopup(o, canSaveNew ? (p) => saveNewRef.current!(p) : undefined))
         .on('click', (e) => { L.DomEvent.stopPropagation(e); placeRef.current?.(o.id); })
         .addTo(g);
       newMarkers.current.set(o.id, marker);
+      labeled.current.added.push({ marker, r: 13, priority: guess ?? 0 });
     }
     updateLabelsRef.current();
     // In Areas mode, take in the area's new places too once they arrive.
@@ -297,7 +321,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       for (const lg of [layer.current, g]) lg?.eachLayer((l) => { if ('getLatLng' in l) pts.push((l as L.Marker).getLatLng()); });
       if (pts.length) fitAfterZoom(m, L.latLngBounds(pts), { ...LABEL_ROOM, maxZoom: 15, animate: false }); // two animated fits in a row can leave pins undrawn
     }
-  }, [newPlaces, canSaveNew]);
+  }, [newPlaces, canSaveNew, guessFor]);
 
   useEffect(() => {
     const m = map.current;
