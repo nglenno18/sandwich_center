@@ -56,11 +56,13 @@ interface Props {
   onUserMove?: (b: Bbox) => void;
   /** Detour mode: the drive from start to end, drawn as a line with its two ends marked. */
   route?: { line: LatLng[]; from: LatLng; to: LatLng } | null;
+  /** Extra lines for a new place's popup (e.g. its detour), or null for none. */
+  placeInfo?: (id: string) => PlaceInfo | null;
   /** His sandwiches: when given, labels of shops he hasn't scored show Claude's projected rating. */
   views?: SandwichView[];
 }
 
-export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove, goTo = null, route = null, views }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove, goTo = null, route = null, views, placeInfo }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -73,6 +75,10 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
   const placeRef = useRef(onPlace);
   placeRef.current = onPlace;
   const saveNewRef = useRef(onSaveNew);
+  const placeInfoRef = useRef(placeInfo);
+  placeInfoRef.current = placeInfo;
+  const routeRef = useRef(route);
+  routeRef.current = route;
   saveNewRef.current = onSaveNew;
   const canSaveNew = !!onSaveNew;
   const discoverRef = useRef(discover);
@@ -307,7 +313,9 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
         title: o.name, keyboard: true,
       })
         .bindTooltip(labelHtml(o.name, guess != null ? { score: guess, projected: true } : null), { permanent: true, direction: 'right', offset: [17, 0], className: 'pin-label pin-label-new' })
-        .bindPopup(() => newPlacePopup(o, canSaveNew ? (p) => saveNewRef.current!(p) : undefined))
+        .bindPopup(() => newPlacePopup(o, canSaveNew ? (p) => saveNewRef.current!(p) : undefined, placeInfoRef.current?.(o.id) ?? null),
+          // Detour's start/end card covers the top of the map: open the popup below it.
+          { autoPanPaddingTopLeft: L.point(10, routeRef.current ? 210 : 70) })
         .on('click', (e) => { L.DomEvent.stopPropagation(e); placeRef.current?.(o.id); })
         .addTo(g);
       newMarkers.current.set(o.id, marker);
@@ -334,33 +342,54 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
   return <div ref={el} class="map" role="region" aria-label="Map of sandwich shops" data-testid="map" />;
 }
 
-/** A new place's popup: its details, plus a "Want to try" button when he can save it. */
-function newPlacePopup(o: NewPlace, save?: (o: NewPlace) => Promise<void>): HTMLElement {
+/** Extra popup content for a new place: lines under its details, and an "Add stop" link for the bottom tabs. */
+export interface PlaceInfo { el: HTMLElement; addStop?: string }
+
+/**
+ * A new place's popup: its details, then tab buttons along its bottom edge, side by side: "Add stop" (in Detour)
+ * and "Want to try" (when he can save it).
+ */
+function newPlacePopup(o: NewPlace, save?: (o: NewPlace) => Promise<void>, info: PlaceInfo | null = null): HTMLElement {
   const box = document.createElement('div');
   box.innerHTML = otherPopup(o);
-  if (!save) return box;
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'popup-save';
-  btn.dataset.testid = 'popup-save';
-  btn.textContent = '＋ Want to try';
+  if (info) box.append(info.el);
   const err = document.createElement('div');
   err.className = 'small popup-error';
-  btn.addEventListener('click', async (e) => {
-    e.stopPropagation();
-    btn.disabled = true;
-    btn.textContent = 'Saving…';
-    err.textContent = '';
-    try {
-      await save(o);
-      btn.textContent = '✓ Added to Want to try';
-    } catch (ex) {
-      btn.disabled = false;
-      btn.textContent = '＋ Want to try';
-      err.textContent = `Couldn't save: ${(ex as Error).message}`;
-    }
-  });
-  box.append(btn, err);
+  const tabs = document.createElement('div');
+  tabs.className = 'popup-tabs';
+  if (info?.addStop) {
+    const a = document.createElement('a');
+    a.className = 'popup-tab popup-tab-stop';
+    a.dataset.testid = 'popup-add-stop';
+    a.href = info.addStop;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = 'Add stop';
+    tabs.append(a);
+  }
+  if (save) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'popup-tab popup-save';
+    btn.dataset.testid = 'popup-save';
+    btn.textContent = '＋ Want to try';
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      btn.disabled = true;
+      btn.textContent = 'Saving…';
+      err.textContent = '';
+      try {
+        await save(o);
+        btn.textContent = '✓ Added';
+      } catch (ex) {
+        btn.disabled = false;
+        btn.textContent = '＋ Want to try';
+        err.textContent = `Couldn't save: ${(ex as Error).message}`;
+      }
+    });
+    tabs.append(btn);
+  }
+  if (tabs.childElementCount) box.append(err, tabs);
   return box;
 }
 

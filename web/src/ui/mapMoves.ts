@@ -16,8 +16,7 @@ export function watchUserMoves(m: L.Map, onMove: (b: Bbox) => void) {
   m.on('moveend', () => {
     if (!byHand) return;
     byHand = false;
-    const b = m.getBounds();
-    onMove({ south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() });
+    onMove(visibleBounds(m));
   });
 }
 
@@ -44,4 +43,23 @@ export function keepClearOfCard(m: L.Map, at: L.LatLngExpression) {
       if (y > bottom || y < top) m.panBy([0, y - (top + bottom) / 2]);
     }
   }));
+}
+
+/**
+ * The part of the map he can actually see: not what's under the Detour start/end card at the top, below the
+ * bottom of the screen, or under the list sheet that slides up over the map on phones.
+ */
+export function visibleBounds(m: L.Map): Bbox {
+  const box = m.getContainer().getBoundingClientRect();
+  let top = 0, bottom = box.height;
+  const form = document.querySelector('.detour-form')?.getBoundingClientRect();
+  if (form && form.bottom > box.top && form.bottom < box.bottom) top = form.bottom - box.top;
+  const viewH = window.visualViewport?.height ?? window.innerHeight;
+  bottom = Math.min(bottom, viewH - box.top);
+  const list = document.querySelector('.home-list')?.getBoundingClientRect();
+  if (list && list.top > box.top + top && list.top < box.top + bottom) bottom = list.top - box.top;
+  if (bottom - top < 40) { top = 0; bottom = box.height; } // nothing sensible left: use the whole map
+  const nw = m.containerPointToLatLng([0, top]);
+  const se = m.containerPointToLatLng([box.width, bottom]);
+  return { south: se.lat, west: nw.lng, north: nw.lat, east: se.lng };
 }

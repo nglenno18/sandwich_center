@@ -26,6 +26,16 @@ it('corridorCandidates keeps shops near the route, nearest first, up to a cap', 
   expect(corridorCandidates(items, line, 1).map((c) => c.id)).toEqual(['near']);
 });
 
+it('corridorCandidates spreads a capped list along the whole route, not just a busy start', () => {
+  const road = [{ lat: 41.8, lng: -87.8 }, { lat: 41.8, lng: -87.6 }]; // about 16 km east-west
+  const downtown = Array.from({ length: 50 }, (_, i) => ({ id: `d${i}`, lat: 41.8 + i * 0.00001, lng: -87.6 }));
+  const middle = [{ id: 'm1', lat: 41.81, lng: -87.7 }, { id: 'm2', lat: 41.81, lng: -87.75 }];
+  const got = corridorCandidates([...downtown, ...middle], road, 10).map((c) => c.id);
+  expect(got).toHaveLength(10);
+  expect(got).toContain('m1');
+  expect(got).toContain('m2');
+});
+
 it('detourMinutes is the extra time over the direct drive, never negative', () => {
   expect(detourMinutes(1200, [300, 600, null, 1000], [1080, 900, 100, 100])).toEqual([3, 5, null, 0]);
   // In traffic, with the stop itself: 1 extra router minute becomes 1.45 + 4 ≈ 5.

@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { Shop, SandwichView } from '../domain/types';
 import { directionsUrl, formatDate, photoUrl, pinColor, WISH_YELLOW } from './format';
@@ -24,13 +25,15 @@ interface Props {
   all?: SandwichView[];
   /** Each sandwich's place in his overall ranking, shown beside its score. */
   ranks?: Map<string, number>;
+  /** Shown right under the name, e.g. the detour this shop adds to a drive. */
+  extra?: ComponentChildren;
 }
 
 /** The card shows a shop's best sandwiches up to this many; more than that gets a "View all" link to the shop page. */
 export const CARD_MAX = 2;
 
 /** Floating card over the map for the clicked pin: the shop and its best sandwiches there. */
-export function ShopCard({ shop, views, onClose, class: extra, all, ranks }: Props) {
+export function ShopCard({ shop, views, onClose, class: extra, all, ranks, extra: info }: Props) {
   const closeBtn = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
 
@@ -94,6 +97,7 @@ export function ShopCard({ shop, views, onClose, class: extra, all, ranks }: Pro
         </div>
         <button ref={closeBtn} type="button" class="shop-card-close" aria-label="Close" onClick={onClose}>×</button>
       </header>
+      {info}
       {/* Kept short so the whole card fits on a phone screen with the map's dot still in view. */}
       <div class="shop-card-addr">
         <a href={href({ name: 'shop', id: shop.shop_id })} data-testid="shop-card-page">Shop page →</a>
