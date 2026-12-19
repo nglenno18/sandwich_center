@@ -433,7 +433,7 @@ export function App() {
       {data && route.name === 'shop' && (() => {
         const shop = data.data.shops.find((x) => x.shop_id === route.id);
         return shop
-          ? <ShopPage key={shop.shop_id} shop={shop} views={shopSandwiches(views, shop.shop_id)} all={views} canEdit={canEdit} onSaveShop={addShop} geocode={writer.geocode} me={me} />
+          ? <ShopPage key={shop.shop_id} shop={shop} views={shopSandwiches(views, shop.shop_id)} all={views} canEdit={canEdit} onSaveShop={addShop} geocode={writer.geocode} me={me} ranks={overallRank} />
           : <p class="empty">Shop not found. <a href="#/">Back</a></p>;
       })()}
       {data && canEdit && route.name === 'editSandwich' && (() => {
