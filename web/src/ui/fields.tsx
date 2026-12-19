@@ -1,14 +1,24 @@
 import { useState } from 'preact/hooks';
 
-export function ScorePicker({ label, max, value, onChange, name }: { label: string; max: number; value: number | null; onChange: (v: number | null) => void; name: string }) {
+/** Whole-number buttons; with `halves`, a "+½" button turns the picked number into a half point (8 → 8.5). */
+export function ScorePicker({ label, max, value, onChange, name, halves }: {
+  label: string; max: number; value: number | null; onChange: (v: number | null) => void; name: string; halves?: boolean;
+}) {
+  const whole = value == null ? null : Math.floor(value);
+  const isHalf = value != null && value !== whole;
   return (
     <fieldset class="score-picker">
-      <legend>{label}</legend>
+      <legend>{label}{value != null && isHalf ? <span class="score-picked"> · {value}</span> : null}</legend>
       <div class="score-buttons" role="radiogroup" aria-label={label}>
         {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
-          <button type="button" key={n} role="radio" aria-checked={value === n} data-testid={`${name}-${n}`}
-            class={`score-btn${value === n ? ' on' : ''}`} onClick={() => onChange(value === n ? null : n)}>{n}</button>
+          <button type="button" key={n} role="radio" aria-checked={whole === n} data-testid={`${name}-${n}`}
+            class={`score-btn${whole === n ? ' on' : ''}`} onClick={() => onChange(whole === n && !isHalf ? null : n)}>{n}</button>
         ))}
+        {halves && (
+          <button type="button" aria-pressed={isHalf} data-testid={`${name}-half`} disabled={whole == null || whole >= max}
+            class={`score-btn score-half${isHalf ? ' on' : ''}`} onClick={() => whole != null && onChange(isHalf ? whole : whole + 0.5)}
+            aria-label={isHalf ? `Back to ${whole}` : `Make it ${whole ?? ''}.5`}>+½</button>
+        )}
       </div>
     </fieldset>
   );

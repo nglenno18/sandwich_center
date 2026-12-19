@@ -1,4 +1,4 @@
-import type { Lists, Sandwich, Shop, Visit } from '../../web/src/domain/types';
+import type { Lists, PlacePhoto, Sandwich, Shop, Visit } from '../../web/src/domain/types';
 
 export type Cell = string | number | boolean | Date | null;
 export type Row = Record<string, Cell>;
@@ -39,6 +39,17 @@ function oneOf<T extends string>(c: Cell | undefined, allowed: readonly T[], fal
   return (allowed as readonly string[]).includes(s) ? (s as T) : fallback;
 }
 
+export function placePhotos(c: Cell | undefined): PlacePhoto[] | undefined {
+  const s = str(c);
+  if (!s) return undefined;
+  try {
+    const v = JSON.parse(s);
+    return Array.isArray(v) ? v.filter((p) => p && typeof p.id === 'string').map((p) => ({ id: p.id, by: String(p.by ?? ''), by_uri: String(p.by_uri ?? '') })) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function toShop(r: Row): Shop {
   return {
     shop_id: str(r.shop_id),
@@ -53,6 +64,7 @@ export function toShop(r: Row): Shop {
     chain_override: bool(r.chain_override),
     location_confirmed: bool(r.location_confirmed, true),
     wishlist_note: str(r.wishlist_note),
+    place_photos: placePhotos(r.place_photos),
   };
 }
 

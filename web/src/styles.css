@@ -48,16 +48,29 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .basemap { filter: grayscale(1) sepia(0.15) contrast(0.85) brightness(1.08); }
 
 /* Floating shop card: bottom sheet on phones, card over the map on wide screens. */
-.shop-card { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; max-height: 60vh; overflow-y: auto;
+.shop-card { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; max-height: 75vh; overflow-y: auto;
   background: var(--surface); border-top-left-radius: 16px; border-top-right-radius: 16px;
   box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.18); padding: 0.9rem 1rem 1rem; }
-/* On the home page the sheet fills everything under the map, so no list peeks out above it. */
-.shop-card-home { top: calc(49px + var(--home-map-h)); max-height: none; } /* JS keeps top on the list's edge */
+/* Phones, home page: the card is the first thing in the list under the map, shown in full, and the list scrolls on below it. */
+.shop-card-home { position: relative; left: auto; right: auto; bottom: auto; z-index: auto; max-height: none; overflow: visible;
+  margin: 0.6rem 0.6rem 0.4rem; border-radius: 16px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18); }
 @media (min-width: 900px) {
-  .shop-card { left: auto; right: 1rem; top: calc(49px + 1rem); bottom: auto; width: 340px; max-height: calc(100vh - 49px - 2rem);
-    border-radius: var(--radius); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2); }
+  .shop-card { position: fixed; left: auto; right: 1rem; top: calc(49px + 1rem); bottom: auto; width: 360px; max-height: calc(100vh - 49px - 2rem);
+    overflow-y: auto; margin: 0; z-index: 1000;
+    border-radius: var(--radius); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.2); }
+  .shop-card-head { border-top-left-radius: calc(var(--radius) - 2px); border-top-right-radius: calc(var(--radius) - 2px); }
+  /* The home page fits the window exactly, so the page itself never scrolls behind the map and list. */
+  .app:has(.home) { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+  .app:has(.home) .home { flex: 1; min-height: 0; height: auto; }
 }
 .shop-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
+/* The card wears its pin's color as a header band and edge, so it stands apart from the list and map behind it. */
+.shop-card { overscroll-behavior: contain; border: 2px solid var(--tone, var(--line)); }
+.shop-card-head { margin: -0.9rem -1rem 0.5rem; padding: 0.8rem 1rem 0.6rem;
+  background: color-mix(in srgb, var(--tone, #fff) 30%, #fff); border-bottom: 1px solid color-mix(in srgb, var(--tone, #ccc) 70%, #000 10%); }
+.shop-card .shop-card-close { background: rgba(255, 255, 255, 0.85); }
+.shop-card-head { border-top-left-radius: 14px; border-top-right-radius: 14px; }
+.pin-selected { stroke: #1a1a1a; stroke-width: 3.5; }
 .shop-card-title { font-size: 1.15rem; margin: 0; }
 .shop-card-sub, .shop-card-count { font-size: 0.85rem; }
 .shop-card-close { flex: none; border: 0; background: #f0f0f0; border-radius: 999px; width: 2rem; height: 2rem; font-size: 1.3rem; line-height: 1; cursor: pointer; color: var(--ink); }
@@ -71,7 +84,8 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .shop-item-photo img { width: 100%; height: 100%; object-fit: cover; }
 .shop-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .shop-item-name { font-weight: 600; }
-.shop-item-meta { font-size: 0.8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-item-meta { font-size: 0.8rem; color: var(--muted); }
+.shop-card-all { display: block; padding: 0.55rem 0 0.1rem; border-top: 1px solid var(--line); font-weight: 600; font-size: 0.9rem; }
 .pin-selected { filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.5)); }
 
 .filterbar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 0.6rem 0.75rem 0.25rem; border-bottom: 1px solid var(--line); }
@@ -85,8 +99,20 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .options { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; }
 .option { display: flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; padding: 0.2rem 0; }
 .option select { margin-left: 0.25rem; }
-.list-controls { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; font-size: 0.85rem; padding: 0.25rem 0; }
-.list-controls select { margin-left: 0.3rem; font: inherit; }
+.list-controls { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.85rem; padding: 0.35rem 0; }
+/* Group / Sort: a pill like the filter chips, with the native picker inside (keeps the phone's own list) */
+.pill-select { position: relative; display: inline-flex; align-items: center; gap: 0.3rem; border: 1px solid var(--line); background: var(--surface);
+  border-radius: 999px; padding: 0 0.3rem 0 0.75rem; height: 2rem; cursor: pointer; }
+.pill-select > span { color: var(--muted); font-size: 0.8rem; }
+.pill-select select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; font: inherit; font-weight: 600; color: inherit;
+  padding: 0 1.35rem 0 0; height: 100%; cursor: pointer; outline: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23666' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.3rem center; background-size: 0.75rem; }
+.pill-select-on { border-color: var(--accent); background: var(--accent-soft); }
+.pill-select-on select { color: var(--accent); }
+.pill-select:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.chip-near { display: inline-flex; align-items: center; gap: 0.3rem; height: 2rem; padding-top: 0; padding-bottom: 0; }
+.chip-near:disabled { opacity: 0.6; cursor: default; }
 .count { font-weight: 600; margin-right: auto; }
 
 .cards { padding: 0.5rem 0.75rem 2rem; }
@@ -117,10 +143,7 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .detail-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 0.75rem; }
 .detail-head p { margin: 0; }
 .note { background: #f0f0f0; border-radius: 8px; padding: 0.4rem 0.6rem; font-size: 0.85rem; }
-.tag-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin: 1rem 0; }
-.tag-grid dt { font-size: 0.75rem; color: var(--muted); }
-.tag-grid dd { margin: 0; font-weight: 600; font-size: 0.9rem; }
-@media (max-width: 480px) { .tag-grid { grid-template-columns: repeat(2, 1fr); } }
+.detail-tags { margin-top: 0.4rem; }
 .visits { list-style: none; padding: 0; margin: 0; }
 .visit { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem; margin-bottom: 0.6rem; }
 .visit ul { margin: 0; padding-left: 1.2rem; }
@@ -137,7 +160,8 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 
 /* Account + owner controls */
 .account { position: relative; }
-.account-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; width: 2.2rem; height: 2.2rem; cursor: pointer; font-size: 1rem; }
+.account-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; width: 2.2rem; height: 2.2rem; cursor: pointer; font-size: 1rem; display: grid; place-items: center; color: var(--muted); padding: 0; }
+.account-btn-in { color: var(--text, #1a1a1a); border-color: currentColor; }
 .account-menu { position: absolute; right: 0; top: 2.6rem; width: 260px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 0.75rem; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); z-index: 2000; }
 .account-menu p { margin: 0 0 0.5rem; font-size: 0.9rem; }
@@ -209,6 +233,7 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .key { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #c4c4c4; }
 .key-mine { background: #2a9440; }
 .key-wish { background: #ffd23f; border-color: #8a6500; box-shadow: none; }
+.key-new { width: 16px; height: 16px; color: #fff; font-size: 9px; line-height: 12px; text-align: center; vertical-align: -3px; box-shadow: 0 0 0 1px #999; }
 .others { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.75rem; margin: 0.5rem 0 0.75rem; }
 .others summary { cursor: pointer; font-weight: 600; }
 .others ul { padding-left: 1.1rem; margin: 0.5rem 0; columns: 2 16rem; font-size: 0.9rem; }
@@ -445,3 +470,108 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .rank-gap::before { top: -0.4rem; }
 .rank-gap-end::after { bottom: 0.15rem; }
 .away { color: var(--accent, #1a73e8); font-weight: 600; }
+
+/* Shop page: Google storefront photos on top, his sandwich photos underneath. */
+.photo-credit { font-size: 0.75rem; color: var(--muted); margin: -0.5rem 0 0.6rem; }
+.photo-credit a { color: inherit; }
+.my-photos { display: flex; gap: 0.5rem; overflow-x: auto; margin: 0 -1rem 0.75rem; padding: 0 1rem 0.25rem; scroll-snap-type: x proximity; }
+.my-photo { flex: none; width: 112px; scroll-snap-align: start; color: inherit; text-decoration: none; }
+.my-photo img { width: 112px; height: 112px; object-fit: cover; border-radius: 10px; display: block; background: #e8e8e8; }
+.my-photo span { display: block; font-size: 0.75rem; margin-top: 0.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Sandwich page: shop name on top, photo under it, and the way to the shop laid over the photo. */
+.detail-shop-top { margin: 0.25rem 0 0.6rem; }
+.detail-shop-top h1 { margin: 0; }
+.detail-shop-top p { margin: 0.1rem 0 0; }
+.detail-head-below { margin: 0 0 0.75rem; }
+.detail-head-below { align-items: flex-start; }
+.detail-head-below .detail-sandwich { font-size: 1.35rem; font-weight: 700; }
+.detail-ingredients { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.95rem; line-height: 1.4; }
+.detail-hero { position: relative; margin-bottom: 0.6rem; }
+.detail-hero .detail-photos { margin-bottom: 0; }
+.shop-on-photo { position: absolute; right: 0.6rem; top: 0.6rem; display: flex; flex-direction: column; align-items: center; gap: 0.15rem;
+  padding: 0.45rem 0.55rem 0.35rem; border-radius: 14px; background: rgba(255, 255, 255, 0.94); color: #1a1a1a; text-decoration: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); animation: sop-nudge 2.4s ease-in-out 0.6s 2; }
+.shop-on-photo:hover, .shop-on-photo:focus-visible { background: #fff; color: var(--accent); }
+.sop-icon { width: 1.9rem; height: 1.9rem; }
+.sop-label { font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
+.sop-more { position: absolute; top: -0.4rem; right: -0.4rem; min-width: 1.3rem; height: 1.3rem; padding: 0 0.3rem; border-radius: 999px;
+  background: var(--accent); color: #fff; font-size: 0.7rem; font-weight: 700; display: grid; place-items: center; }
+.detail-hero-empty .shop-on-photo { position: static; display: inline-flex; box-shadow: none; border: 1px solid var(--line); }
+@keyframes sop-nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .shop-on-photo { animation: none; } }
+.move-badge { position: absolute; right: 0.6rem; top: 3rem; font-size: 0.75rem; padding: 0.1rem 0.45rem; border-radius: 999px; pointer-events: none;
+  font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+.move-up { background: #e3f4e6; color: #1d6b32; }
+.move-down { background: #fde8e6; color: #9c2a1e; }
+/* "Keep at 8.5 or bump it?" after a drag lands next to a different score */
+.score-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.5rem; margin: 0.9rem 0 0.6rem; }
+.score-option { display: flex; align-items: center; gap: 0.55rem; padding: 0.55rem 0.65rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer; }
+.score-option:hover, .score-option:focus-visible { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.score-option-now { border-width: 2px; }
+.score-cancel { display: block; margin: 0.25rem auto 0; }
+.card-list-wrap { display: contents; }
+/* Sandwich page: back to the list it came from, and ‹ › through it */
+.list-steps { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.list-steps .back { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.steps { display: inline-flex; align-items: center; gap: 0.35rem; flex: none; }
+.step { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: inherit; text-decoration: none; font-size: 1.4rem; line-height: 1; }
+.step:hover, .step:focus-visible { border-color: var(--accent); color: var(--accent); }
+.step-off { opacity: 0.3; }
+.step-count { font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 4.5rem; text-align: center; }
+.edit-icon { display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; margin-left: 0.35rem; border-radius: 50%; border: 1px solid var(--line); color: var(--muted); text-decoration: none; font-size: 0.95rem; font-weight: 400; vertical-align: 0.15em; }
+.edit-icon:hover, .edit-icon:focus-visible { color: var(--accent); border-color: var(--accent); }
+.latest-visit h2 { margin-top: 0.5rem; }
+.wish-add { padding: 0.5rem 0.75rem 0; }
+/* His overall ranking on the map's shop card: "#3 of 42" beside the score. */
+.shop-item-rank { flex: none; display: flex; flex-direction: column; align-items: center; line-height: 1.05; font-weight: 700; font-size: 0.95rem; color: var(--ink); }
+.shop-item-rank small { font-weight: 500; font-size: 0.65rem; color: var(--muted); }
+.discover-search { margin: 0.25rem 0 0.5rem; }
+.discover-search .discover-goto { display: block; margin-top: 0.35rem; font-weight: 600; }
+.discover-search p { margin: 0.35rem 0 0; }
+.discover-mine { list-style: none; margin: 0.4rem 0 0; padding: 0; font-size: 0.9rem; }
+.discover-mine li { padding: 0.15rem 0; }
+.discover-named { margin: 0.25rem 0 0.75rem; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.discover-named-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem; }
+.segmented button { white-space: nowrap; }
+
+/* Demo note for visitors who aren't the owner */
+.demo-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.75rem; position: relative;
+  padding: 0.6rem 2.4rem 0.6rem 1rem; background: var(--accent-soft); border-bottom: 1px solid var(--line); font-size: 0.88rem; line-height: 1.35; }
+.demo-text { flex: 1 1 260px; }
+.demo-signin { flex: 0 0 auto; min-height: 32px; }
+.demo-close { position: absolute; top: 0.35rem; right: 0.5rem; background: none; border: 0; font-size: 1.3rem; line-height: 1;
+  padding: 0.2rem 0.4rem; color: var(--muted); cursor: pointer; }
+.welcome h2 { margin: 0.25rem 0 0.25rem; font-size: 1.2rem; }
+.welcome-list { list-style: none; padding: 0; margin: 0.75rem 0; display: grid; gap: 0.6rem; }
+.welcome-list li { display: flex; gap: 0.65rem; align-items: flex-start; }
+.welcome-icon { font-size: 1.4rem; line-height: 1.2; }
+.welcome-demo { background: var(--accent-soft); border-radius: 10px; padding: 0.55rem 0.7rem; }
+.welcome-look { display: block; width: 100%; margin-top: 0.5rem; }
+.empty-log { margin: 1rem; padding: 1rem; border: 1px dashed var(--line); border-radius: var(--radius); text-align: center; }
+.empty-log h2 { margin: 0 0 0.35rem; font-size: 1.05rem; }
+
+/* Phones: the list is a sheet that slides up over the map, with a handle and a chip pointing to it. */
+.list-peek { display: none; }
+@media (max-width: 899px) {
+  .home-list { border-radius: 18px 18px 0 0; margin-top: -18px; box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.12); padding-top: 14px; }
+  .home-list::before { content: ''; position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px;
+    border-radius: 2px; background: var(--line); }
+  .list-peek { display: inline-flex; align-items: center; gap: 0.4rem; position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%);
+    z-index: 900; white-space: nowrap; padding: 0.5rem 0.95rem; border: 0; border-radius: 999px; background: var(--accent); color: #fff;
+    font: inherit; font-size: 0.9rem; font-weight: 600; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); cursor: pointer; }
+  .home-map .leaflet-bottom { bottom: 18px; } /* keep the map credit clear of the sheet */
+  .list-peek-arrow { display: inline-block; animation: peek-bob 1.6s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .list-peek-arrow { animation: none; } }
+}
+@keyframes peek-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
+/* Sandwich page: his overall rank under the score. */
+.detail-score { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; flex: none; }
+
+/* A new shop's name opens its Google search page (the business panel). */
+a.place-name { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+a.place-name:hover { text-decoration-style: solid; }
+
+.chain-note { margin: 8px 0; color: var(--ink, #333); }
+.chain-review { margin: 10px 0; }
+.chain-review h4 { margin: 10px 0 4px; }

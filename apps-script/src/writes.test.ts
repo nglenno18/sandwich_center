@@ -1,8 +1,9 @@
+import { rowsToObjects } from './rows';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeTables } from './fakes';
 import { readDataset, upsert } from './store';
 import { editableFields, sandwichEditPayload } from '../../web/src/domain/edit';
-import { InputError, saveRanking, saveShop, saveVisit, uniqueId } from './writes';
+import { InputError, recordHistory, saveRanking, saveScores, saveShop, saveVisit, uniqueId } from './writes';
 
 let t: ReturnType<typeof fakeTables>;
 beforeEach(() => {
@@ -139,5 +140,54 @@ describe('saveRanking', () => {
     expect(() => saveRanking(t, ['nope'])).toThrow(InputError);
     expect(() => saveRanking(t, ['bari-sub', 'bari-sub'])).toThrow('twice');
     expect(() => saveRanking(t, 'bari-sub')).toThrow(InputError);
+  });
+});
+
+describe('saveScores', () => {
+  const visit = () => rowsToObjects(t.Visits.read()).find((r) => r.visit_id === 'red-star-italian-1')!;
+
+  it('sets the score and his order, keeping the first original quietly', () => {
+    upsert(t.Sandwiches, 'Sandwiches', [{ sandwich_id: 'red-star-italian', rank: 2 }]);
+    expect(saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 8.5 }], order: ['red-star-italian'] })).toBe(1);
+    expect(visit()).toMatchObject({ overall: 8.5, original_overall: 7, notes: 'old' });
+    expect(readDataset(t).sandwiches[0].rank).toBe(1);
+    saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 9 }] });
+    expect(visit()).toMatchObject({ overall: 9, original_overall: 7 });
+    expect(readDataset(t).sandwiches[0].rank).toBe(1);
+    expect(() => saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 5 }], order: ['nope'] })).toThrow(InputError);
+    expect(visit().overall).toBe(9);
+    expect(readDataset(t).visits[0].overall).toBe(9);
+  });
+
+  it('marks a visit that had no score', () => {
+    upsert(t.Visits, 'Visits', [{ visit_id: 'v2', sandwich_id: 'red-star-italian', overall: '' }]);
+    saveScores(t, { scores: [{ visit_id: 'v2', overall: 5 }] });
+    expect(rowsToObjects(t.Visits.read()).find((r) => r.visit_id === 'v2')).toMatchObject({ overall: 5, original_overall: 'none' });
+  });
+
+  it('rejects unknown visits and scores outside 1–10', () => {
+    expect(() => saveScores(t, { scores: [{ visit_id: 'nope', overall: 5 }] })).toThrow(InputError);
+    expect(() => saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 11 }] })).toThrow('1–10');
+    expect(() => saveScores(t, { scores: 'x' })).toThrow(InputError);
+  });
+});
+
+describe('recordHistory', () => {
+  const history = () => rowsToObjects(t.History.read()).map((r) => [r.date, r.sandwich_id, r.score, r.place]);
+  beforeEach(() => {
+    upsert(t.Sandwiches, 'Sandwiches', [{ sandwich_id: 'red-star-club', shop_id: 'red-star', name: 'Club' }]);
+    upsert(t.Visits, 'Visits', [{ visit_id: 'club-1', sandwich_id: 'red-star-club', overall: 8 }]);
+  });
+
+  it('logs everyone the first time, then only what changed, one row per sandwich per day', () => {
+    expect(recordHistory(t, '2026-12-17')).toBe(2);
+    expect(history()).toEqual([['2026-12-17', 'red-star-club', 8, 1], ['2026-12-17', 'red-star-italian', 7, 2]]);
+    expect(recordHistory(t, '2026-12-17')).toBe(0);
+    // Same day: the Italian jumps to 9 and takes the top spot; both rows for today are overwritten.
+    saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 9 }] }, '2026-12-17');
+    expect(history()).toEqual([['2026-12-17', 'red-star-club', 8, 2], ['2026-12-17', 'red-star-italian', 9, 1]]);
+    // Next day: a new row only for what changed.
+    saveScores(t, { scores: [{ visit_id: 'red-star-italian-1', overall: 8.5 }] }, '2026-12-18');
+    expect(history()).toEqual([['2026-12-17', 'red-star-club', 8, 2], ['2026-12-17', 'red-star-italian', 9, 1], ['2026-12-18', 'red-star-italian', 8.5, 1]]);
   });
 });

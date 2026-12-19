@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { fetchAreaBoundary, fetchSandwichPlaces } from '../data/osm';
-import { otherShopsInArea, pointInArea, type AreaBoundary, type Bbox, type OtherShop } from '../domain/area';
+import { useChainNames } from '../data/chains';
+import { markChains, otherShopsInArea, pointInArea, type AreaBoundary, type Bbox, type OtherShop } from '../domain/area';
 import { useDiscover } from './Discover';
 import { drillTitle, drillViews, type Drill } from '../domain/drill';
 import { groupViews, mapPins, sortViews } from '../domain/logic';
@@ -42,7 +43,9 @@ export function useArea(area: string, shops: Shop[]) {
     return () => { live = false; };
   }, [area, areaType, points, attempt]);
 
-  return { boundary, places, retry: () => setAttempt((n) => n + 1) };
+  const chains = useChainNames();
+  const marked = useMemo<Load<OtherShop[]>>(() => (places.state === 'done' ? { state: 'done', value: markChains(places.value, chains) } : places), [places, chains]);
+  return { boundary, places: marked, retry: () => setAttempt((n) => n + 1) };
 }
 
 function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
@@ -65,14 +68,30 @@ function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
   useEffect(() => { setViewBox(null); setSearchBox(null); }, [area]);
   const inView = useDiscover(!!searchBox, null, 1, shops, searchBox);
   const others: OtherShop[] = searchBox ? inView.places : areaOthers;
+  // A fresh object each tap, so tapping the same shop again re-centers on it.
+  const [focusOther, setFocusOther] = useState<{ id: string } | null>(null);
+  const showOther = (id: string) => {
+    setFocusOther({ id });
+    document.querySelector('.drill-map')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
   const othersLoad = searchBox ? inView.load : places.state;
+  // Said on the map itself, like the home map: a spinner while the outline or the shops are still coming in.
+  const busy = !boundary ? `Finding ${area}…`
+    : searchBox ? (othersLoad === 'loading' ? 'Searching this area…' : '')
+    : places.state === 'loading' ? 'Finding sandwich shops…' : '';
   const eaten = pins.filter((p) => !p.wishlist).length;
   const wanted = pins.length - eaten;
 
   return (
     <>
       <div class="drill-map">
-        <AreaMap boundary={boundary} pins={pins} others={others} onSelect={onSelect} onUserMove={setViewBox} />
+        <AreaMap boundary={boundary} pins={pins} others={others} onSelect={onSelect} onUserMove={setViewBox} focusOther={focusOther} loading={!!busy} />
+        {busy && (
+          <div class="map-busy" data-testid="drill-busy" aria-hidden="true">
+            <span class="spinner spinner-lg" />
+            <span>{busy}</span>
+          </div>
+        )}
         <WishToggle on={showWish} onChange={setShowWish} />
         {viewBox && viewBox !== searchBox && (
           <button type="button" class="search-here search-here-drill" data-testid="search-here" onClick={() => setSearchBox(viewBox)}>
@@ -83,7 +102,7 @@ function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
       <ul class="legend" aria-label="Map key">
         <li><span class="key key-mine" />Eaten here · {eaten}</li>
         {wanted > 0 && <li><span class="key key-wish" />Want to try · {wanted}</li>}
-        <li><span class="key" style={{ background: OTHER_COLOR }} />Not on your lists{searchBox ? ' in this map view' : ''}{othersLoad === 'done' ? ` · ${others.length}` : ''}</li>
+        <li><span class="key key-new" style={{ background: OTHER_COLOR }}>✦</span>Not on your lists{searchBox ? ' in this map view' : ''}{othersLoad === 'done' ? ` · ${others.length}` : ''}</li>
       </ul>
       <p class="muted small" data-testid="area-status">
         {!boundary && 'Finding the area outline…'}
@@ -103,7 +122,7 @@ function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
           <ul>
             {others.map((o) => (
               <li key={o.id}>
-                <a href={`https://www.openstreetmap.org/${o.id}`} target="_blank" rel="noopener">{o.name}</a>
+                <button type="button" class="link other-name" data-testid="other-shop" onClick={() => showOther(o.id)}>{o.name}</button>
                 <span class="muted"> · {o.kind}{o.address ? ` · ${o.address}` : ''}</span>
               </li>
             ))}
@@ -115,7 +134,7 @@ function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
   );
 }
 
-export function DrillPage({ drill, views, shops }: { drill: Drill; views: SandwichView[]; shops: Shop[] }) {
+export function DrillPage({ drill, views, shops, ranks }: { drill: Drill; views: SandwichView[]; shops: Shop[]; ranks?: Map<string, number> }) {
   const [selected, setSelected] = useState<string | null>(null);
   const matching = useMemo(() => drillViews(views, drill), [views, drill]);
   const groups = useMemo(() => {
@@ -146,8 +165,8 @@ export function DrillPage({ drill, views, shops }: { drill: Drill; views: Sandwi
       {drill.kind === 'area'
         ? <AreaSection area={drill.value} shops={shops} views={matching} onSelect={onSelect} showWish={showWish} setShowWish={setShowWish} />
         : pins.length > 0 && <div class="drill-map"><MapView pins={pins} selectedShop={selected} onSelect={onSelect} onClear={clear} me={null} /><WishToggle on={showWish} onChange={setShowWish} /></div>}
-      <CardList groups={groups} me={null} selectedShop={selected} />
-      {selectedShop && <ShopCard shop={selectedShop} views={shopSandwiches(views, selectedShop.shop_id)} all={views} onClose={clear} />}
+      <CardList groups={groups} me={null} selectedShop={selected} context={drillTitle(drill)} />
+      {selectedShop && <ShopCard shop={selectedShop} views={shopSandwiches(views, selectedShop.shop_id)} all={views} onClose={clear} ranks={ranks} />}
     </section>
   );
 }

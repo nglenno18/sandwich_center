@@ -21,6 +21,14 @@ export interface Shop {
   chain_override: boolean;
   location_confirmed: boolean;
   wishlist_note: string;
+  /** Storefront photos from Google, copied to Drive; [] = looked up and none found; undefined = not looked up yet. */
+  place_photos?: PlacePhoto[];
+}
+
+export interface PlacePhoto {
+  id: string; // Drive file ID
+  by: string; // photographer, as Google requires it shown
+  by_uri: string;
 }
 
 export interface Sandwich {

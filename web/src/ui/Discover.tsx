@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { fetchSandwichPlaces } from '../data/osm';
 import type { GeocodeResult, ShopInput } from '../domain/api-types';
-import type { Bbox, OtherShop } from '../domain/area';
+import { markChains, type Bbox, type OtherShop } from '../domain/area';
+import { useChainNames } from '../data/chains';
+import type { ChainFlag } from '../domain/api-types';
+import { ChainReview } from './ChainReview';
 import { boxGeometry, newPlacesInBox, newPlacesNear, pickOne, RADII_MI, searchArea, type NewPlace, type RadiusMi } from '../domain/nearby';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
-import { directionsUrl, formatKm } from './format';
+import { directionsUrl, formatKm, googleMapsUrl, googleSearchUrl } from './format';
 import { href } from './route';
 import { GuessBadge } from './ShopList';
 import { predictShopScore } from '../domain/predict';
@@ -43,10 +46,12 @@ export function useDiscover(on: boolean, me: LatLng | null, miles: RadiusMi, sho
       .catch((e: Error) => live && setLoad({ state: 'error', message: e.message }));
     return () => { live = false; };
   }, [area, attempt]);
-  const places = useMemo(
-    () => (load.state !== 'done' ? [] : box ? newPlacesInBox(load.found, box, me, shops) : me ? newPlacesNear(load.found, me, miles, shops) : []),
-    [load, me, miles, shops, box],
-  );
+  const chains = useChainNames();
+  const places = useMemo(() => {
+    if (load.state !== 'done') return [];
+    const found = markChains(load.found, chains);
+    return box ? newPlacesInBox(found, box, me, shops) : me ? newPlacesNear(found, me, miles, shops) : [];
+  }, [load, me, miles, shops, box, chains]);
   return { load: load.state, error: load.state === 'error' ? load.message : '', places, retry: () => setAttempt((n) => n + 1) };
 }
 
@@ -58,9 +63,7 @@ export function placeAsShop(o: NewPlace): Shop {
   };
 }
 
-export function googleMapsUrl(o: OtherShop): string {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.name} ${o.address}`.trim())}%20${o.lat},${o.lng}`;
-}
+export { googleMapsUrl } from './format';
 
 /** The new shop row for his want-to-try list, filled in from the map data and, when it answers, Google's address lookup. */
 export async function wishlistShop(o: NewPlace, geocode?: (q: string) => Promise<GeocodeResult>): Promise<ShopInput> {
@@ -103,9 +106,83 @@ interface Props {
   onClose: () => void;
   /** Showing a "Search this area" search of the map view instead of the circle around him. */
   inView?: boolean;
+  /** What the searched box is, e.g. "Oak Park" after he typed it, or "this map view". */
+  inViewLabel?: string;
+  /** Move the map to a typed place and search there; false when it can't be found. */
+  onGoTo?: (q: string) => Promise<boolean>;
+  /** Look up shops by name around him; resolves to how many new ones turned up. */
+  onFindShop?: (q: string) => Promise<number>;
+  /** The last name lookup and what it found (shops already on his lists left out). */
+  named?: { q: string; places: NewPlace[] } | null;
+  onClearNamed?: () => void;
+  /** All his shops, so a typed name can jump straight to one he already has. */
+  myShops?: Shop[];
+  /** Flag a shop as a chain (signed in only). */
+  onFlagChain?: (name: string) => Promise<ChainFlag['status']>;
+  /** The owner's review of everyone's chain flags. */
+  chainReview?: { load: () => Promise<ChainFlag[]>; review: (f: ChainFlag, approve: boolean) => Promise<void> };
 }
 
-export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, views, focusId, setFocus, canEdit, onSave, onClose, inView = false }: Props) {
+/** What happened after a chain flag, for the note under the list. */
+export function chainNote(name: string, status: ChainFlag['status']): string {
+  if (status === 'approved') return `${name} is hidden as a chain.`;
+  if (status === 'pending') return `${name} is hidden for you. The app's owner will review your flag.`;
+  return `The app's owner kept ${name} as a local shop.`;
+}
+
+/** "Chain?" on a new spot: hides it as a chain, or asks the owner to. */
+export function FlagChainButton({ name, onFlag, onNote }: { name: string; onFlag: (name: string) => Promise<ChainFlag['status']>; onNote: (note: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button type="button" class="link small" disabled={busy} data-testid="flag-chain" title="Flag as a chain, so it's left out"
+      onClick={async () => {
+        setBusy(true);
+        try { onNote(chainNote(name, await onFlag(name))); } catch (e) { onNote(`Couldn't flag ${name}: ${(e as Error).message}`); setBusy(false); }
+      }}>
+      {busy ? 'Flagging…' : 'Chain?'}
+    </button>
+  );
+}
+
+export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, views, focusId, setFocus, canEdit, onSave, onClose, inView = false, inViewLabel = 'this map view', onGoTo, onFindShop, named = null, onClearNamed, myShops = [], onFlagChain, chainReview }: Props) {
+  const [chainMsg, setChainMsg] = useState('');
+  // Typing narrows the list by name, kind, cuisine or address; "Go to" moves the map to a place and searches there.
+  const [query, setQuery] = useState('');
+  const [going, setGoing] = useState(false);
+  const [goError, setGoError] = useState('');
+  const findShop = async () => {
+    const q = query.trim();
+    if (!q || !onFindShop) return;
+    setGoing(true);
+    setGoError('');
+    try {
+      const n = await onFindShop(q);
+      if (n) setQuery('');
+      else setGoError(`No new spots named "${q}" nearby.`);
+    } catch (e) { setGoError(`Couldn't search: ${(e as Error).message}`); } finally { setGoing(false); }
+  };
+  // Enter: a shop by that name first, else a place by that name.
+  const enter = async () => {
+    const q = query.trim();
+    if (!q) return;
+    setGoing(true);
+    setGoError('');
+    try {
+      if (onFindShop && await onFindShop(q)) { setQuery(''); return; }
+      if (onGoTo && await onGoTo(q)) { setQuery(''); return; }
+      setGoError(`Couldn't find a shop or place called "${q}".`);
+    } catch (e) { setGoError(`Couldn't search: ${(e as Error).message}`); } finally { setGoing(false); }
+  };
+  const goTo = async () => {
+    const q = query.trim();
+    if (!q || !onGoTo) return;
+    setGoing(true);
+    setGoError('');
+    try {
+      if (await onGoTo(q)) setQuery('');
+      else setGoError(`Couldn't find "${q}" on the map.`);
+    } catch (e) { setGoError((e as Error).message); } finally { setGoing(false); }
+  };
   const [saving, setSaving] = useState<string | null>(null);
   const [saveError, setSaveError] = useState('');
   const [sort, setSort] = useState<NewSort>('distance');
@@ -122,18 +199,23 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
     try { await onSave(o); setJustSaved((j) => [...j, o]); } catch (e) { setSaveError((e as Error).message); } finally { setSaving(null); }
   };
 
-  const guesses = useMemo(() => new Map(places.map((o) => [o.id, predictShopScore(placeAsShop(o), views)])), [places, views]);
+  const guesses = useMemo(() => new Map([...places, ...(named?.places ?? [])].map((o) => [o.id, predictShopScore(placeAsShop(o), views)])), [places, named, views]);
   const savedGuesses = useMemo(() => new Map(saved.map((w) => [w.shop.shop_id, predictShopScore(w.shop, views)])), [saved, views]);
+  const namedIdsRef = useMemo(() => new Set((named?.places ?? []).map((p) => p.id)), [named]);
   // New spots and his want-to-trys in one list, so a spot he saves stays where it was.
   type Item = { id: string; name: string; km: number; place?: NewPlace; wish?: { shop: Shop; km: number } };
   const items = useMemo<Item[]>(() => [
-    ...places.filter((o) => !justSaved.some((j) => j.id === o.id)).map((o) => ({ id: o.id, name: o.name, km: o.km, place: o })),
+    ...places.filter((o) => !justSaved.some((j) => j.id === o.id) && !namedIdsRef.has(o.id)).map((o) => ({ id: o.id, name: o.name, km: o.km, place: o })),
     ...saved.map((w) => ({ id: `shop:${w.shop.shop_id}`, name: w.shop.name, km: w.km, wish: w })),
     ...justSaved.filter((o) => !saved.some((w) => w.shop.name === o.name))
       .map((o) => ({ id: o.id, name: o.name, km: o.km, wish: { shop: placeAsShop(o), km: o.km } })),
-  ], [places, saved, justSaved]);
+  ], [places, saved, justSaved, namedIdsRef]);
   const scoreOf = (it: Item) => (it.place ? guesses.get(it.id)?.score : savedGuesses.get(it.wish!.shop.shop_id)?.score) ?? null;
-  const sorted = sortNewPlaces(items, sort, scoreOf);
+  const needle = query.trim().toLowerCase();
+  const matches = (it: Item) => !needle || [it.name, it.place?.kind, it.place?.cuisine, it.place?.address, it.wish?.shop.address, it.wish?.shop.wishlist_note]
+    .some((t) => (t ?? '').toLowerCase().replace(/_/g, ' ').includes(needle));
+  const sorted = sortNewPlaces(items.filter(matches), sort, scoreOf);
+  const mine = needle.length >= 2 ? myShops.filter((sh) => sh.name.toLowerCase().includes(needle) && !items.some((it) => it.wish?.shop.shop_id === sh.shop_id)).slice(0, 5) : [];
   const toggle = (id: string) => setFocus(id === focusId ? null : id);
 
   useEffect(() => {
@@ -145,7 +227,7 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
       <span class="mode-key mode-key-new row-key" title="New spot" aria-hidden="true">✦</span>
       <GuessBadge p={guesses.get(o.id) ?? null} name={o.name} />
       <div class="shop-row-body">
-        <strong>{o.name}</strong>
+        <strong><a class="place-name" href={googleSearchUrl(o)} target="_blank" rel="noopener noreferrer" data-testid="place-google">{o.name}</a></strong>
         <div class="muted small">{[o.kind, formatKm(o.km), o.address].filter(Boolean).join(' · ')}</div>
       </div>
       <div class="discover-actions">
@@ -171,7 +253,10 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
           {/^https?:\/\//.test(o.website) && <><dt>Website</dt><dd><a href={o.website} target="_blank" rel="noopener noreferrer">{o.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a></dd></>}
         </dl>
         <div class="discover-detail-links">
-          <a class="small" href={`https://www.openstreetmap.org/${o.id}`} target="_blank" rel="noopener noreferrer">Fix details on OpenStreetMap</a>
+          {o.source === 'google'
+            ? <span class="muted small">Found on Google</span>
+            : <a class="small" href={`https://www.openstreetmap.org/${o.id}`} target="_blank" rel="noopener noreferrer">Fix details on OpenStreetMap</a>}
+          {onFlagChain && <> · <FlagChainButton name={o.name} onFlag={onFlagChain} onNote={setChainMsg} /></>}
         </div>
       </div>
     );
@@ -223,9 +308,9 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
       </div>
       <p class="muted small" data-testid="discover-status">
         {inView ? <>
-          {load === 'loading' && 'Looking for sandwich shops and delis in this map view…'}
+          {load === 'loading' && `Looking for sandwich shops and delis in ${inViewLabel}…`}
           {load === 'error' && <>Couldn't search: {error} <button type="button" class="link" onClick={retry}>Retry</button></>}
-          {load === 'done' && `${places.length} local spot${places.length === 1 ? '' : 's'} in this map view you haven't tried or saved${saved.length ? `, plus ${saved.length} from your want-to-try list` : ''}. `}
+          {load === 'done' && `${places.length} local spot${places.length === 1 ? '' : 's'} in ${inViewLabel} you haven't tried or saved${saved.length ? `, plus ${saved.length} from your want-to-try list` : ''}. `}
           <button type="button" class="link" onClick={() => setMiles(miles)} data-testid="back-to-circle">Back to around me</button>
         </> : <>
           {!me && (locating ? 'Finding where you are…' : <>Location is off. <button type="button" class="link" onClick={onLocate}>Use my location</button></>)}
@@ -238,6 +323,46 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
           {me && load === 'done' && !places.length && !saved.length && miles < RADII_MI[RADII_MI.length - 1] && ' Try a wider circle, or move the map and tap "Search this area".'}
         </>}
       </p>
+      <form class="discover-search" role="search" onSubmit={(e) => { e.preventDefault(); if (needle && !sorted.length && !mine.length) void enter(); }}>
+        <input type="search" class="search" placeholder="Search spots, or type a neighborhood or town" aria-label="Search new spots"
+          value={query} onInput={(e) => { setQuery((e.target as HTMLInputElement).value); setGoError(''); }} data-testid="discover-search" />
+        {mine.length > 0 && (
+          <ul class="discover-mine" data-testid="discover-mine">
+            {mine.map((sh) => <li key={sh.shop_id}><a href={href({ name: 'shop', id: sh.shop_id })}>{sh.name}</a> <span class="muted small">· {sh.status === 'wishlist' ? 'on your want-to-try list' : 'you\'ve eaten here'}</span></li>)}
+          </ul>
+        )}
+        {needle && onFindShop && (
+          <button type="button" class="link discover-goto" disabled={going} onClick={findShop} data-testid="discover-find-shop">
+            {going ? 'Searching…' : `Find shops named "${query.trim()}" →`}
+          </button>
+        )}
+        {needle && onGoTo && (
+          <button type="button" class="link discover-goto" disabled={going} onClick={goTo} data-testid="discover-goto">
+            {going ? 'Finding…' : `Search the map around "${query.trim()}" →`}
+          </button>
+        )}
+        {goError && <p class="error small" role="alert">{goError}</p>}
+        {needle && !sorted.length && !goError && <p class="muted small" data-testid="discover-no-match">No spots here match "{query.trim()}".</p>}
+      </form>
+      {named && named.places.length > 0 && (
+        <section class="discover-named" data-testid="discover-named">
+          <div class="discover-named-head">
+            <strong>Shops named "{named.q}"</strong>
+            <button type="button" class="link small" onClick={onClearNamed}>Clear</button>
+          </div>
+          <ul class="discover-list">
+            {named.places.map((o) => {
+              const on = o.id === focusId;
+              return (
+                <li key={o.id} data-item={o.id} class={`discover-item${on ? ' discover-item-on' : ''}`} data-testid="discover-named-item" aria-expanded={on}
+                  onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) toggle(o.id); }}>
+                  <div class="discover-item-row">{row(o)}</div>{on && details(o)}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {saveError && <p class="error" role="alert">{saveError}</p>}
       {items.length > 1 && <div class="new-sort-row"><NewSortSelect sort={sort} setSort={setSort} hasMe={!!me} /></div>}
       {items.length > 0 && (
@@ -256,8 +381,10 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
           })}
         </ul>
       )}
+      {chainMsg && <p class="small chain-note" role="status" data-testid="chain-note">{chainMsg}</p>}
+      {chainReview && <ChainReview load={chainReview.load} review={chainReview.review} />}
       {load === 'done' && (
-        <p class="muted small">New spots are local only, with chains left out. They come from OpenStreetMap, so some may be missing or closed. Tap a spot for more.</p>
+        <p class="muted small">New spots are local only, with chains left out. They come from OpenStreetMap and Google, so a few may be closed. Tap a name to look it up on Google, or the rest of a spot for more.</p>
       )}
     </section>
   );
@@ -335,7 +462,7 @@ export function NewSortSelect({ sort, setSort, hasMe }: { sort: NewSort; setSort
     <label class="option new-sort">Sort
       <select value={sort} data-testid="new-sort" onChange={(e) => setSort((e.target as HTMLSelectElement).value as NewSort)}>
         <option value="distance" disabled={!hasMe}>Distance</option>
-        <option value="rating">Claude's rating</option>
+        <option value="rating">Projected rating</option>
       </select>
     </label>
   );

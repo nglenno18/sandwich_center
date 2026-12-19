@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { Pin } from '../domain/logic';
 import { homeRadiusKm, type NewPlace } from '../domain/nearby';
 import type { AreaBoundary, Bbox } from '../domain/area';
-import { watchUserMoves } from './mapMoves';
+import { keepClearOfCard, watchUserMoves } from './mapMoves';
 import type { LatLng } from '../domain/types';
 import { otherPopup } from './AreaMap';
 import { addBasemap } from './basemap';
@@ -32,6 +32,8 @@ const ME_ZOOM = 15;
 
 
 interface Props {
+  /** A place he typed in New mode: fit the map to it. */
+  goTo?: Bbox | null;
   pins: Pin[];
   selectedShop: string | null;
   onSelect: (shopId: string) => void;
@@ -54,7 +56,7 @@ interface Props {
   onUserMove?: (b: Bbox) => void;
 }
 
-export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove, goTo = null }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -127,8 +129,12 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       });
       new Locate({ position: 'topleft' }).addTo(m);
     }
+    // The map's box can change size without the window resizing (on phones it grows to meet the shop card).
+    const sized = new ResizeObserver(() => m.invalidateSize({ pan: false }));
+    sized.observe(el.current);
     map.current = m;
     return () => {
+      sized.disconnect();
       m.remove();
       map.current = null;
     };
@@ -153,7 +159,11 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       marker.bindTooltip(`${esc(shortName(p.shop.name))}${score}`, {
         permanent: true, direction: 'right', offset: [8, 0], className: `pin-label${p.wishlist ? ' pin-label-wish' : ''}`,
       });
-      marker.on('click', (e) => { L.DomEvent.stopPropagation(e); onSelect(p.shop.shop_id); });
+      marker.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        onSelect(p.shop.shop_id);
+        keepClearOfCard(m, [p.lat, p.lng]);
+      });
       marker.addTo(g);
       if (selected) marker.bringToFront();
     }
@@ -210,6 +220,12 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     fitAfterZoom(m, circleLayer.current.getBounds(), { padding: [12, 12] });
     circleLayer.current.getElement()?.classList.toggle('discover-searching', discover.searching);
   }, [circleKey]); // redraw and refit only when the circle moves, not when places change
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !goTo) return;
+    fitAfterZoom(m, L.latLngBounds([goTo.south, goTo.west], [goTo.north, goTo.east]), { padding: [8, 8] });
+  }, [goTo]);
 
   const searching = !!discover?.searching;
   useEffect(() => {

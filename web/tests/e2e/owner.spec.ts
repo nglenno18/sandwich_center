@@ -30,12 +30,17 @@ test('owner logs a new sandwich with a photo (R28)', async ({ page }) => {
     return { ok: true, email: 'owner@example.com' };
   });
   await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Log a sandwich' })).toBeVisible();
+  await expect(page.getByTestId('demo-banner')).toHaveCount(0); // the demo note is for visitors only
   await page.getByRole('link', { name: 'Log a sandwich' }).click();
   await expect(page.getByTestId('visit-form')).toBeVisible();
   await page.getByLabel('Shop', { exact: true }).selectOption('red-star');
   await page.getByLabel('Sandwich', { exact: true }).selectOption('rs-italian');
   await expect(page.getByLabel('Sandwich name')).toHaveValue('Italian');
-  await page.getByTestId('overall-9').click();
+  await page.getByTestId('overall-8').click();
+  await page.getByTestId('overall-half').click(); // 8 → 8.5
+  await expect(page.getByTestId('overall-half')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('overall-8')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('bread-5').click();
   await page.getByLabel('Price').fill('13.5');
   await page.getByLabel('Notes').fill('Crusty as ever');
@@ -49,7 +54,7 @@ test('owner logs a new sandwich with a photo (R28)', async ({ page }) => {
   const save = posts.find((p) => p.action === 'saveVisit') as { data: { shop_id: string; sandwich: Record<string, unknown>; visit: Record<string, unknown> } };
   expect(save.data.shop_id).toBe('red-star');
   expect(save.data.sandwich.sandwich_id).toBe('rs-italian');
-  expect(save.data.visit).toMatchObject({ overall: 9, bread_score: 5, price: 13.5, notes: 'Crusty as ever', photo_id: 'new-photo', score_status: 'confirmed' });
+  expect(save.data.visit).toMatchObject({ overall: 8.5, bread_score: 5, price: 13.5, notes: 'Crusty as ever', photo_id: 'new-photo', score_status: 'confirmed' });
   expect(save.data.visit.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 });
 
@@ -97,13 +102,6 @@ test('owner adds a wishlist shop (R31)', async ({ page }) => {
   await expect.poll(() => posts.find((p) => p.action === 'saveShop')).toMatchObject({ data: { name: 'Vinnie’s', status: 'wishlist', wishlist_note: 'giardiniera' } });
 });
 
-test('another Google account stays read-only (R29)', async ({ page }) => {
-  await signedIn(page, () => ({ ok: false, code: 'auth', error: 'This account is read-only' }));
-  await page.goto('/#/add');
-  await expect(page.getByText('Sign in as the owner')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Log a sandwich' })).toHaveCount(0);
-});
-
 test('owner saves a new nearby spot to want-to-try, with its area from the address lookup', async ({ page, context }) => {
   const posts: Record<string, unknown>[] = [];
   await signedIn(page, (body) => {
@@ -124,6 +122,43 @@ test('owner saves a new nearby spot to want-to-try, with its area from the addre
   // It stays in the list, now marked as a want-to-try.
   await expect(page.getByTestId('discover-saved')).toContainText('Bari Foods');
   await expect(page.getByTestId('discover-saved').getByTestId('discover-wish-tag')).toBeVisible();
+});
+
+test('owner flags a chain, which hides it at once, and reviews flags from others', async ({ page, context }) => {
+  const posts: Record<string, unknown>[] = [];
+  let approved: string[] = [];
+  await signedIn(page, (body) => {
+    posts.push(body);
+    if (body.action === 'flagChain') { approved = ['Bari Foods']; return { ok: true, status: 'approved' }; }
+    if (body.action === 'chains') return { ok: true, chains: [
+      { chain_id: 'mr submarine', name: 'Mr. Submarine', status: 'pending', flagged_by: 'friend@example.com', flagged_at: '2026-12-18' },
+      { chain_id: 'bari foods', name: 'Bari Foods', status: 'approved', flagged_by: 'owner@example.com', flagged_at: '2026-12-18' },
+    ] };
+    if (body.action === 'reviewChain') {
+      if (body.data && (body.data as { chain_id: string }).chain_id === 'bari foods') approved = [];
+      return { ok: true, status: (body.data as { approve: boolean }).approve ? 'approved' : 'rejected' };
+    }
+    return { ok: true, email: 'owner@example.com' };
+  });
+  await page.route(/action=chains$/, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, chains: approved }) }));
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
+  await page.goto('/');
+  await page.getByTestId('discover-toggle').click();
+  await page.getByTestId('discover-item').locator('.shop-row-body .muted').click();
+  await page.getByTestId('discover-details').getByTestId('flag-chain').click();
+  await expect(page.getByTestId('chain-note')).toHaveText('Bari Foods is hidden as a chain.');
+  await expect(page.getByTestId('discover-item')).toHaveCount(0);
+  expect(posts.find((p) => p.action === 'flagChain')).toMatchObject({ data: { name: 'Bari Foods' } });
+  // His review list: someone else's flag to decide on, and the chains he hides.
+  await page.getByTestId('chain-review').locator('summary').click();
+  await expect(page.getByTestId('chain-pending')).toContainText('Mr. Submarine');
+  await expect(page.getByTestId('chain-pending')).toContainText('friend@example.com');
+  await page.getByTestId('chain-approve').click();
+  await expect.poll(() => posts.find((p) => p.action === 'reviewChain')).toMatchObject({ data: { chain_id: 'mr submarine', approve: true } });
+  await expect(page.getByTestId('chain-hidden')).toHaveCount(2);
+  await page.getByTestId('chain-hidden').filter({ hasText: 'Bari Foods' }).getByTestId('chain-unhide').click();
+  await expect(page.getByTestId('discover-item')).toHaveCount(1);
 });
 
 test('owner edits sandwich details and adds a photo to a visit', async ({ page }) => {
@@ -224,48 +259,161 @@ test('owner adds a new spot to want-to-try from the Areas list', async ({ page }
   await expect.poll(() => posts.find((p) => p.action === 'saveShop')).toMatchObject({ data: { name: 'Bari Foods', status: 'wishlist' } });
 });
 
-test('owner drags a sandwich to rank it in the score list, and it saves to the Sheet', async ({ page }) => {
-  const posts: { action: string; data: { order: string[] } }[] = [];
-  await signedIn(page, (body) => {
-    posts.push(body as never);
-    return { ok: true, email: 'owner@example.com', ranked: 5 };
-  });
+type ScorePost = { action: string; data: { scores: { visit_id: string; overall: number }[]; order: string[] } };
+const ids = (page: Page) => page.getByTestId('rank-row').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rankId));
+const withScores = (scores: Record<string, number>) => ({
+  ...fixture, visits: fixture.visits.map((v) => (v.visit_id in scores ? { ...v, overall: scores[v.visit_id] } : v)),
+});
+
+test('owner drags a sandwich next to a different score and picks its new score', async ({ page }) => {
+  const posts: ScorePost[] = [];
+  await signedIn(page, (body) => { posts.push(body as never); return { ok: true, email: 'owner@example.com', saved: 1 }; });
   await page.goto('/');
-  await expect(page.getByTestId('rank-hint')).toContainText('Drag');
+  await expect(page.getByTestId('rank-hint')).toContainText('you pick its score');
   const rows = page.getByTestId('rank-row');
   await expect(rows).toHaveCount(4); // homemade ones are filtered out, but keep their place in the full order
-  const order = async () => rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rankId));
-  expect(await order()).toEqual(['rs-italian', 'jp-club', 'rs-turkey', 'pb-wreck']);
+  expect(await ids(page)).toEqual(['rs-italian', 'jp-club', 'rs-turkey', 'pb-wreck']);
 
-  // Drag the Wreck (last) up above the Club (second).
+  // Drag the Wreck (5, last) up between the Italian (9) and the Club (8).
   const handle = rows.nth(3).getByTestId('rank-handle');
   await handle.scrollIntoViewIfNeeded();
   const from = (await handle.boundingBox())!;
   const to = (await rows.nth(1).boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
+  await expect(page.locator('.rank-dragging')).toHaveCount(1);
   await page.mouse.move(from.x + from.width / 2, to.y + 10, { steps: 12 });
   await page.mouse.up();
 
-  await expect.poll(order).toEqual(['rs-italian', 'pb-wreck', 'jp-club', 'rs-turkey']);
-  await expect.poll(() => posts.find((p) => p.action === 'saveRanking')?.data.order).toEqual(['rs-italian', 'pb-wreck', 'jp-club', 'home-blt', 'rs-turkey']);
-  await expect(page.getByTestId('rank-hint')).toContainText('Your own order');
+  const ask = page.getByTestId('score-choice');
+  await expect(ask).toContainText('between a 9 and an 8');
+  await expect(ask.locator('.score-option')).toHaveText([/^9a 9, just under Red Star Italian$/, /^8\.5an 8\.5$/, /^8an 8, just over J\.P\. Graham's Club$/]);
+  await ask.getByTestId('score-option-8.5').click();
+  await expect(ask).toHaveCount(0);
+  await expect.poll(() => ids(page)).toEqual(['rs-italian', 'pb-wreck', 'jp-club', 'rs-turkey']);
+  await expect.poll(() => posts.find((p) => p.action === 'saveScores')?.data).toEqual({
+    scores: [{ visit_id: 'pb-wreck-1', overall: 8.5 }], order: ['rs-italian', 'pb-wreck', 'jp-club', 'home-blt', 'rs-turkey'],
+  });
+  await expect(rows.nth(1).locator('.score')).toHaveText('8.5');
+  await expect(rows.nth(1).getByTestId('move-badge')).toHaveText('#4 → #2 ▲2');
 
-  // The arrow keys move it too, and "Back to score order" clears the ranking.
+  // Arrow down: now between the Club (8) and the hidden homemade BLT (7). He drops it to 8, under the Club.
   await rows.nth(1).getByTestId('rank-handle').press('ArrowDown');
-  await expect.poll(order).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
-  expect(posts.at(-1)?.data.order).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'home-blt', 'rs-turkey']);
-  await page.getByTestId('rank-reset').click();
-  await expect.poll(() => posts.at(-1)?.data.order).toEqual([]);
-  await expect.poll(order).toEqual(['rs-italian', 'jp-club', 'rs-turkey', 'pb-wreck']);
+  await expect(ask).toContainText('Pick its new score');
+  await ask.getByTestId('score-option-8').click();
+  await expect.poll(() => ids(page)).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
+  await expect.poll(() => posts.at(-1)?.data.scores).toEqual([{ visit_id: 'pb-wreck-1', overall: 8 }]);
+  await expect(rows.nth(2).getByTestId('move-badge')).toHaveText('#4 → #3 ▲1');
+
+  // Back up next to the Club: "keep at 8 or bump?" Cancel leaves everything as it was.
+  const before = posts.length;
+  await rows.nth(2).getByTestId('rank-handle').press('ArrowUp');
+  await expect(ask).toContainText('Keep at 8 or bump it?');
+  await page.getByTestId('score-cancel').click();
+  await expect(ask).toHaveCount(0);
+  expect(await ids(page)).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
+  expect(posts.length).toBe(before);
 });
 
-test('the ranking stays on this device when the Sheet cannot take it yet', async ({ page }) => {
-  await signedIn(page, (body) => (body.action === 'saveRanking' ? { ok: false, error: 'unknown action: saveRanking' } : { ok: true, email: 'owner@example.com' }));
+test('inside one score, dragging just reorders', async ({ page }) => {
+  const posts: ScorePost[] = [];
+  await signedIn(page, (body) => { posts.push(body as never); return { ok: true, email: 'owner@example.com' }; },
+    withScores({ 'jp-club-2': 9, 'rs-turkey-1': 9 }));
+  await page.goto('/');
+  await expect.poll(() => ids(page)).toEqual(['jp-club', 'rs-italian', 'rs-turkey', 'pb-wreck']);
+  await page.getByTestId('rank-row').nth(0).getByTestId('rank-handle').press('ArrowDown');
+  await expect.poll(() => ids(page)).toEqual(['rs-italian', 'jp-club', 'rs-turkey', 'pb-wreck']);
+  await expect(page.getByTestId('score-choice')).toHaveCount(0);
+  await expect.poll(() => posts.find((p) => p.action === 'saveScores')?.data).toEqual({
+    scores: [], order: ['rs-italian', 'jp-club', 'rs-turkey', 'home-blt', 'pb-wreck'],
+  });
+});
+
+test('a new score and order stay on this device when the Sheet cannot take them yet', async ({ page }) => {
+  await signedIn(page, (body) => (body.action === 'saveScores' ? { ok: false, error: 'unknown action: saveScores' } : { ok: true, email: 'owner@example.com' }));
   await page.goto('/');
   const rows = page.getByTestId('rank-row');
   await rows.nth(3).getByTestId('rank-handle').press('ArrowUp');
+  await page.getByTestId('score-option-6.5').click();
   await expect(page.getByRole('status')).toContainText('this device only');
+  await expect(page.getByTestId('move-badge')).toHaveText('#4 → #3 ▲1');
   await page.reload();
-  await expect.poll(() => rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rankId))).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
+  await expect(rows).toHaveCount(4);
+  await expect(page.getByTestId('move-badge')).toHaveCount(0);
+  await expect.poll(() => ids(page)).toEqual(['rs-italian', 'jp-club', 'pb-wreck', 'rs-turkey']);
+  await expect(rows.nth(2).locator('.score')).toHaveText('6.5');
+});
+
+test('in-between scores from before move to half points once, keeping the order', async ({ page }) => {
+  const posts: ScorePost[] = [];
+  await signedIn(page, (body) => { posts.push(body as never); return { ok: true, email: 'owner@example.com' }; },
+    withScores({ 'pb-wreck-1': 8.4, 'rs-turkey-1': 8.05 }));
+  await page.goto('/');
+  await expect.poll(() => posts.filter((p) => p.action === 'saveScores').map((p) => p.data)).toEqual([{
+    scores: [{ visit_id: 'rs-turkey-1', overall: 8 }, { visit_id: 'pb-wreck-1', overall: 8.5 }].sort((a, b) => (a.visit_id < b.visit_id ? -1 : 1)),
+    order: ['rs-italian', 'pb-wreck', 'rs-turkey', 'jp-club', 'home-blt'],
+  }].map((d) => ({ ...d, scores: expect.arrayContaining(d.scores) })));
+  await expect.poll(() => ids(page)).toEqual(['rs-italian', 'pb-wreck', 'rs-turkey', 'jp-club']);
+  await expect(page.getByTestId('rank-row').nth(1).locator('.score')).toHaveText('8.5');
+});
+
+test('anyone else who signs in gets their own empty log (R29: never the owner\'s), kept apart from the owner\'s', async ({ page }) => {
+  const FRIEND = `h.${b64({ email: 'friend@example.com', exp: Math.floor(Date.now() / 1000) + 3600 })}.s`;
+  await mockApi(page);
+  // The owner's Apps Script says this account isn't the owner.
+  await page.route(`${API}**`, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(route.request().method() === 'POST'
+    ? { ok: false, code: 'auth', error: 'This account is read-only' } : { ok: true, ...fixture }) }));
+  const asked: string[] = [];
+  let mine = { shops: [], sandwiches: [], visits: [], lists: { bread: ['Sourdough'], meat: ['Ham'] } } as Record<string, unknown>;
+  await page.route('**/api', (route) => {
+    const body = JSON.parse(route.request().postData() ?? '{}');
+    asked.push(`${body.action}:${body.idToken === FRIEND}`);
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...mine }) });
+  });
+  await page.addInitScript((tok) => {
+    localStorage.setItem('sandwich-log:auth:v1', JSON.stringify({ token: tok, email: 'friend@example.com', exp: Math.floor(Date.now() / 1000) + 3600 }));
+  }, FRIEND);
+  await page.goto('/');
+  await expect(page.getByTestId('empty-log')).toContainText('Your sandwich center is empty');
+  await expect(page.getByTestId('card')).toHaveCount(0);
+  await expect(page.getByTestId('demo-banner')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Log a sandwich' })).toBeVisible();
+  expect(asked).toContain('all:true');
+
+  // Their own sandwiches come back from their log, photos and all.
+  const { fixture: f } = await import('../../src/domain/fixtures');
+  mine = { ...f, visits: f.visits.map((v) => ({ ...v, photo_id: 'cf-abc' })) };
+  await page.reload();
+  await expect(page.getByTestId('card').first()).toBeVisible();
+  await expect(page.getByTestId('empty-log')).toHaveCount(0);
+  await expect(page.locator('img[src^="/api/photo/cf-abc"]').first()).toBeAttached();
+});
+
+test("someone else's chain flag hides the shop for them and waits for the owner", async ({ page, context }) => {
+  const FRIEND = `h.${b64({ email: 'friend@example.com', exp: Math.floor(Date.now() / 1000) + 3600 })}.s`;
+  await mockApi(page);
+  const flags: unknown[] = [];
+  await page.route(`${API}**`, (route) => {
+    const req = route.request();
+    if (req.method() !== 'POST') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, ...fixture }) });
+    const body = JSON.parse(req.postData() ?? '{}');
+    if (body.action === 'flagChain') { flags.push(body); return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, status: 'pending' }) }); }
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: false, code: 'auth', error: 'This account is read-only' }) });
+  });
+  await page.route('**/api', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, shops: [], sandwiches: [], visits: [], lists: { bread: [], meat: [] } }) }));
+  await page.addInitScript((tok) => {
+    localStorage.setItem('sandwich-log:auth:v1', JSON.stringify({ token: tok, email: 'friend@example.com', exp: Math.floor(Date.now() / 1000) + 3600 }));
+  }, FRIEND);
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
+  await page.goto('/');
+  await expect(page.getByTestId('empty-log')).toBeVisible();
+  await page.getByTestId('discover-toggle').click();
+  const bari = page.getByTestId('discover-item').filter({ hasText: 'Bari Foods' });
+  await bari.locator('.shop-row-body .muted').click();
+  await page.getByTestId('discover-details').getByTestId('flag-chain').click();
+  await expect(page.getByTestId('chain-note')).toHaveText("Bari Foods is hidden for you. The app's owner will review your flag.");
+  await expect(bari).toHaveCount(0);
+  expect(flags).toMatchObject([{ idToken: FRIEND, action: 'flagChain', data: { name: 'Bari Foods' } }]);
+  await expect(page.getByTestId('chain-review')).toHaveCount(0); // reviewing is the owner's
 });

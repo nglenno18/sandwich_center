@@ -19,7 +19,7 @@ export function GoogleButton({ auth, onDone }: { auth: Auth; onDone?: () => void
 
 /** Shown where an edit button would be when nobody is signed in. */
 export function SignInToEdit({ auth }: { auth: Auth }) {
-  if (auth.status === 'owner' || auth.status === 'read-only' || !CLIENT_ID) return null;
+  if (auth.status === 'owner' || auth.status === 'member' || !CLIENT_ID) return null;
   if (auth.status === 'checking') return <p class="muted small">Checking sign-in…</p>;
   return (
     <div class="sign-in-edit" data-testid="sign-in-to-edit">

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Group } from '../domain/logic';
 import { shopDistance } from '../domain/logic';
 import type { LatLng, SandwichView } from '../domain/types';
 import { formatDate, formatKm, photoUrl } from './format';
 import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
+import { saveNavContext } from '../data/navContext';
 
 export function Card({ v, me, highlighted }: { v: SandwichView; me: LatLng | null; highlighted: boolean }) {
   const s = v.sandwich;
@@ -36,9 +37,9 @@ export function Card({ v, me, highlighted }: { v: SandwichView; me: LatLng | nul
 export interface Reorder {
   /** He dropped `id` just before `beforeId`, or after `afterId` at the end of the list. */
   onMove: (id: string, target: { beforeId?: string; afterId?: string }) => void;
-  onReset: () => void;
-  ranked: boolean;
   note: string;
+  /** Cards moved this session: list position before and after (1 = top). */
+  moves: Map<string, { from: number; to: number }>;
 }
 
 interface Drag { id: string; pointer: number; startY: number; dy: number; target: number }
@@ -52,6 +53,15 @@ function scroller(el: Element): Element {
     if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
   }
   return document.scrollingElement ?? document.documentElement;
+}
+
+function MoveBadge({ from, to }: { from: number; to: number }) {
+  const up = from > to;
+  return (
+    <span class={`move-badge ${up ? 'move-up' : 'move-down'}`} data-testid="move-badge" title={`Was #${from}, now #${to}`}>
+      #{from} → #{to} <strong>{up ? '▲' : '▼'}{Math.abs(from - to)}</strong>
+    </span>
+  );
 }
 
 /** The score list, which he can put in his own order by dragging each card's handle (owner, score sort only). */
@@ -74,7 +84,8 @@ function RankList({ items, me, selectedShop, reorder }: { items: SandwichView[];
     return i;
   };
 
-  useEffect(() => {
+  // Layout effect: the listeners must be on before the next pointer event, or a quick flick could be missed.
+  useLayoutEffect(() => {
     if (!drag) return;
     let raf = 0;
     let lastY = drag.startY;
@@ -138,8 +149,7 @@ function RankList({ items, me, selectedShop, reorder }: { items: SandwichView[];
   return (
     <div class={`cards rank-list${drag ? ' rank-dragging' : ''}`} ref={list}>
       <p class="rank-hint" data-testid="rank-hint">
-        {reorder.ranked ? 'Your own order. ' : ''}Drag <span aria-hidden="true">⠿</span> to rank them.
-        {reorder.ranked && <> <button type="button" class="link" onClick={reorder.onReset} data-testid="rank-reset">Back to score order</button></>}
+        Drag <span aria-hidden="true">⠿</span> to rank them. Next to a different score, you pick its score.
       </p>
       {reorder.note && <p class="rank-note" role="status">{reorder.note}</p>}
       {items.map((v, i) => {
@@ -153,6 +163,7 @@ function RankList({ items, me, selectedShop, reorder }: { items: SandwichView[];
               onPointerDown={(e) => start(e as unknown as PointerEvent, id)} onKeyDown={(e) => nudge(e as unknown as KeyboardEvent, i)}
               data-testid="rank-handle">⠿</button>
             <Card v={v} me={me} highlighted={v.shop?.shop_id === selectedShop} />
+            {reorder.moves.has(id) && <MoveBadge {...reorder.moves.get(id)!} />}
           </div>
         );
       })}
@@ -160,13 +171,24 @@ function RankList({ items, me, selectedShop, reorder }: { items: SandwichView[];
   );
 }
 
-export function CardList({ groups, me, selectedShop, reorder }: {
-  groups: Group[]; me: LatLng | null; selectedShop: string | null; reorder?: Reorder;
+/** `context`: what this list is ("Your ranking", a shop's name), shown on the sandwich page with ← → to step through it. */
+export function CardList({ groups, me, selectedShop, reorder, context = 'This list' }: {
+  groups: Group[]; me: LatLng | null; selectedShop: string | null; reorder?: Reorder; context?: string;
 }) {
   if (!groups.length || groups.every((g) => !g.items.length)) {
     return <p class="empty">No sandwiches match these filters.</p>;
   }
-  if (reorder && groups.length === 1) return <RankList items={groups[0].items} me={me} selectedShop={selectedShop} reorder={reorder} />;
+  // Opening a sandwich remembers this list, in the order shown, for the arrows on its page.
+  const remember = (e: MouseEvent) => {
+    if (!(e.target as Element).closest?.('a.card')) return;
+    saveNavContext({ label: context, back: location.hash || '#/', ids: groups.flatMap((g) => g.items.map((v) => v.sandwich.sandwich_id)) });
+  };
+  return <div class="card-list-wrap" onClickCapture={remember}>{reorder && groups.length === 1
+    ? <RankList items={groups[0].items} me={me} selectedShop={selectedShop} reorder={reorder} />
+    : <PlainList groups={groups} me={me} selectedShop={selectedShop} />}</div>;
+}
+
+function PlainList({ groups, me, selectedShop }: { groups: Group[]; me: LatLng | null; selectedShop: string | null }) {
   return (
     <div class="cards">
       {groups.map((g) => (

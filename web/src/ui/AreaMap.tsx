@@ -4,10 +4,11 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { AreaBoundary, Bbox, OtherShop } from '../domain/area';
 import type { Pin } from '../domain/logic';
 import { addBasemap } from './basemap';
-import { watchUserMoves } from './mapMoves';
-import { pinColor, WISH_EDGE, WISH_YELLOW } from './format';
+import { keepClearOfCard, watchUserMoves } from './mapMoves';
+import { googleMapsUrl, googleSearchUrl, pinColor, WISH_EDGE, WISH_YELLOW } from './format';
 
-export const OTHER_COLOR = '#9e9e9e';
+/** Places not on his lists: the same dark ✦ marker as the home map's New mode, so they stand out from his green and yellow pins. */
+export const OTHER_COLOR = '#1a1a1a';
 
 interface Props {
   boundary: AreaBoundary | null;
@@ -19,16 +20,19 @@ interface Props {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export function otherPopup(o: OtherShop): string {
-  const osm = `https://www.openstreetmap.org/${o.id}`;
-  const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${o.name} ${o.address}`.trim())}%20${o.lat},${o.lng}`;
-  const site = /^https?:\/\//.test(o.website) ? `<a href="${esc(o.website)}" target="_blank" rel="noopener">Website</a> · ` : '';
-  return `<strong>${esc(o.name)}</strong><br><span class="muted">${esc(o.kind)}${o.address ? ` · ${esc(o.address)}` : ''}</span>`
-    + `<br><span class="muted">Not on your lists yet</span><br>${site}<a href="${gmaps}" target="_blank" rel="noopener">Google Maps</a> · `
-    + `<a href="${osm}" target="_blank" rel="noopener">OpenStreetMap</a>`;
+  const site = /^https?:\/\//.test(o.website) ? `<a href="${esc(o.website)}" target="_blank" rel="noopener">Website</a>` : '';
+  const osm = o.source === 'google' ? '' : `<a href="https://www.openstreetmap.org/${esc(o.id)}" target="_blank" rel="noopener">OpenStreetMap</a>`;
+  const links = [site, osm].filter(Boolean).join(' · ');
+  const address = o.address ? ` · <a href="${esc(googleMapsUrl(o))}" target="_blank" rel="noopener">${esc(o.address)}</a>` : '';
+  return `<strong><a class="place-name" href="${esc(googleSearchUrl(o))}" target="_blank" rel="noopener" data-testid="popup-google">${esc(o.name)}</a></strong>`
+    + `<br><span class="muted">${esc(o.kind)}${address}</span>`
+    + `<br><span class="muted">Not on your lists yet</span>${links ? `<br>${links}` : ''}`;
 }
 
-/** One area shaded, with his shops as score-colored pins and other sandwich places as small slate dots. */
-export function AreaMap({ boundary, pins, others, onSelect, onUserMove }: Props & { onUserMove?: (b: Bbox) => void }) {
+/** One area shaded, with his shops as score-colored pins and other sandwich places as dark ✦ markers on top. */
+export function AreaMap({ boundary, pins, others, onSelect, onUserMove, focusOther = null, loading = false }: Props & { onUserMove?: (b: Bbox) => void; focusOther?: { id: string } | null; loading?: boolean }) {
+  const outline = useRef<L.GeoJSON | null>(null);
+  const otherMarkers = useRef(new Map<string, L.Marker>());
   const userMoveRef = useRef(onUserMove);
   userMoveRef.current = onUserMove;
   const el = useRef<HTMLDivElement>(null);
@@ -66,6 +70,7 @@ export function AreaMap({ boundary, pins, others, onSelect, onUserMove }: Props 
       },
       interactive: false,
     }).addTo(g);
+    outline.current = layer;
     m.fitBounds(layer.getBounds(), { padding: [24, 24], maxZoom: 15, animate: false });
   }, [boundary, pins]);
 
@@ -86,7 +91,7 @@ export function AreaMap({ boundary, pins, others, onSelect, onUserMove }: Props 
         ? `${p.shop.name} · want to try`
         : `${p.shop.name} · ${p.bestScore != null ? `best ${p.bestScore}/10` : 'unscored'} · ${p.count} sandwich${p.count === 1 ? '' : 'es'}`;
       marker.bindTooltip(label, { direction: 'top', offset: [0, -6] });
-      marker.on('click', (e) => { L.DomEvent.stopPropagation(e); onSelect(p.shop.shop_id); });
+      marker.on('click', (e) => { L.DomEvent.stopPropagation(e); onSelect(p.shop.shop_id); if (map.current) keepClearOfCard(map.current, [p.lat, p.lng]); });
       marker.addTo(g);
     }
   }, [pins, onSelect]);
@@ -95,13 +100,33 @@ export function AreaMap({ boundary, pins, others, onSelect, onUserMove }: Props 
     const g = rest.current;
     if (!g) return;
     g.clearLayers();
+    otherMarkers.current.clear();
     for (const o of others) {
-      L.circleMarker([o.lat, o.lng], { radius: 5, color: '#fff', weight: 1.5, fillColor: OTHER_COLOR, fillOpacity: 0.95, className: 'pin pin-other' })
+      // A marker, not a circle, so it sits above his pins instead of hiding under them.
+      const marker = L.marker([o.lat, o.lng], {
+        icon: L.divIcon({ className: 'new-pin pin-other', html: '<span>✦</span>', iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12], tooltipAnchor: [0, -12] }),
+        keyboard: false,
+      })
         .bindTooltip(o.name, { direction: 'top', offset: [0, -4] })
         .bindPopup(otherPopup(o))
         .addTo(g);
+      otherMarkers.current.set(o.id, marker);
     }
   }, [others]);
+
+  // The outline pulses while shops are still loading, like the search circle on the home map.
+  useEffect(() => {
+    outline.current?.eachLayer((l) => (l as L.Path).getElement?.()?.classList.toggle('discover-searching', loading));
+  }, [loading, boundary]);
+
+  // A shop picked from the list under the map: center on it and open its popup.
+  useEffect(() => {
+    const m = map.current;
+    const marker = focusOther ? otherMarkers.current.get(focusOther.id) : undefined;
+    if (!m || !marker) return;
+    m.setView(marker.getLatLng(), Math.max(m.getZoom(), 15), { animate: false });
+    marker.openPopup();
+  }, [focusOther, others]);
 
   return <div ref={el} class="map" role="region" aria-label="Map of the area" data-testid="area-map" />;
 }

@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { API_URL, loadDataset, type Cached } from './data/api';
-import { useAuth } from './data/auth';
+import { API_URL, loadDataset, MEMBER_API, memberCacheKey, parseDataset, type Cached } from './data/api';
+import { lastRole, useAuth } from './data/auth';
 import { resizePhoto } from './data/photo';
 import { postWrite, WriteError } from './data/write';
-import type { GeocodeResult, SaveVisitResult, ShopInput, WriteRequest } from './domain/api-types';
+import { hideChainLocally, refreshChains, unhideChainLocally } from './data/chains';
+import type { ChainFlag, GeocodeResult, SaveVisitResult, ShopInput, WriteRequest } from './domain/api-types';
 import {
   applyFilters, buildViews, emptyFilters, groupViews, mapPins, sortViews, type Filters, type GroupBy, type SortBy,
 } from './domain/logic';
 import type { LatLng } from './domain/types';
-import { moveTo, rankMap } from './domain/rank';
-import { readLocalOrder, writeLocalOrder } from './data/ranking';
+import { moveTo, rankedOrder, rankMap } from './domain/rank';
+import { dropChoice, snapToHalves, toVisitScores, withScores, type DropChoice } from './domain/rescore';
+import { ScoreChoice } from './ui/ScoreChoice';
+import { readLocalOrder, readPendingScores, writeLocalOrder, writePendingScores } from './data/ranking';
 import { CardList } from './ui/CardList';
 import { Detail } from './ui/Detail';
 import { DrillPage } from './ui/Drill';
@@ -20,12 +23,16 @@ import { AccountMenu } from './ui/AccountMenu';
 import { Review } from './ui/Review';
 import { SandwichForm } from './ui/SandwichForm';
 import { GoogleButton } from './ui/SignIn';
+import { DemoBanner } from './ui/DemoBanner';
+import { Welcome } from './ui/Welcome';
+import { ListPeek } from './ui/ListPeek';
+import { findPlace, findShopsByName } from './data/osm';
 import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
 import { MapModes, type MapMode } from './ui/MapModes';
 import { Stats } from './ui/Stats';
 import { VisitForm, type Writer } from './ui/VisitForm';
-import { Wishlist } from './ui/Wishlist';
+import { AddShop } from './ui/Wishlist';
 import { WishShopList } from './ui/ShopList';
 import { AreaContents, AreaPills } from './ui/AreaPanel';
 import { useArea } from './ui/Drill';
@@ -33,7 +40,7 @@ import { areaList, type AreaSort } from './domain/areaList';
 import { otherShopsInArea, pointInArea, type Bbox } from './domain/area';
 import { distanceKm } from './domain/logic';
 import { AreaMapStatus, DiscoverMapStatus, DiscoverPanel, pickDiscover, useDiscover, wishlistShop } from './ui/Discover';
-import { boxCenter, MI_TO_KM, snapCenter, wishlistInBox, wishlistNear, type NewPlace, type RadiusMi } from './domain/nearby';
+import { boxCenter, MI_TO_KM, namedPlaces, snapCenter, wishlistInBox, wishlistNear, type NewPlace, type RadiusMi } from './domain/nearby';
 
 const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
@@ -53,15 +60,46 @@ export function App() {
   // "Search this area": the last map view he panned or zoomed to, and the one he asked to search.
   const [viewBox, setViewBox] = useState<Bbox | null>(null);
   const [searchBox, setSearchBox] = useState<Bbox | null>(null);
+  /** A place he typed in New mode: the map flies there, and the label names it in the list's status. */
+  const [goTo, setGoTo] = useState<{ name: string; box: Bbox } | null>(null);
+  /** Shops he looked up by name in New mode. */
+  const [named, setNamed] = useState<{ q: string; places: NewPlace[] } | null>(null);
   const [miles, setMiles] = useState<RadiusMi>(1);
   const [focusPlace, setFocusPlace] = useState<string | null>(null);
   const auth = useAuth();
-  const canEdit = auth.status === 'owner';
+  // Signed out (or the owner): the owner's log from his Google Sheet. Anyone else signed in: their own log.
+  const member = auth.status === 'member';
+  const canEdit = auth.status === 'owner' || member;
+  const apiUrl = member ? MEMBER_API : API_URL;
+  const memberToken = member ? auth.session?.token ?? '' : '';
+  const memberEmail = member ? auth.session?.email ?? '' : '';
+  // Still checking a member's sign-in: wait rather than flash the owner's sandwiches.
+  const waiting = auth.status === 'checking' && lastRole() === 'member';
+  const { expire } = auth;
 
   const reload = useCallback(() => {
-    loadDataset((c) => { setData(c); setError(null); }, (e) => setError(e.message));
-  }, []);
-  useEffect(reload, [reload]);
+    if (waiting) return;
+    const done = (c: Cached) => { setData(c); setError(null); };
+    if (!memberToken) { loadDataset(done, (e) => setError(e.message)); return; }
+    loadDataset(done, (e) => setError(e.message), {
+      cacheKey: memberCacheKey(memberEmail),
+      fetchFresh: async () => {
+        try {
+          return parseDataset(await postWrite({ action: 'all' } as unknown as WriteRequest, memberToken, MEMBER_API));
+        } catch (e) {
+          if (e instanceof WriteError && e.code === 'auth') expire();
+          throw e;
+        }
+      },
+    });
+  }, [waiting, memberToken, memberEmail, expire]);
+  // Whose log is showing changed (signed in or out): start from that log, not the last one.
+  const whose = waiting ? 'wait' : memberEmail || 'owner';
+  const shownFor = useRef(whose);
+  useEffect(() => {
+    if (shownFor.current !== whose) { shownFor.current = whose; setData(null); }
+    reload();
+  }, [reload, whose]);
 
   /** Get the current position; the map zooms to it. "Near me" also sorts the list by distance. */
   const locate = useCallback((sortByDistance: boolean) => {
@@ -91,12 +129,40 @@ export function App() {
   const write = useCallback(async <T,>(req: WriteRequest): Promise<T> => {
     if (!auth.session) throw new WriteError('Sign in first', 'auth');
     try {
-      return await postWrite<T>(req, auth.session.token, API_URL);
+      return await postWrite<T>(req, auth.session.token, apiUrl);
     } catch (e) {
       if (e instanceof WriteError && e.code === 'auth') auth.expire();
       throw e;
     }
+  }, [auth, apiUrl]);
+
+  // Chain flags live in the owner's Sheet for everyone, so they go to the Apps Script whoever is signed in.
+  useEffect(() => { void refreshChains(); }, []);
+  const chainWrite = useCallback(async <T,>(req: WriteRequest): Promise<T> => {
+    if (!auth.session) throw new WriteError('Sign in with Google first', 'auth');
+    return postWrite<T>(req, auth.session.token, API_URL);
   }, [auth]);
+  const flagChain = useCallback(async (name: string): Promise<ChainFlag['status']> => {
+    hideChainLocally(name);
+    try {
+      const { status } = await chainWrite<{ status: ChainFlag['status'] }>({ action: 'flagChain', data: { name } });
+      if (status === 'approved') await refreshChains();
+      if (status === 'rejected') unhideChainLocally(name);
+      return status;
+    } catch (e) {
+      unhideChainLocally(name);
+      throw e;
+    }
+  }, [chainWrite]);
+  const loadChainFlags = useCallback(async () => (await chainWrite<{ chains: ChainFlag[] }>({ action: 'chains' })).chains, [chainWrite]);
+  const reviewChain = useCallback(async (f: ChainFlag, approve: boolean) => {
+    await chainWrite({ action: 'reviewChain', data: { chain_id: f.chain_id, approve } });
+    if (!approve) unhideChainLocally(f.name);
+    await refreshChains();
+  }, [chainWrite]);
+  const chainProps = canEdit && API_URL
+    ? { onFlagChain: flagChain, chainReview: auth.status === 'owner' ? { load: loadChainFlags, review: reviewChain } : undefined }
+    : {};
 
   const writer: Writer = useMemo(() => ({
     saveVisit: (data) => write<SaveVisitResult>({ action: 'saveVisit', data }),
@@ -116,45 +182,101 @@ export function App() {
 
   const views = useMemo(() => (data ? buildViews(data.data) : []), [data]);
   const filtered = useMemo(() => applyFilters(views, filters), [views, filters]);
-  // His own order for the score sort, set by dragging. Kept on this device until the Sheet has it.
+  // Scores are half points; dragging within a score just reorders (his order is kept as each sandwich's rank),
+  // and landing next to a different score asks which score it gets. Anything not yet in the Sheet is kept on this
+  // device: new scores (visit id → score) and the order.
+  const [pending, setPending] = useState<Record<string, number>>(() => readPendingScores());
   const [localOrder, setLocalOrder] = useState<string[] | null>(() => readLocalOrder());
   const [rankNote, setRankNote] = useState('');
+  const pendingAtStart = useRef(Object.keys(pending).length || localOrder ? { scores: pending, order: localOrder } : null);
+  /** Cards he dragged this session: where each was and where it is now (gone on refresh). */
+  const [moves, setMoves] = useState<Map<string, { from: number; to: number }>>(new Map());
+  /** A drop that needs his answer: which score it should have. */
+  const [asking, setAsking] = useState<{ id: string; name: string; order: string[]; choice: DropChoice; from: number; to: number } | null>(null);
   const rank = useMemo(() => rankMap(views, localOrder), [views, localOrder]);
-  const fullOrder = useMemo(() => sortViews(views, 'score', null, rank).map((v) => v.sandwich.sandwich_id), [views, rank]);
-  const saveOrder = useCallback(async (order: string[]) => {
+  const scoredViews = useMemo(() => withScores(views, pending), [views, pending]);
+  const filteredScored = useMemo(() => withScores(filtered, pending), [filtered, pending]);
+  /** Each scored sandwich's place in his overall ranking (1 = best), shown on the map's shop cards. */
+  const overallRank = useMemo(() => new Map(sortViews(scoredViews, 'score', null, rank)
+    .filter((v) => v.score != null).map((v, i) => [v.sandwich.sandwich_id, i + 1] as const)), [scoredViews, rank]);
+  const saveScores = useCallback(async (scores: Record<string, number>, order: string[]) => {
+    pendingAtStart.current = null;
+    setPending((p) => { const n = { ...p, ...scores }; writePendingScores(n); return n; });
     setLocalOrder(order);
     writeLocalOrder(order);
     setRankNote('');
     try {
-      await write({ action: 'saveRanking', data: { order } });
+      await write({ action: 'saveScores', data: { scores: Object.entries(scores).map(([visit_id, overall]) => ({ visit_id, overall })), order } });
       reload();
     } catch (e) {
       const msg = (e as Error).message;
-      setRankNote(/unknown action/i.test(msg)
+      setRankNote(/unknown action|order/i.test(msg)
         ? 'Saved on this device only for now: your Sheet needs the Apps Script update to keep it.'
-        : `Couldn't save your order to the Sheet (${msg}). It's kept on this device and will save next time.`);
+        : `Couldn't save to the Sheet (${msg}). It's kept on this device and will save next time.`);
     }
   }, [write, reload]);
-  // Once the Sheet has the same order, drop the copy on this device.
+  // Once the Sheet has a score or the order, drop the copy on this device.
   useEffect(() => {
-    if (!localOrder || !data) return;
-    const sheet = [...rankMap(views, null).entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
-    if (sheet.join() === localOrder.join()) { setLocalOrder(null); writeLocalOrder(null); }
-  }, [views, localOrder, data]);
-  // An order left on this device from an earlier save that didn't reach the Sheet: try once more.
-  const retried = useRef(false);
+    if (!data) return;
+    if (Object.keys(pending).length) {
+      const inSheet = new Map(data.data.visits.map((v) => [v.visit_id, v.overall]));
+      const left = Object.fromEntries(Object.entries(pending).filter(([id, s]) => inSheet.has(id) && inSheet.get(id) !== s));
+      if (Object.keys(left).length !== Object.keys(pending).length) { setPending(left); writePendingScores(left); }
+    }
+    if (localOrder) {
+      const sheet = [...rankMap(views, null).entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+      if (sheet.join() === localOrder.join()) { setLocalOrder(null); writeLocalOrder(null); }
+    }
+  }, [data, views, pending, localOrder]);
+  // Left on this device by an earlier visit that didn't reach the Sheet: try once more.
   useEffect(() => {
-    if (retried.current || !localOrder || !canEdit || !data) return;
-    retried.current = true;
-    void saveOrder(localOrder);
-  }, [localOrder, canEdit, data, saveOrder]);
+    const p = pendingAtStart.current;
+    if (!p || !canEdit || !data) return;
+    pendingAtStart.current = null;
+    void saveScores(p.scores, p.order ?? sortViews(scoredViews, 'score', null, rank).map((v) => v.sandwich.sandwich_id));
+  }, [canEdit, data, saveScores, scoredViews, rank]);
+  // Scores from before half points (like 8.4), or an old hand ranking: snap them to half points once, keeping the
+  // order he sees.
+  const snapped = useRef(false);
+  useEffect(() => {
+    if (snapped.current || !canEdit || !data || pendingAtStart.current) return;
+    snapped.current = true;
+    const legacy = rankedOrder(scoredViews, rank);
+    const snap = snapToHalves(legacy);
+    const order = legacy.map((v) => v.sandwich.sandwich_id);
+    const now = sortViews(scoredViews, 'score', null, rank).map((v) => v.sandwich.sandwich_id);
+    if (!snap.size && order.join() === now.join()) return;
+    void saveScores(toVisitScores(legacy, snap), order);
+  }, [canEdit, data, scoredViews, rank, saveScores]);
+  const sorted = useMemo(() => sortViews(filteredScored, sortBy, me, rank), [filteredScored, sortBy, me, rank]);
+  const place = (id: string, order: string[], score: number | null, from: number, to: number) => {
+    const v = scoredViews.find((x) => x.sandwich.sandwich_id === id)!;
+    const scores = score != null && score !== v.score ? toVisitScores([v], new Map([[id, score]])) : {};
+    setMoves((m) => { const n = new Map(m); if (from === to) n.delete(id); else n.set(id, { from, to }); return n; });
+    void saveScores(scores, order);
+  };
   const reorder = canEdit && sortBy === 'score' && groupBy === 'none' ? {
-    onMove: (id: string, target: { beforeId?: string; afterId?: string }) => void saveOrder(moveTo(fullOrder, id, target)),
-    onReset: () => void saveOrder([]),
-    ranked: rank.size > 0,
+    onMove: (id: string, target: { beforeId?: string; afterId?: string }) => {
+      const full = sortViews(scoredViews, 'score', null, rank);
+      const byId = new Map(full.map((v) => [v.sandwich.sandwich_id, v]));
+      const order = moveTo(full.map((v) => v.sandwich.sandwich_id), id, target);
+      if (order.join() === full.map((v) => v.sandwich.sandwich_id).join()) return;
+      // Positions as he sees them in this list, for the before/after marker.
+      const shown = new Set(sorted.map((v) => v.sandwich.sandwich_id));
+      const to = order.filter((x) => shown.has(x)).indexOf(id) + 1;
+      const from = moves.get(id)?.from ?? sorted.findIndex((v) => v.sandwich.sandwich_id === id) + 1;
+      const choice = dropChoice(order.map((x) => byId.get(x)!), id);
+      if (!choice) { place(id, order, null, from, to); return; }
+      const v = byId.get(id)!;
+      setAsking({ id, name: `${v.shop?.name ?? 'Homemade'} ${v.sandwich.name}`, order, choice, from, to });
+    },
+    moves,
     note: rankNote,
   } : undefined;
-  const sorted = useMemo(() => sortViews(filtered, sortBy, me, rank), [filtered, sortBy, me, rank]);
+  const scorePrompt = asking && (
+    <ScoreChoice name={asking.name} choice={asking.choice} onCancel={() => setAsking(null)}
+      onPick={(s) => { place(asking.id, asking.order, s, asking.from, asking.to); setAsking(null); }} />
+  );
   const groups = useMemo(() => groupViews(sorted, groupBy), [sorted, groupBy]);
   const discover = useDiscover(discoverOn || (mapMode === 'area' && !!searchBox), me, miles, data?.data.shops ?? [], searchBox);
   const discoverPlaces = discover.places;
@@ -203,19 +325,55 @@ export function App() {
     setFocusPlace(null);
     setViewBox(null);
     setSearchBox(null);
+    setGoTo(null);
+    setNamed(null);
     setMapMode(m);
   }, [me, locateOnMap]);
   const closeDiscover = useCallback(() => changeMode('all'), [changeMode]);
+  const findByName = useCallback(async (q: string) => {
+    const at = me ?? (viewBox ? boxCenter(viewBox) : searchBox ? boxCenter(searchBox) : { lat: 41.88, lng: -87.65 });
+    const places = namedPlaces(await findShopsByName(q, at), at, data?.data.shops ?? []);
+    setNamed({ q, places });
+    setFocusPlace(places[0]?.id ?? null);
+    if (places.length) {
+      const near = places.slice(0, 5);
+      const pad = 0.004;
+      setGoTo({ name: q, box: {
+        south: Math.min(...near.map((p) => p.lat)) - pad, north: Math.max(...near.map((p) => p.lat)) + pad,
+        west: Math.min(...near.map((p) => p.lng)) - pad, east: Math.max(...near.map((p) => p.lng)) + pad,
+      } });
+    }
+    return places.length;
+  }, [me, viewBox, searchBox, data]);
+  const goToPlace = useCallback(async (q: string) => {
+    const found = await findPlace(q);
+    if (!found) return false;
+    setFocusPlace(null);
+    setViewBox(null);
+    setGoTo(found);
+    setSearchBox(found.box);
+    return true;
+  }, []);
+  // The Want to try tab is gone (the map has a Want to try mode); old links land there.
+  useEffect(() => {
+    if (route.name !== 'wishlist') return;
+    changeMode('wish');
+    location.replace('#/');
+  }, [route.name, changeMode]);
+  // Shops he looked up by name show on the map with the area's new spots.
+  const newOnMap = useMemo(() => (named?.places.length
+    ? [...named.places, ...discover.places.filter((p) => !named.places.some((n) => n.id === p.id))] : discover.places), [named, discover.places]);
   const discoverMap = useMemo(
-    () => (discoverOn && searchBox ? { center: boxCenter(searchBox), km: 0, places: discover.places, searching: discoverBusy }
-      : discoverOn && me ? { center: snapCenter(me), km: miles * MI_TO_KM, places: discover.places, searching: discoverBusy }
+    () => (discoverOn && searchBox ? { center: boxCenter(searchBox), km: 0, places: newOnMap, searching: discoverBusy }
+      : discoverOn && me ? { center: snapCenter(me), km: miles * MI_TO_KM, places: newOnMap, searching: discoverBusy }
+      : discoverOn && named?.places.length ? { center: named.places[0], km: 0, places: newOnMap, searching: false }
       : area ? { center: { lat: 0, lng: 0 }, km: 0, places: areaNew, searching: false } : null),
-    [discoverOn, me, miles, discover.places, discoverBusy, area, areaNew, searchBox],
+    [discoverOn, me, miles, newOnMap, named, discoverBusy, area, areaNew, searchBox],
   );
-  // Signed-out visitors see the save buttons too (he may just not be signed in on this phone); saving asks them to sign in.
-  const canSave = auth.status !== 'read-only';
+  // Signed-out visitors see the save buttons too; saving asks them to sign in.
+  const canSave = true;
   const saveNewPlace = useCallback(async (o: NewPlace) => {
-    if (!canEdit) throw new Error('Sign in as the owner first: tap 👤 at the top right.');
+    if (!canEdit) throw new Error('Sign in with Google first: tap the profile icon at the top right.');
     await addShop(await wishlistShop(o, writer.geocode));
   }, [addShop, writer, canEdit]);
 
@@ -243,13 +401,14 @@ export function App() {
         <a class="brand" href={href({ name: "home" })}>🥪 <span class="brand-text">Sandwich Log</span></a>
         <nav class="tabs" aria-label="Sections">
           <a href={href({ name: 'home' })} aria-current={tab === 'home' ? 'page' : undefined}>Sandwiches</a>
-          <a href={href({ name: 'wishlist' })} aria-current={tab === 'wishlist' ? 'page' : undefined}>Want to try</a>
           <a href={href({ name: 'stats' })} aria-current={tab === 'stats' ? 'page' : undefined}>Stats</a>
           {canEdit && <a href={href({ name: 'review' })} aria-current={tab === 'review' ? 'page' : undefined}>Review</a>}
         </nav>
         {canEdit && <a class="button add-btn" href={href({ name: 'add' })} aria-label="Log a sandwich">+ Log</a>}
         <AccountMenu auth={auth} />
       </header>
+      <DemoBanner auth={auth} />
+      <Welcome auth={auth} />
       {error && (
         <div class="banner" role="status">
           {data ? 'Showing saved data. ' : ''}Couldn't refresh: {error} <button type="button" class="link" onClick={reload}>Retry</button>
@@ -258,7 +417,7 @@ export function App() {
       {!data && !error && <p class="loading">Loading sandwiches…</p>}
       {data && route.name === 'sandwich' && (() => {
         const v = views.find((x) => x.sandwich.sandwich_id === route.id);
-        return v ? <Detail v={v} all={views} canEdit={canEdit} auth={auth} me={me} /> : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
+        return v ? <Detail v={v} all={views} canEdit={canEdit} auth={auth} me={me} ranks={overallRank} /> : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
       })()}
       {data && route.name === 'shop' && (() => {
         const shop = data.data.shops.find((x) => x.shop_id === route.id);
@@ -272,11 +431,8 @@ export function App() {
           ? <SandwichForm key={route.id} v={v} data={data.data} all={views} writer={writer} onSaved={afterSandwichEdit} />
           : <p class="empty">Sandwich not found. <a href="#/">Back</a></p>;
       })()}
-      {data && route.name === 'wishlist' && (
-        <Wishlist shops={data.data.shops} views={views} me={me} onNearMe={nearMe} locating={locating} canEdit={canEdit} onAddShop={addShop} geocode={writer.geocode} />
-      )}
       {data && needsOwner && !canEdit && (
-        <div class="empty">{auth.status === 'checking' ? 'Checking sign-in…' : <><p>Sign in as the owner to add or edit sandwiches.</p>{auth.status === 'signed-out' && <GoogleButton auth={auth} />}</>}</div>
+        <div class="empty">{auth.status === 'checking' ? 'Checking sign-in…' : <><p>Sign in with Google to log your own sandwiches.</p>{auth.status === 'signed-out' && <GoogleButton auth={auth} />}</>}</div>
       )}
       {data && canEdit && route.name === 'add' && (
         <VisitForm key={`add-${route.shopId}-${route.sandwichId}`} data={data.data} writer={writer} onSaved={afterSave} shopId={route.shopId} sandwichId={route.sandwichId} />
@@ -292,7 +448,7 @@ export function App() {
       )}
       {data && route.name === 'stats' && <Stats views={views} />}
       {data && route.name === 'drill' && (
-        <DrillPage key={`${route.kind}/${route.value}`} drill={{ kind: route.kind, value: route.value }} views={views} shops={data.data.shops} />
+        <DrillPage key={`${route.kind}/${route.value}`} drill={{ kind: route.kind, value: route.value }} views={views} shops={data.data.shops} ranks={overallRank} />
       )}
       {data && route.name === 'home' && (
         <main class="home">
@@ -301,10 +457,10 @@ export function App() {
               onLocate={locateOnMap} locating={locating}
               discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={area ? `area:${area}` : mapMode} outline={area ? areaLook.boundary : null}
               onSaveNew={canSave ? saveNewPlace : undefined}
-              onUserMove={discoverOn || area ? setViewBox : undefined} />
+              onUserMove={discoverOn || area ? setViewBox : undefined} goTo={goTo?.box ?? null} />
             <MapModes mode={mapMode} onChange={changeMode} />
             {(discoverOn || area) && viewBox && viewBox !== searchBox && (
-              <button type="button" class="search-here" data-testid="search-here" onClick={() => { setFocusPlace(null); setSearchBox(viewBox); }}>
+              <button type="button" class="search-here" data-testid="search-here" onClick={() => { setFocusPlace(null); setGoTo(null); setSearchBox(viewBox); }}>
                 <span aria-hidden="true">⟳</span> Search this area
               </button>
             )}
@@ -313,17 +469,29 @@ export function App() {
                 newCount={discover.places.length} savedCount={nearbyWish.length}
                 onPick={() => pickDiscover(discover.places, nearbyWish, focusPlace, setFocusPlace, onSelect)} />
             )}
+            {mapMode === 'all' && !selected && (
+              <ListPeek label={filtered.length ? `${filtered.length} sandwich${filtered.length === 1 ? '' : 'es'} in the list below` : 'Your list is below'} />
+            )}
+            {mapMode === 'wish' && !selected && <ListPeek label="Want-to-try list below" />}
             {area && <AreaMapStatus area={areaInView ? 'this map view' : area} state={areaState} newCount={areaNew.length} retry={areaInView ? discover.retry : areaLook.retry} />}
           </div>
           <div class="home-list">
+            {/* Phones: the card sits at the top of the list, so the list scrolls up under it. Wide screens: it floats over the map. */}
+            {selected && <ShopCard shop={selected.shop} views={selected.views} all={views} onClose={clearShop} class="shop-card-home" ranks={overallRank} />}
             {discoverOn && (
               <DiscoverPanel me={me} locating={locating} onLocate={locateOnMap} miles={miles} inView={!!searchBox}
-                setMiles={(m) => { setMiles(m); setSearchBox(null); setViewBox(null); }}
+                inViewLabel={goTo && searchBox === goTo.box ? goTo.name : 'this map view'} onGoTo={goToPlace}
+                onFindShop={findByName} named={named} onClearNamed={() => setNamed(null)}
+                myShops={data.data.shops}
+                setMiles={(m) => { setMiles(m); setSearchBox(null); setViewBox(null); setGoTo(null); }}
                 load={discover.load} error={discover.error} retry={discover.retry} places={discover.places} saved={nearbyWish} onShop={onSelect} views={views}
-                focusId={focusPlace} setFocus={setFocusPlace} canEdit={canSave} onSave={saveNewPlace} onClose={closeDiscover} />
+                focusId={focusPlace} setFocus={setFocusPlace} canEdit={canSave} onSave={saveNewPlace} onClose={closeDiscover} {...chainProps} />
             )}
             {mapMode === 'wish' && (
-              <WishShopList shops={data.data.shops} views={views} me={me} selectedShop={selectedShop} onSelect={onSelect} />
+              <>
+                {canEdit && <div class="wish-add"><AddShop onAdd={addShop} geocode={writer.geocode} /></div>}
+                <WishShopList shops={data.data.shops} views={views} me={me} selectedShop={selectedShop} onSelect={onSelect} />
+              </>
             )}
             {/* The sandwich list steps aside while a toggle's own list is showing. */}
             {mapMode === 'area' && (
@@ -333,19 +501,26 @@ export function App() {
                   <AreaContents area={area} views={views} wish={areaWish} others={areaNew} chains={areaChains} onSave={canSave ? saveNewPlace : undefined}
                     othersState={areaState} retry={areaInView ? discover.retry : areaLook.retry} inView={areaInView}
                     onBackToArea={() => { setSearchBox(null); setViewBox(null); }}
-                    me={me} selectedShop={selectedShop} onShop={onSelect} onPlace={setFocusPlace} />
+                    me={me} selectedShop={selectedShop} onShop={onSelect} onPlace={setFocusPlace} onFlagChain={chainProps.onFlagChain} />
                 )}
               </>
+            )}
+            {mapMode === 'all' && member && !views.length && (
+              <div class="empty-log" data-testid="empty-log">
+                <h2>Your sandwich center is empty</h2>
+                <p class="small">Log the first sandwich you eat, then rate it and drag your list into order as it grows. Tap <strong>New</strong> on the map to find shops near you.</p>
+                <a class="button" href={href({ name: 'add' })}>+ Log your first sandwich</a>
+              </div>
             )}
             {mapMode === 'all' && (
               <>
                 <FilterBar filters={filters} setFilters={setFilters} options={options} groupBy={groupBy} setGroupBy={setGroupBy}
                   sortBy={sortBy} setSortBy={setSortBy} onNearMe={nearMe} locating={locating} hasLocation={!!me} resultCount={filtered.length} />
-                <CardList groups={groups} me={me} selectedShop={selectedShop} reorder={reorder} />
+                <CardList groups={groups} me={me} selectedShop={selectedShop} reorder={reorder} context={sortBy === 'score' ? 'Your ranking' : 'Your sandwiches'} />
+                {scorePrompt}
               </>
             )}
           </div>
-          {selected && <ShopCard shop={selected.shop} views={selected.views} all={views} onClose={clearShop} class="shop-card-home" coverFrom=".home-list" />}
         </main>
       )}
     </div>

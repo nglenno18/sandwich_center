@@ -1,5 +1,6 @@
 import { distanceKm } from './logic';
 import type { LatLng, Shop } from './types';
+import type { GooglePlace } from './api-types';
 
 /** GeoJSON shapes we draw. Positions are [lng, lat], as in GeoJSON. */
 export type Ring = [number, number][];
@@ -28,6 +29,8 @@ export interface OtherShop {
   hours?: string; // OpenStreetMap opening_hours, as written there
   phone?: string;
   cuisine?: string; // e.g. "sandwich;deli"
+  city?: string; // e.g. "Downers Grove", for the Google search link
+  source?: 'google'; // found on Google Places rather than OpenStreetMap
 }
 
 const polygons = (g: AreaGeometry): Ring[][] => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates);
@@ -109,7 +112,14 @@ const SANDWICH_WORDS = 'sandwich|subs|sub shop|submarine|deli|panin|hoagie|banh 
  * Chains to leave out even when OpenStreetMap has no brand tag on them. Only local shops are suggested;
  * anything tagged with a brand is treated as a chain too.
  */
-export const CHAIN_NAMES = /jimmy john|potbelly|pot belly|jersey mike|firehouse sub|subway|portillo|which wich|jason.?s deli|cheba hut|penn station|quizno|erbert|primo hoagies|capriotti|panera|corner bakery|au bon pain|mcalister|schlotzsky|blimpie|cousins sub|jimmy.?s pizza|arby/i;
+export const CHAIN_NAMES = /jimmy john|potbelly|pot belly|jersey mike|firehouse sub|subway|portillo|which wich|jason.?s deli|cheba hut|penn station|quizno|erbert|primo hoagies|capriotti|panera|corner bakery|au bon pain|mcalister|schlotzsky|blimpie|cousins sub|jimmy.?s pizza|arby|honey ?baked|mr\.? ?submarine|\bjewel\b|mariano|whole foods|trader joe|meijer|costco|walmart|\btarget\b|\baldi\b|7-eleven/i;
+
+/** Places whose name matches a shop flagged as a chain are marked as chains too. */
+export function markChains<T extends OtherShop>(found: T[], flagged: string[]): T[] {
+  if (!flagged.length) return found;
+  const keys = flagged.map(normalizeName).filter(Boolean);
+  return found.map((o) => (o.chain || !keys.some((k) => sameName(k, normalizeName(o.name))) ? o : { ...o, chain: true }));
+}
 
 /** Overpass QL for sandwich places inside a box: delis, sandwich cuisines, and places with sandwich words in the name. */
 export function overpassQuery(b: Bbox): string {
@@ -122,6 +132,18 @@ export function overpassQuery(b: Bbox): string {
   nwr["shop"~"^(butcher|convenience|supermarket|greengrocer|food|bakery)$"]["name"~"deli|salumeria|italian market|italian foods|sandwich|subs",i]${box};
 );
 out center tags;`;
+}
+
+/** Food places whose name contains the text he typed, within about 25 miles of a point. */
+export function nameQuery(name: string, at: { lat: number; lng: number }, km = 40): string {
+  const re = name.trim().replace(/[\\^$.*+?()[\]{}|"]/g, '.').replace(/\s+/g, '.*');
+  const around = `(around:${Math.round(km * 1000)},${at.lat.toFixed(5)},${at.lng.toFixed(5)})`;
+  return `[out:json][timeout:25];
+(
+  nwr["name"~"${re}",i]["amenity"~"^(fast_food|cafe|restaurant|bar|pub|food_court)$"]${around};
+  nwr["name"~"${re}",i]["shop"]${around};
+);
+out center tags 40;`;
 }
 
 interface OverpassElement {
@@ -172,7 +194,8 @@ export function isSandwichPlace(tags: Record<string, string>): boolean {
   return SANDWICH_CUISINE.test(cuisines[0]) || cuisines.some((c) => SPECIFIC_CUISINE.test(c));
 }
 
-export function parseOverpass(json: { elements?: OverpassElement[] }): OtherShop[] {
+/** Shops from an Overpass answer. With anyFood, a place he searched for by name is kept even if it isn't sandwich-y. */
+export function parseOverpass(json: { elements?: OverpassElement[] }, opts: { anyFood?: boolean } = {}): OtherShop[] {
   const out: OtherShop[] = [];
   for (const e of json.elements ?? []) {
     const lat = e.lat ?? e.center?.lat;
@@ -180,7 +203,7 @@ export function parseOverpass(json: { elements?: OverpassElement[] }): OtherShop
     const tags = e.tags ?? {};
     if (lat == null || lng == null || !tags.name) continue;
     const chain = !!(tags.brand || tags['brand:wikidata'] || CHAIN_NAMES.test(tags.name));
-    if (!chain && !isSandwichPlace(tags)) continue;
+    if (!chain && !opts.anyFood && !isSandwichPlace(tags)) continue;
     const street = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
     out.push({
       id: `${e.type}/${e.id}`, name: tags.name, lat, lng, kind: describe(tags),
@@ -189,9 +212,67 @@ export function parseOverpass(json: { elements?: OverpassElement[] }): OtherShop
       ...(tags.opening_hours ? { hours: tags.opening_hours } : {}),
       ...(tags.phone ?? tags['contact:phone'] ? { phone: tags.phone ?? tags['contact:phone'] } : {}),
       ...(tags.cuisine ? { cuisine: tags.cuisine } : {}),
+      ...(tags['addr:city'] ? { city: tags['addr:city'] } : {}),
     });
   }
   return out;
+}
+
+/** Google place types as the OpenStreetMap cuisines the sandwich filter already knows. */
+const GOOGLE_CUISINE: Record<string, string> = {
+  sandwich_shop: 'sandwich', deli: 'deli', hamburger_restaurant: 'burger', pizza_restaurant: 'pizza', chicken_restaurant: 'chicken',
+  chicken_wings_restaurant: 'wings', mexican_restaurant: 'mexican', ice_cream_shop: 'ice_cream', donut_shop: 'donut',
+  breakfast_restaurant: 'breakfast', brunch_restaurant: 'breakfast', diner: 'diner', chinese_restaurant: 'chinese', barbecue_restaurant: 'bbq',
+  hot_dog_restaurant: 'hot_dog', hot_dog_stand: 'hot_dog', taco_restaurant: 'tacos', fish_and_chips_restaurant: 'fish_and_chips',
+};
+const NOT_A_SHOP = /^(grocery_store|supermarket|convenience_store|gas_station|liquor_store|lodging|hotel)$/;
+
+/** "123 Main St, Downers Grove, IL 60515, USA" → street and town. */
+export function splitAddress(full: string): { address: string; city: string } {
+  const parts = full.split(',').map((p) => p.trim());
+  if (parts.length < 3) return { address: parts.length === 2 ? '' : full, city: parts.length === 2 ? parts[0] : '' };
+  return { address: parts[0], city: parts[1] };
+}
+
+/**
+ * Shops from the Google Places search, through the same sandwich filter as OpenStreetMap places: Google's
+ * main type stands in for the cuisine, and its other sandwich or deli types count after it. With anyFood
+ * (a search by name), every place is kept.
+ */
+export function fromGoogle(places: GooglePlace[], opts: { anyFood?: boolean } = {}): OtherShop[] {
+  const out: OtherShop[] = [];
+  for (const p of places ?? []) {
+    if (!p?.name || !Number.isFinite(p.lat) || !Number.isFinite(p.lng)) continue;
+    const types = p.types ?? [];
+    const cuisines = [GOOGLE_CUISINE[p.type], ...types.filter((t) => t !== p.type && (t === 'sandwich_shop' || t === 'deli')).map((t) => GOOGLE_CUISINE[t])]
+      .filter(Boolean);
+    const tags: Record<string, string> = { name: p.name, ...(cuisines.length ? { cuisine: cuisines.join(';') } : {}) };
+    if (p.type === 'deli') tags.shop = 'deli';
+    if (p.type === 'cafe' || p.type === 'coffee_shop') tags.amenity = 'cafe';
+    const chain = CHAIN_NAMES.test(p.name);
+    if (!opts.anyFood && !chain && (NOT_A_SHOP.test(p.type) ? !NAME_WORDS.test(p.name) : !isSandwichPlace(tags))) continue;
+    const { address, city } = splitAddress(p.address ?? '');
+    out.push({
+      id: `google/${p.id}`, name: p.name, lat: p.lat, lng: p.lng, kind: p.label || describe(tags), address, website: '',
+      ...(city ? { city } : {}), ...(chain ? { chain: true } : {}), ...(tags.cuisine ? { cuisine: tags.cuisine } : {}), source: 'google' as const,
+    });
+  }
+  return out;
+}
+
+/**
+ * OpenStreetMap and Google answers as one list: a Google place that OpenStreetMap already has (same name within
+ * 150 m) is dropped, since the OpenStreetMap one carries hours and a website; Google's town fills in its city.
+ */
+export function mergeFound(osm: OtherShop[], google: OtherShop[]): OtherShop[] {
+  const merged = osm.map((o) => ({ ...o }));
+  for (const g of google) {
+    const twin = merged.find((o) => o.source !== 'google' && sameName(normalizeName(o.name), normalizeName(g.name)) && distanceKm(o, g) < 0.15);
+    if (twin) { if (!twin.city && g.city) twin.city = g.city; continue; }
+    if (merged.some((o) => o.id === g.id)) continue;
+    merged.push(g);
+  }
+  return merged;
 }
 
 const STOP = new Set(['the', 'and', 'of', 'co', 'inc', 'llc', 'shop', 'cafe', 'deli']);

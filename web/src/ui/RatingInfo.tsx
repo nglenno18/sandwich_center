@@ -23,21 +23,21 @@ export function RatingPopup({ p, name, tried, onClose }: { p: Prediction | null;
 
   return (
     <div class="popup-backdrop" onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
-      <div class="popup" role="dialog" aria-modal="true" aria-label={`Claude's rating for ${name}`} data-testid="rating-popup">
+      <div class="popup" role="dialog" aria-modal="true" aria-label={`Projected rating for ${name}`} data-testid="rating-popup">
         <header class="popup-head">
           {p && <span class="claude-score claude-score-lg" style={{ background: scoreColor(p.score), color: scoreTextColor(p.score) }}>{p.score.toFixed(1)}</span>}
           <div>
-            <h2>Claude's rating</h2>
+            <h2>Projected rating</h2>
             <div class="muted small">{name}</div>
           </div>
           <button ref={close} type="button" class="shop-card-close" aria-label="Close" onClick={onClose}>×</button>
         </header>
         {!p ? (
-          <p>Claude needs at least {MIN_BASIS} scored sandwiches from other shops before it can guess a score here. Score a few more and it will show up.</p>
+          <p>It takes at least {MIN_BASIS} scored sandwiches from other shops to project a score here. Score a few more and it will show up.</p>
         ) : (
           <>
             <p class="small">
-              This is the score Claude expects you'd give {tried ? 'this place next time, from your scores here and at your other shops' : 'this place if you tried it'}.
+              This is the score you'd likely give {tried ? 'this place next time, from your scores here and at your other shops' : 'this place if you tried it'}.
               It's worked out from your own scores, not from reviews.
             </p>
             <table class="rating-math">
@@ -53,7 +53,7 @@ export function RatingPopup({ p, name, tried, onClose }: { p: Prediction | null;
                   </tr>
                 ))}
                 {Math.abs(p.small) >= 0.05 && <tr><td>Smaller factors</td><td class="num">{sign(p.small)}</td></tr>}
-                <tr class="total"><td>Claude's rating</td><td class="num">{p.score.toFixed(1)}</td></tr>
+                <tr class="total"><td>Projected rating</td><td class="num">{p.score.toFixed(1)}</td></tr>
               </tbody>
             </table>
             <p class="small"><strong>{p.confidence[0].toUpperCase() + p.confidence.slice(1)} confidence.</strong> {CONFIDENCE[p.confidence]}</p>
@@ -83,10 +83,10 @@ export function GuessBadge({ p, name, tried, label }: { p: Prediction | null; na
   return (
     <>
       <button type="button" class={`guess-btn${label ? ' guess-btn-label' : ''}`} data-testid="guess-badge"
-        aria-label={p ? `Claude's rating ${p.score.toFixed(1)}, how it was worked out` : 'Why there is no Claude rating yet'}
+        aria-label={p ? `Projected rating ${p.score.toFixed(1)}, how it was worked out` : 'Why there is no projected rating yet'}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}>
         {badge}
-        {label && p && <span><strong>Claude's rating</strong> <span class="muted">· {p.confidence} confidence · tap for why</span></span>}
+        {label && p && <span><strong>Projected rating</strong> <span class="muted">· {p.confidence} confidence · tap for why</span></span>}
       </button>
       {open && <RatingPopup p={p} name={name} tried={tried} onClose={() => setOpen(false)} />}
     </>

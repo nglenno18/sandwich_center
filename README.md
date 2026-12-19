@@ -10,7 +10,8 @@ A phone-friendly map and log of sandwiches, backed by a Google Sheet.
 | Folder | What |
 |---|---|
 | `web/` | Static web app (Vite + TypeScript + Preact), deployed to Cloudflare Pages |
-| `apps-script/` | Google Apps Script API for the Sheet and Drive |
+| `apps-script/` | Google Apps Script API for the owner's Sheet and Drive |
+| `worker/` | Cloudflare Worker: serves the app, and keeps each other signed-in person's own log in D1 |
 | `import/` | Importer for the original Google Doc (Python) |
 
 ## Develop
@@ -53,6 +54,19 @@ setup (Worker `sandwich-center`) uses:
 
 `VITE_*` values are baked in at build time, so a change to them needs a new build.
 
+### Everyone else's logs (Cloudflare D1)
+
+Signed out, the app shows the owner's log from the Sheet as a demo. Anyone else who signs in with Google gets an
+empty log of their own, kept by the Worker (`worker/`) in a D1 database at `/api`. The Apps Script decides who the
+owner is (`OWNER_EMAIL`); every other account is a member.
+
+- The first `npx wrangler deploy` creates the `sandwich-center` D1 database by itself (no `database_id` in
+  `wrangler.jsonc`), and the Worker makes its tables on first use. Nothing to set up by hand.
+- `GOOGLE_CLIENT_ID` in `wrangler.jsonc` must match `VITE_GOOGLE_CLIENT_ID`.
+- Photos are stored in D1 (the app shrinks them to 1600 px first), and geocoding uses OpenStreetMap. Storefront
+  photos from Google Places stay owner-only.
+- Local: `cd worker && npm install && npm test`; `npm run dev` runs the Worker with a local D1 (build `web/` first).
+
 ## Google Sheet + Apps Script (one-time setup)
 
 1. Create a new Google Sheet in your account, e.g. "Sandwich Log".
@@ -67,6 +81,20 @@ setup (Worker `sandwich-center`) uses:
 
 Check it: `curl -L "<exec URL>?action=ping"` should print `{"ok":true,"version":1}`.
 The Sheet itself stays private; the script only exposes the data the app shows.
+
+### Google Places (storefront photos and new shops)
+
+With `PLACES_API_KEY` set in Script Properties (Places API (New) enabled on its Cloud project), the script
+fetches storefront photos (`action=shopPhotos`) and searches Google for sandwich shops for New mode and the area
+pages (`action=places`, `action=placesByName`). Searches run on a fixed grid of map tiles and are kept in a
+"Places cache" tab (made on first use) for 30 days, so each part of the map costs one Google search a month. At
+most 150 Google calls a day go out; past that the app shows OpenStreetMap results only until the next day.
+
+Shops can be flagged as chains from New mode ("Chain?") so they're left out. The owner's flags count at once;
+anyone else's wait in the Chains tab until the owner approves them under "Chains you hide" in New mode.
+
+After changing the script, redeploy it without changing the URL: `npm run build`, paste `dist/Code.js` into
+`Code.gs`, then Deploy → Manage deployments → edit (pencil) → Version: New version → Deploy.
 
 ## Importing the original Google Doc
 

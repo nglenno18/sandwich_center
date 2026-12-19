@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { API, mockApi } from './helpers';
+import { fixture } from '../../src/domain/fixtures';
 
 test.beforeEach(async ({ page }) => {
   await mockApi(page);
@@ -79,7 +80,9 @@ test('detail shows visits, trend and compare links (R18, R20, R21)', async ({ pa
 
 test('"also tried here" opens the shop page with every sandwich from that shop', async ({ page }) => {
   await page.goto('/#/s/rs-turkey');
-  await expect(page.getByText('Also tried here: Italian')).toBeVisible();
+  await expect(page.getByTestId('also-tried')).toContainText('Enter shop');
+  await expect(page.getByTestId('also-tried')).toContainText('+1');
+  await expect(page.getByTestId('also-tried')).toHaveAttribute('aria-label', /^Enter Red Star: shop page, also tried here: Italian/);
   await page.getByTestId('also-tried').click();
   await expect(page).toHaveURL(/#\/shop\/red-star$/);
   await expect(page.getByRole('heading', { name: 'Red Star', level: 1 })).toBeVisible();
@@ -92,7 +95,7 @@ test('"also tried here" opens the shop page with every sandwich from that shop',
   await expect(page.getByTestId('act-edit')).toHaveCount(0);
 });
 
-test('shop page reads like a listing: details from OpenStreetMap, quick actions and Claude\'s rating', async ({ page }) => {
+test('shop page reads like a listing: details from OpenStreetMap, quick actions and projected rating', async ({ page }) => {
   await page.goto('/#/shop/red-star');
   await expect(page.getByTestId('shop-page')).toContainText('Deli · Local · West Town');
   await expect(page.getByTestId('shop-info')).toContainText('OpenStreetMap');
@@ -110,10 +113,10 @@ test('shop page reads like a listing: details from OpenStreetMap, quick actions 
   await expect(popup).toHaveCount(0);
 });
 
-test('tapping Claude\'s rating anywhere opens the explainer pop-up', async ({ page }) => {
-  // The Want to try page.
-  await page.getByRole('link', { name: 'Want to try' }).click();
-  await page.getByTestId('wish-guess').first().getByTestId('guess-badge').click();
+test('tapping the projected rating anywhere opens the explainer pop-up', async ({ page }) => {
+  // The map's Want to try list.
+  await page.getByTestId('wish-toggle').first().click();
+  await page.getByTestId('wish-row').first().getByTestId('guess-badge').click();
   await expect(page.getByTestId('rating-popup')).toContainText('Wish Deli');
   await page.getByTestId('rating-popup').getByRole('button', { name: 'Close' }).click();
   await expect(page.getByTestId('rating-popup')).toHaveCount(0);
@@ -129,10 +132,12 @@ test('read-only: no edit controls when signed out (R29)', async ({ page }) => {
   await expect(page.getByText('Edit sandwich')).toHaveCount(0);
 });
 
-test('wishlist page lists want-to-try shops (R24)', async ({ page }) => {
-  await page.getByRole('link', { name: 'Want to try' }).click();
-  await expect(page.getByTestId('wish')).toHaveCount(1);
-  await expect(page.getByTestId('wish')).toContainText('own bread');
+test('want-to-try shops are listed under the map, and the old tab link opens that mode (R24)', async ({ page }) => {
+  await expect(page.getByRole('link', { name: 'Want to try' })).toHaveCount(0); // no separate tab
+  await page.goto('/#/wishlist');
+  await expect(page.getByTestId('wish-row')).toHaveCount(1);
+  await expect(page.getByTestId('wish-row')).toContainText('own bread');
+  await expect(page).toHaveURL(/#\/$/);
 });
 
 test('cached data shows when the API is down (D10)', async ({ page }) => {
@@ -165,6 +170,26 @@ test('every stat drills into its sandwiches', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Undated visits' })).toBeVisible();
 });
 
+test('New mode adds shops found on Google, and a new shop\'s name opens its Google search page', async ({ page, context }) => {
+  // Google knows a sub shop OpenStreetMap doesn't, plus Bari Foods again (which shows once).
+  await page.route(/action=places&/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, places: [
+    { id: 'g1', name: 'Hidden Sub Shop', lat: 41.902, lng: -87.668, address: '1400 W Grand Ave, Chicago, IL 60642, USA', type: 'sandwich_shop', label: 'Sandwich shop', types: ['sandwich_shop'] },
+    { id: 'g2', name: 'Bari Foods', lat: 41.9001, lng: -87.6601, address: '1120 W Grand Ave, Chicago, IL 60642, USA', type: 'deli', label: 'Deli', types: ['deli'] },
+    { id: 'g3', name: 'Burger Barn', lat: 41.901, lng: -87.667, address: '1 W Grand Ave, Chicago, IL 60642, USA', type: 'hamburger_restaurant', label: 'Hamburger restaurant', types: ['hamburger_restaurant'] },
+  ] }) }));
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
+  await page.getByTestId('discover-toggle').click();
+  await expect(page.getByTestId('discover-item')).toHaveCount(2);
+  const hidden = page.getByTestId('discover-item').filter({ hasText: 'Hidden Sub Shop' });
+  await expect(hidden).toContainText('Sandwich shop');
+  await expect(hidden.getByTestId('place-google')).toHaveAttribute('href', 'https://www.google.com/search?q=Hidden%20Sub%20Shop%201400%20W%20Grand%20Ave%20Chicago');
+  await expect(hidden.getByTestId('place-google')).toHaveAttribute('target', '_blank');
+  await hidden.locator('.shop-row-body .muted').click();
+  await expect(page.getByTestId('discover-details')).toContainText('Found on Google');
+  await expect(page.locator('.new-pin')).toHaveCount(2);
+});
+
 test('an area opens a shaded map with his shops and other sandwich shops', async ({ page }) => {
   await page.getByRole('link', { name: 'Stats' }).click();
   await page.getByTestId('chart-By area').getByRole('link', { name: /West Town/ }).click();
@@ -172,7 +197,7 @@ test('an area opens a shaded map with his shops and other sandwich shops', async
   await expect(map).toBeVisible();
   await expect(map.locator('path.leaflet-interactive').first()).toBeVisible();
   await expect(map.locator('path.pin:not(.pin-other)')).toHaveCount(1); // Red Star
-  await expect(map.locator('path.pin-other')).toHaveCount(1); // Bari Foods; the Red Star listing is his own shop
+  await expect(map.locator('.pin-other')).toHaveCount(1); // Bari Foods; the Red Star listing is his own shop
   await expect(page.getByTestId('other-shops')).toContainText('1 other local sandwich shop here');
   await page.getByTestId('other-shops').locator('summary').click();
   await expect(page.getByTestId('other-shops')).toContainText('Bari Foods');
@@ -180,6 +205,13 @@ test('an area opens a shaded map with his shops and other sandwich shops', async
   await map.locator('path.pin:not(.pin-other)').click();
   await expect(page.getByTestId('shop-card').getByRole('heading', { name: 'Red Star' })).toBeVisible();
   await expect(page.getByTestId('shop-card').getByTestId('shop-item')).toHaveCount(2);
+  // Each sandwich shows its place in his overall ranking.
+  await expect(page.getByTestId('shop-card').getByTestId('shop-item-rank').first()).toHaveText(/^#1of \d+$/);
+  await page.getByTestId('shop-card').getByRole('button', { name: 'Close' }).click();
+  // Tapping it shows it on the map, not on OpenStreetMap.
+  await page.getByTestId('other-shop').filter({ hasText: 'Bari Foods' }).click();
+  await expect(map.locator('.leaflet-popup')).toContainText('Bari Foods');
+  await expect(map.locator('.leaflet-popup').getByTestId('popup-google')).toHaveAttribute('href', /google\.com\/search\?q=Bari%20Foods/);
 });
 
 test('a Chicago neighborhood uses the city outline', async ({ page }) => {
@@ -203,12 +235,9 @@ test('clicking a shop pin opens a floating card with every sandwich from that sh
   await expect(page.locator('path.pin')).toHaveCount(2); // map has redrawn for the filter: Red Star + wishlist
   const pin = page.locator('path.pin:not(.pin-wishlist)');
   await pin.scrollIntoViewIfNeeded();
-  const scrollBefore = await page.evaluate(() => window.scrollY);
   await pin.click();
   const card = page.getByTestId('shop-card');
-  await expect(card).toBeVisible();
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore); // the card pops up; the list stays put
+  await expect(card).toBeInViewport({ ratio: 1 }); // the whole card shows
   await expect(card.getByRole('heading', { name: 'Red Star' })).toBeVisible();
   await expect(card.getByTestId('shop-item')).toHaveText([/Italian/, /Turkey/]); // best score first
   await card.getByTestId('shop-item').filter({ hasText: 'Turkey' }).click();
@@ -284,25 +313,52 @@ test('stats maps have the "Want to try" toggle too', async ({ page }) => {
   await expect(page.getByTestId('area-map').locator('path.pin-wishlist')).toHaveCount(0);
 });
 
-test('on a phone the shop card fills everything under the map, so the list never peeks out', async ({ page }) => {
-  await page.locator('path.pin-wishlist').click(); // a shop with no sandwiches: the shortest card
-  // The card's edges are set from the list's position after it opens: wait for them to settle.
-  const viewportH = page.viewportSize()!.height;
-  await expect.poll(async () => { const b = (await page.getByTestId('shop-card').boundingBox())!; return Math.abs(b.y + b.height - viewportH) < 2; }).toBe(true);
-  const card = (await page.getByTestId('shop-card').boundingBox())!;
+test('on a phone the shop card sits at the top of the list, and the list still scrolls below it', async ({ page }) => {
+  await page.locator('path.pin').first().click({ force: true });
+  const card = page.getByTestId('shop-card');
+  await expect(card).toBeVisible();
   const map = (await page.getByTestId('map').boundingBox())!;
-  const viewport = page.viewportSize()!;
-  const listTop = (await page.locator('.home-list').boundingBox())!.y;
-  expect(Math.abs(card.y - Math.min(listTop, map.y + map.height))).toBeLessThan(2); // starts where the list starts
-  expect(Math.abs(card.y + card.height - viewport.height)).toBeLessThan(2);
-  expect(map.height).toBeGreaterThan(viewport.height * 0.55);
-  // After scrolling, the list slides up over the map; the open card follows its edge.
-  await page.mouse.wheel(0, 200);
-  await page.evaluate(() => window.scrollTo(0, 200));
-  await page.waitForTimeout(200);
-  const list = (await page.locator('.home-list').boundingBox())!;
-  const card2 = (await page.getByTestId('shop-card').boundingBox())!;
-  expect(Math.abs(card2.y - list.y)).toBeLessThan(2);
+  const box = (await card.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(map.y + map.height - 2); // under the map, not over it
+  // Every sandwich line shows in full, nothing cut off with "…".
+  for (const meta of await card.locator('.shop-item-meta').all()) {
+    expect(await meta.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  // Scrolling the page brings the list up past the card.
+  const firstCard = page.getByTestId('card').first();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(firstCard).toBeInViewport();
+  await expect(card).toBeVisible();
+});
+
+test('on a phone the shop card shrinks back to fit when a dot with fewer sandwiches is tapped next', async ({ page }) => {
+  const card = page.getByTestId('shop-card');
+  const openShop = async (name: string) => {
+    for (const pin of await page.locator('path.pin:not(.pin-wishlist)').all()) {
+      // Opening a card moves the map; Leaflet hides its dots while it zooms, so wait for that to finish.
+      await expect(page.locator('.leaflet-zoom-anim')).toHaveCount(0);
+      await pin.click({ force: true });
+      if (await card.getByRole('heading', { name }).isVisible()) return;
+    }
+    throw new Error(`no pin for ${name}`);
+  };
+  // The card's height is just its contents: no empty room at the bottom.
+  const snug = () => card.evaluate((el) => {
+    const last = el.lastElementChild!.getBoundingClientRect().bottom;
+    return el.getBoundingClientRect().bottom - last;
+  });
+  await openShop('Red Star');
+  await expect(card.getByTestId('shop-item')).toHaveCount(2);
+  const tall = (await card.boundingBox())!.height;
+  expect(await snug()).toBeLessThan(30);
+  await openShop('Potbelly');
+  await expect(card.getByTestId('shop-item')).toHaveCount(1);
+  expect((await card.boundingBox())!.height).toBeLessThan(tall - 30);
+  expect(await snug()).toBeLessThan(30);
+  // The page is back where the map shows in full, and the card still ends at the bottom of the screen (the map takes up the room).
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  const box = (await card.boundingBox())!;
+  expect(Math.abs(box.y + box.height - 844)).toBeLessThan(12);
 });
 
 test('find something new lists local spots near him that are not on his lists', async ({ page, context }) => {
@@ -318,9 +374,9 @@ test('find something new lists local spots near him that are not on his lists', 
   await expect(page.getByTestId('discover-item')).toHaveCount(1);
   await expect(page.getByTestId('discover-item')).toContainText('Bari Foods');
   // Tapping a spot expands it with more details.
-  await page.getByTestId('discover-item').getByText('Bari Foods').click();
+  await page.getByTestId('discover-item').locator('.shop-row-body .muted').click();
   await expect(page.getByTestId('discover-details')).toContainText('1120 W Grand Ave');
-  await page.getByTestId('discover-item').getByText('Bari Foods').click();
+  await page.getByTestId('discover-item').locator('.shop-row-body .muted').click();
   await expect(page.getByTestId('discover-details')).toHaveCount(0);
   await expect(page.locator('.new-pin')).toHaveCount(1);
   await expect(page.locator('path.discover-circle')).toHaveCount(1);
@@ -331,7 +387,7 @@ test('find something new lists local spots near him that are not on his lists', 
   await expect(page.getByTestId('discover-focus')).toContainText('Bari Foods');
   // Signed out, the save button still shows but asks to sign in first.
   await page.getByTestId('discover-focus').getByTestId('discover-save').click();
-  await expect(page.getByRole('alert')).toContainText('Sign in as the owner first');
+  await expect(page.getByRole('alert')).toContainText('Sign in with Google first');
   // At 5 mi his want-to-try shop in Logan Square is inside the circle, so it joins the list and the map.
   await page.getByTestId('discover').getByRole('button', { name: '5 mi' }).click();
   await expect(page.getByTestId('discover-saved')).toHaveCount(1);
@@ -443,4 +499,215 @@ test('shop and sandwich pages show how far away they are', async ({ page, contex
   await expect(page.getByTestId('shop-away')).toHaveText(/^0\.\d mi away$/);
   await page.goto('/#/s/rs-italian');
   await expect(page.getByTestId('sandwich-away')).toHaveText(/mi away$/);
+});
+
+test('a shop page leads with Google storefront photos and shows your sandwich photos underneath', async ({ page }) => {
+  const data = { ok: true, ...fixture, visits: fixture.visits.map((v) => (v.visit_id === 'rs-italian-1' ? { ...v, photo_id: 'my-italian' } : v)) };
+  const asked: string[] = [];
+  await page.unroute(`${API}**`);
+  await page.route(`${API}**`, (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('action') === 'shopPhotos') {
+      asked.push(url.searchParams.get('shop_id') ?? '');
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, photos: [
+        { id: 'front-1', by: 'Pat Q', by_uri: 'https://maps.google.com/contrib/1' }, { id: 'front-2', by: 'Pat Q', by_uri: '' }, { id: 'front-3', by: 'Sam', by_uri: '' }] }) });
+    }
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
+  });
+  await page.goto('/#/shop/red-star');
+  await page.reload(); // the hash change alone keeps the data already loaded
+  const top = page.getByTestId('shop-photos');
+  await expect(top.locator('img').first()).toHaveAttribute('src', /front-1/);
+  await expect(top.locator('img')).toHaveCount(3);
+  await expect(page.getByTestId('photo-credit')).toHaveText('Photos from Google by Pat Q, Sam');
+  await expect(page.getByTestId('my-photos').locator('img')).toHaveAttribute('src', /my-italian/);
+  await expect(page.getByTestId('my-photos')).toContainText('Italian');
+  expect(asked).toContain('red-star');
+});
+
+test('a shop page falls back to your sandwich photos when Google has none', async ({ page }) => {
+  const data = { ok: true, ...fixture, visits: fixture.visits.map((v) => (v.visit_id === 'rs-italian-1' ? { ...v, photo_id: 'my-italian' } : v)) };
+  await page.unroute(`${API}**`);
+  await page.route(`${API}**`, (route) => route.fulfill({ contentType: 'application/json',
+    body: JSON.stringify(route.request().url().includes('shopPhotos') ? { ok: true, photos: [], enabled: false } : data) }));
+  await page.goto('/#/shop/red-star');
+  await page.reload(); // the hash change alone keeps the data already loaded
+  await expect(page.getByTestId('shop-photos').locator('img').first()).toHaveAttribute('src', /my-italian/);
+  await expect(page.getByTestId('my-photos')).toHaveCount(0);
+});
+
+test('on a wide screen the shop card stands clear of the mode switch and the page never scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 720 });
+  await page.locator('path.pin').first().click({ force: true });
+  const card = page.getByTestId('shop-card');
+  await expect(card).toBeVisible();
+  const modes = (await page.locator('.map-modes').boundingBox())!;
+  expect((await card.boundingBox())!.y).toBeGreaterThan(modes.y + modes.height);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(720);
+});
+
+test('the sandwich page steps through the list it was opened from', async ({ page }) => {
+  await page.goto('/');
+  const cards = page.getByTestId('card');
+  await expect(cards).toHaveCount(4);
+  await cards.nth(1).click(); // the Club, 2nd by score
+  await expect(page).toHaveURL(/#\/s\/jp-club$/);
+  const steps = page.getByTestId('list-steps');
+  await expect(steps).toContainText('Your ranking');
+  await expect(steps).toContainText('2 of 4');
+  await page.getByTestId('step-next').click();
+  await expect(page).toHaveURL(/#\/s\/rs-turkey$/);
+  await expect(steps).toContainText('3 of 4');
+  await page.getByTestId('step-prev').click();
+  await page.getByTestId('step-prev').click();
+  await expect(page).toHaveURL(/#\/s\/rs-italian$/);
+  await expect(page.locator('[data-testid="list-steps"] .step-off')).toHaveCount(1); // nothing before #1
+
+  // From a shop page, the arrows walk that shop's sandwiches.
+  await page.goto('/#/shop/red-star');
+  await page.getByTestId('card').first().click();
+  await expect(steps).toContainText('Red Star');
+  await expect(steps).toContainText('1 of 2');
+  await steps.getByRole('link', { name: /Red Star/ }).click();
+  await expect(page).toHaveURL(/#\/shop\/red-star$/);
+});
+
+test('the sandwich page shows where it sits in your ranking', async ({ page }) => {
+  await page.goto('/#/s/rs-turkey');
+  await expect(page.getByTestId('detail-rank')).toContainText('#4');
+  await expect(page.getByTestId('detail-rank')).toContainText('of 5');
+});
+
+test('the latest visit sits right under the sandwich, older ones further down', async ({ page }) => {
+  await page.goto('/#/s/jp-club');
+  await expect(page.getByTestId('latest-visit')).toContainText('Latest visit');
+  await expect(page.getByTestId('latest-visit')).toContainText('Visit 2 · Jan 5, 2024');
+  await expect(page.getByRole('heading', { name: 'Earlier visits' })).toBeVisible();
+});
+
+test('the Stats area map shows it is loading, like the home map', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route(/\/api\/interpreter$/, async (route) => { await held; await route.fallback(); });
+  await page.goto('/#/stats/area/West%20Town');
+  await expect(page.getByTestId('drill-busy')).toBeVisible();
+  release();
+  await expect(page.getByTestId('drill-busy')).toHaveCount(0);
+  await expect(page.getByTestId('area-map').locator('.pin-other')).toHaveCount(1);
+});
+
+test('the Rank chip puts the list back in score order', async ({ page }) => {
+  await page.getByLabel('Sort by').selectOption('name');
+  await page.getByLabel('Group by').selectOption('shop');
+  await page.getByTestId('rank-chip').click();
+  await expect(page.getByLabel('Sort by')).toHaveValue('score');
+  await expect(page.getByLabel('Group by')).toHaveValue('none');
+  await expect(page.getByTestId('rank-chip')).toHaveClass(/chip-on/);
+});
+
+test('on a phone, opening a shop card shows all of it with its dot still in view', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 }); // a short screen, like with Android's bars showing
+  await page.locator('path.pin-wishlist').click();
+  const card = page.getByTestId('shop-card');
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('path.pin-selected')).toBeInViewport();
+  const box = (await card.boundingBox())!;
+  expect((await page.locator('path.pin-selected').boundingBox())!.y).toBeLessThan(box.y);
+  expect(Math.abs(box.y + box.height - 700)).toBeLessThan(12); // the card reaches the bottom of the screen
+  expect((await page.locator('.search').boundingBox())!.y).toBeGreaterThan(700); // the list stays below it
+});
+
+test('New mode has a search: typing narrows the spots, and a typed place moves the map there', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
+  await page.route('https://nominatim.openstreetmap.org/**', (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q') ?? '';
+    const body = q === 'Ukrainian Village' ? [{ name: 'Ukrainian Village', lat: '41.899', lon: '-87.667', boundingbox: ['41.895', '41.903', '-87.687', '-87.667'] }] : [];
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  // No shop is named like a neighborhood, so Enter falls through to the place.
+  await page.route(/\/api\/interpreter$/, (route) => (decodeURIComponent(route.request().postData() ?? '').includes('(around:')
+    ? route.fulfill({ status: 200, contentType: 'application/json', body: '{"elements":[]}' }) : route.fallback()));
+  await page.getByTestId('discover-toggle').click();
+  await expect(page.getByTestId('discover-item')).toHaveCount(1);
+  const search = page.getByTestId('discover-search');
+  await search.fill('bari');
+  await expect(page.getByTestId('discover-item')).toHaveCount(1);
+  await search.fill('pizza');
+  await expect(page.getByTestId('discover-item')).toHaveCount(0);
+  await expect(page.getByTestId('discover-no-match')).toBeVisible();
+  // A place name: Enter (with no matching spots) jumps the map there and searches it.
+  await search.fill('Ukrainian Village');
+  await search.press('Enter');
+  await expect(page.getByTestId('discover-status')).toContainText('in Ukrainian Village');
+  await expect(search).toHaveValue('');
+  await expect(page.getByTestId('discover-item')).toHaveCount(1);
+  // Unknown places say so.
+  await search.fill('Nowheresville');
+  await page.getByTestId('discover-goto').click();
+  await expect(page.getByTestId('discover')).toContainText("Couldn't find \"Nowheresville\"");
+});
+
+test('New mode finds a shop by name, points to his own shops, and reaches 10 mi', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.9, longitude: -87.665 });
+  await page.getByTestId('discover-toggle').click();
+  await expect(page.getByTestId('discover').getByRole('button', { name: '10 mi' })).toBeVisible();
+  await expect(page.getByTestId('discover-item')).toHaveCount(1);
+  // A name lookup, answered with a place that isn't sandwich-y (he asked for it by name, so it's kept).
+  await page.route(/\/api\/interpreter$/, (route) => {
+    const q = route.request().postData() ?? '';
+    if (!decodeURIComponent(q).includes('"name"~"Serai"')) return route.fallback();
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ elements: [
+      { type: 'node', id: 9, lat: 41.92, lon: -87.7, tags: { name: 'Serai', amenity: 'restaurant', cuisine: 'malaysian' } },
+    ] }) });
+  });
+  const search = page.getByTestId('discover-search');
+  await search.fill('Serai');
+  await page.getByTestId('discover-find-shop').click();
+  await expect(page.getByTestId('discover-named-item')).toHaveCount(1);
+  await expect(page.getByTestId('discover-named')).toContainText('Serai');
+  await expect(page.getByTestId('discover-named-item').getByTestId('discover-save')).toBeVisible();
+  // Typing one of his own shops links straight to its page.
+  await search.fill('red st');
+  await expect(page.getByTestId('discover-mine')).toContainText('Red Star');
+});
+
+test('signed-out visitors see a demo note they can hide', async ({ page }) => {
+  const note = page.getByTestId('demo-banner');
+  await expect(note).toContainText("You're looking at sample data");
+  await page.getByRole('button', { name: 'Hide this note' }).click();
+  await expect(note).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('card').first()).toBeVisible();
+  await expect(note).toHaveCount(0);
+});
+
+test('a first-time visitor gets a welcome that explains the app and the sample data, once', async ({ browser }) => {
+  const page = await browser.newPage();
+  await mockApi(page, undefined, { welcome: true });
+  await page.goto('/');
+  const welcome = page.getByTestId('welcome');
+  await expect(welcome).toContainText('Log your sandwiches');
+  await expect(welcome).toContainText('Rate and rank them');
+  await expect(welcome).toContainText('Find new shops on the map');
+  await expect(welcome).toContainText('sample data');
+  await expect(welcome).toContainText('sign in with your Google account');
+  await expect(welcome.getByTestId('google-button')).toHaveCount(0); // sign-in waits until they've seen the sample
+  await page.getByRole('button', { name: 'See the sample sandwiches' }).click();
+  await expect(welcome).toHaveCount(0);
+  await expect(page.getByTestId('card').first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('card').first()).toBeVisible();
+  await expect(welcome).toHaveCount(0);
+  await page.close();
+});
+
+test('on a phone, a chip on the map points to the list below and scrolls to it', async ({ page }) => {
+  const chip = page.getByTestId('list-peek');
+  await expect(chip).toHaveText(/4 sandwiches in the list below/);
+  await chip.click();
+  await expect(chip).toHaveCount(0); // gone once the page has scrolled
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  await expect(page.getByTestId('card').first()).toBeInViewport();
 });

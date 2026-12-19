@@ -30,7 +30,11 @@ export type WriteRequest =
   | { action: 'saveShop'; data: ShopInput }
   | { action: 'uploadPhoto'; data: UploadPhotoInput }
   | { action: 'geocode'; data: { query: string } }
-  | { action: 'saveRanking'; data: { order: string[] } };
+  | { action: 'saveRanking'; data: { order: string[] } }
+  | { action: 'saveScores'; data: { scores: { visit_id: string; overall: number }[]; order?: string[] } }
+  | { action: 'flagChain'; data: { name: string } }
+  | { action: 'chains' }
+  | { action: 'reviewChain'; data: { chain_id: string; approve: boolean } };
 
 export interface GeocodeResult {
   lat: number;
@@ -38,4 +42,25 @@ export interface GeocodeResult {
   formatted_address: string;
   neighborhood: string;
   locality: string;
+}
+
+/** A place from the Apps Script's Google Places search. The app decides what counts as a sandwich shop. */
+export interface GooglePlace {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  address: string; // Google's full address: "123 Main St, Downers Grove, IL 60515, USA"
+  type: string; // primary type, e.g. "sandwich_shop"
+  label: string; // its display name, e.g. "Sandwich shop"
+  types: string[];
+}
+
+/** A shop flagged as a chain (the Chains tab). */
+export interface ChainFlag {
+  chain_id: string; // normalized name
+  name: string;
+  status: 'approved' | 'pending' | 'rejected';
+  flagged_by: string;
+  flagged_at: string;
 }

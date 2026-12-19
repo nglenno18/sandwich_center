@@ -3,7 +3,9 @@
  * this file only touches SpreadsheetApp, ContentService and friends.
  */
 import { handleGet, handlePost } from './api';
+import type { Box, GooglePlace, PlacesDeps } from './places';
 import type { GeocodeResult } from '../../web/src/domain/api-types';
+import type { PlacePhoto } from '../../web/src/domain/types';
 import type { TokenClaims } from './auth';
 import { applyDates } from './dates';
 import { runImport } from './importer';
@@ -43,6 +45,8 @@ export function tables(): Tables {
     Sandwiches: sheetTable(ss, 'Sandwiches'),
     Visits: sheetTable(ss, 'Visits'),
     Lists: sheetTable(ss, 'Lists'),
+    History: sheetTable(ss, 'History'),
+    Chains: sheetTable(ss, 'Chains'),
   };
 }
 
@@ -50,9 +54,138 @@ export function json(body: unknown): GoogleAppsScript.Content.TextOutput {
   return ContentService.createTextOutput(JSON.stringify(body)).setMimeType(ContentService.MimeType.JSON);
 }
 
+function withLock<T>(fn: () => T): T {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** How many storefront photos to keep per shop. */
+const PLACE_PHOTOS = 4;
+
+interface PlacesSearch {
+  places?: { id: string; photos?: { name: string; authorAttributions?: { displayName?: string; uri?: string }[] }[] }[];
+  error?: { message: string };
+}
+
+/** Find the shop with Places API (New) text search, then copy its first few photos into the photos folder. */
+function placePhotosFinder(key: string) {
+  return (q: { name: string; address: string; lat: number | null; lng: number | null }): PlacePhoto[] => {
+    const body: Record<string, unknown> = { textQuery: [q.name, q.address].filter(Boolean).join(', '), maxResultCount: 1 };
+    if (q.lat != null && q.lng != null) body.locationBias = { circle: { center: { latitude: q.lat, longitude: q.lng }, radius: 1000 } };
+    const res = UrlFetchApp.fetch('https://places.googleapis.com/v1/places:searchText', {
+      method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true,
+      headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.id,places.photos' },
+    });
+    const out = JSON.parse(res.getContentText() || '{}') as PlacesSearch;
+    if (res.getResponseCode() !== 200) throw new Error(`Google Places: ${out.error?.message ?? res.getResponseCode()}`);
+    const place = out.places?.[0];
+    if (!place) return [];
+    return (place.photos ?? []).slice(0, PLACE_PHOTOS).flatMap((p, i) => {
+      const img = UrlFetchApp.fetch(`https://places.googleapis.com/v1/${p.name}/media?maxWidthPx=1200&key=${encodeURIComponent(key)}`, { muteHttpExceptions: true });
+      if (img.getResponseCode() !== 200) return [];
+      const file = photosFolder().createFile(img.getBlob().setName(`place-${place.id}-${i + 1}.jpg`));
+      shareByLink(file);
+      const a = p.authorAttributions?.[0];
+      return [{ id: file.getId(), by: a?.displayName ?? '', by_uri: a?.uri ?? '' }];
+    });
+  };
+}
+
+const SEARCH_FIELDS = [
+  'places.id', 'places.displayName', 'places.location', 'places.formattedAddress',
+  'places.primaryType', 'places.primaryTypeDisplayName', 'places.types', 'nextPageToken',
+].join(',');
+/** What New mode asks Google for in each map tile. */
+const SHOP_QUERY = 'deli sandwiches';
+const MAX_PAGES = 3;
+
+interface TextSearchPage {
+  places?: {
+    id: string; displayName?: { text?: string }; location?: { latitude: number; longitude: number };
+    formattedAddress?: string; primaryType?: string; primaryTypeDisplayName?: { text?: string }; types?: string[];
+  }[];
+  nextPageToken?: string;
+  error?: { message: string };
+}
+
+function toPlaces(page: TextSearchPage): GooglePlace[] {
+  return (page.places ?? []).filter((p) => p.location && p.displayName?.text).map((p) => ({
+    id: p.id, name: p.displayName!.text!, lat: p.location!.latitude, lng: p.location!.longitude,
+    address: p.formattedAddress ?? '', type: p.primaryType ?? '', label: p.primaryTypeDisplayName?.text ?? '', types: p.types ?? [],
+  }));
+}
+
+/** Places API (New) text search: every request of a round goes out at once, then the next pages of those that have more. */
+function textSearch(key: string, bodies: Record<string, unknown>[], maxPages: number): { places: GooglePlace[][]; calls: number } {
+  const out: GooglePlace[][] = bodies.map(() => []);
+  let calls = 0;
+  let round = bodies.map((body, i) => ({ i, body }));
+  for (let page = 0; page < maxPages && round.length; page++) {
+    const res = UrlFetchApp.fetchAll(round.map(({ body }) => ({
+      url: 'https://places.googleapis.com/v1/places:searchText', method: 'post' as const, contentType: 'application/json',
+      payload: JSON.stringify(body), muteHttpExceptions: true, headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': SEARCH_FIELDS },
+    })));
+    calls += round.length;
+    const next: typeof round = [];
+    res.forEach((r, k) => {
+      const json = JSON.parse(r.getContentText() || '{}') as TextSearchPage;
+      if (r.getResponseCode() !== 200) throw new Error(`Google Places: ${json.error?.message ?? r.getResponseCode()}`);
+      const { i, body } = round[k];
+      out[i].push(...toPlaces(json));
+      if (json.nextPageToken) next.push({ i, body: { ...body, pageToken: json.nextPageToken } });
+    });
+    round = next;
+  }
+  return { places: out, calls };
+}
+
+function placesDeps(key: string): PlacesDeps {
+  // Opened only when a search needs it, so other requests don't touch it.
+  const sheet = () => {
+    const ss = spreadsheet();
+    const found = ss.getSheetByName('Places cache');
+    if (found) return found;
+    const made = ss.insertSheet('Places cache');
+    made.getRange('A:C').setNumberFormat('@'); // keep dates and JSON as plain text
+    return made;
+  };
+  return {
+    searchBoxes: (boxes: Box[]) => textSearch(key, boxes.map((b) => ({
+      textQuery: SHOP_QUERY, pageSize: 20,
+      locationRestriction: { rectangle: { low: { latitude: b.south, longitude: b.west }, high: { latitude: b.north, longitude: b.east } } },
+    })), MAX_PAGES),
+    searchName: (query, at) => {
+      const r = textSearch(key, [{ textQuery: query, pageSize: 20, locationBias: { circle: { center: { latitude: at.lat, longitude: at.lng }, radius: 40000 } } }], 1);
+      return { places: r.places[0], calls: r.calls };
+    },
+    cache: {
+      read: () => {
+        const sh = sheet();
+        const r = sh.getLastRow();
+        return r ? (sh.getRange(1, 1, r, 3).getValues() as Cell[][]) : [];
+      },
+      write: (values: Cell[][]) => {
+        const sh = sheet();
+        sh.clearContents();
+        if (values.length) sh.getRange(1, 1, values.length, 3).setValues(values.map((v) => [v[0] ?? '', v[1] ?? '', v[2] ?? '']));
+      },
+    },
+    now: () => Date.now(),
+    withLock,
+  };
+}
+
 export function doGet(e: GoogleAppsScript.Events.DoGet) {
   try {
-    return json(handleGet((e && e.parameter) || {}, tables()));
+    const key = PropertiesService.getScriptProperties().getProperty('PLACES_API_KEY');
+    return json(handleGet((e && e.parameter) || {}, tables(), {
+      findPlacePhotos: key ? placePhotosFinder(key) : null, withLock, places: key ? placesDeps(key) : null,
+    }));
   } catch (err) {
     return json({ ok: false, error: String(err) });
   }
@@ -72,7 +205,7 @@ export function setupSheet() {
       if (TEXT_COLUMNS.includes(h)) col.setNumberFormat('@');
       const options: Record<string, readonly string[]> = {
         status: ['visited', 'wishlist'], chain: ['chain', 'local'], area_type: ['chicago', 'suburb'],
-        score_status: ['draft', 'confirmed'], shape: SHAPES, prep: PREPS,
+        score_status: ['draft', 'confirmed'], ...(tab === 'Chains' ? { status: ['approved', 'pending', 'rejected'] } : {}), shape: SHAPES, prep: PREPS,
       };
       if (options[h]) {
         col.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([...options[h]], true).setAllowInvalid(true).build());
@@ -221,15 +354,7 @@ export function doPost(e: GoogleAppsScript.Events.DoPost) {
       fetchClaims,
       savePhoto,
       geocode: geocodeFull,
-      withLock: (fn) => {
-        const lock = LockService.getScriptLock();
-        lock.waitLock(20000);
-        try {
-          return fn();
-        } finally {
-          lock.releaseLock();
-        }
-      },
+      withLock,
     }));
   } catch (err) {
     console.error(err);

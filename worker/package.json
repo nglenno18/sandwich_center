@@ -1,0 +1,17 @@
+{
+  "name": "sandwich-center-worker",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker: serves the web app and keeps each signed-in person's own log in D1.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dev": "cd .. && wrangler dev"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251201.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
+  }
+}
