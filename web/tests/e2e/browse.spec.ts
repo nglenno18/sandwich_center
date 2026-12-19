@@ -750,10 +750,8 @@ test('on a phone, a chip on the map points to the list below and scrolls to it',
   await expect(page.getByTestId('card').first()).toBeInViewport();
 });
 
-test('Detour: shops along a drive, with the minutes each adds', async ({ page, context }) => {
-  await context.grantPermissions(['geolocation']);
-  await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
-  const osrm: string[] = [];
+/** A fake OSRM: a route from the Loop to Logan Square, and each timed stop adding 3 minutes more than the last. */
+async function mockOsrm(page: import('@playwright/test').Page, osrm: string[] = []) {
   await page.route('https://router.project-osrm.org/**', (route) => {
     const url = new URL(route.request().url());
     osrm.push(url.pathname.split('/')[1]);
@@ -766,6 +764,13 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
     const durations = [[900, ...Array(n).fill(300)], ...Array.from({ length: n }, (_, i) => [600 + 180 * i, ...Array(n).fill(0)])];
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ code: 'Ok', durations }) });
   });
+}
+
+test('Detour: shops along a drive, with the minutes each adds', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
+  const osrm: string[] = [];
+  await mockOsrm(page, osrm);
   await page.getByTestId('mode-detour').click();
   await expect(page.getByTestId('detour-list')).toContainText("Type where you're headed");
   await page.getByTestId('detour-to').fill('Wish Deli'); // one of his shops: no map search needed
@@ -787,6 +792,48 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
   await expect(page.locator('.detour-end').last()).toContainText('End · Wish Deli');
   await expect(stops.first().locator('.detour-add')).toHaveAttribute('href', /waypoints=/);
   expect(osrm).toHaveLength(2);
+});
+
+test('Detour: a failed new-spot search says so plainly, and Retry brings them in', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
+  await mockOsrm(page);
+  let down = true;
+  await page.route(/\/api\/interpreter$/, (route) => (down ? route.fulfill({ status: 504, body: 'timeout' }) : route.fallback()));
+  await page.getByTestId('mode-detour').click();
+  await page.getByTestId('detour-to').fill('Wish Deli');
+  await page.getByTestId('detour-go').click();
+  await expect(page.getByTestId('detour-news-failed')).toContainText("New spots didn't load");
+  await expect(page.getByTestId('detour-map-status')).toContainText("New spots didn't load");
+  await expect(page.getByTestId('detour-stop')).toHaveCount(2); // only his own shops
+  down = false;
+  await page.getByTestId('detour-news-failed').getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByTestId('detour-news-failed')).toHaveCount(0);
+  await expect(page.getByTestId('detour-stop')).toHaveCount(3);
+});
+
+test('Detour: Search this area adds new spots from the map view', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
+  await mockOsrm(page);
+  // Along the route: nothing new. In the map view he searches: Bari Foods.
+  let calls = 0;
+  await page.route(/\/api\/interpreter$/, (route) => (++calls === 1 ? route.fulfill({ contentType: 'application/json', body: '{"elements":[]}' }) : route.fallback()));
+  await page.getByTestId('mode-detour').click();
+  await page.getByTestId('detour-to').fill('Wish Deli');
+  await page.getByTestId('detour-go').click();
+  await expect(page.getByTestId('detour-stop')).toHaveCount(2);
+  await page.waitForTimeout(500);
+  const box = (await page.getByTestId('map').boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height * 0.75;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 40, y + 30, { steps: 5 });
+  await page.mouse.up();
+  await page.getByTestId('search-here').click();
+  await expect(page.getByTestId('detour-area-note')).toContainText('Added 1 new spot');
+  await expect(page.getByTestId('detour-stop')).toHaveCount(3);
+  await expect(page.getByTestId('detour-list')).toContainText('Bari Foods');
 });
 
 test('each of your photos on a shop page shows its visit, and opens the sandwich at that visit', async ({ page }) => {
