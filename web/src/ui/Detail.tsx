@@ -56,7 +56,7 @@ function VisitItem({ group, n, canEdit, onHadAgain }: {
     e.preventDefault();
     if (!onHadAgain || !againDate) return;
     setSaving(true);
-    try { await whileSaving(() => onHadAgain(x, againDate)); setAgainDate(null); } finally { setSaving(false); }
+    try { await whileSaving(() => onHadAgain(x, againDate)); setAgainDate(null); } catch { /* cancelled or failed: keep the date open to try again */ } finally { setSaving(false); }
   };
   const mods = toLines(x.mods);
   const notes = toLines(x.notes);

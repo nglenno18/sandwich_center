@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { useSaveLock } from '../data/saveLock';
+import { cancelSave, useSaveLock } from '../data/saveLock';
 
 /**
  * Over the whole app while a save runs: taps can't reach links, tabs or other visits, and a notice says
@@ -22,10 +22,11 @@ export function SavingNotice() {
     <div class="saving-veil" data-testid="saving-notice" onClick={() => { setBlocked(true); setShake(true); setTimeout(() => setShake(false), 450); }}>
       <div class={`saving-card${shake ? ' saving-shake' : ''}`} role="status" aria-live="assertive">
         <span class="spinner" aria-hidden="true" />
-        <span>
+        <span class="saving-text">
           <strong>{blocked ? 'Still saving…' : 'Saving…'}</strong>
           <small>{blocked ? 'Hang on, you can leave as soon as it’s done.' : 'Stay on this page until it’s done.'}</small>
         </span>
+        <button type="button" class="saving-cancel" data-testid="cancel-save" onClick={(e) => { e.stopPropagation(); cancelSave(); }}>Cancel</button>
       </div>
     </div>
   );

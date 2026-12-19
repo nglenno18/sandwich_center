@@ -6,7 +6,7 @@ import { formatDate, photoUrl } from './format';
 import { ScoreBadge } from './ScoreBadge';
 import { href } from './route';
 import { ShopFields } from './ShopFields';
-import { whileSaving } from '../data/saveLock';
+import { SaveCancelled, whileSaving } from '../data/saveLock';
 import { VisitTimeline } from './VisitTimeline';
 
 export interface Writer {
@@ -97,11 +97,12 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
     setError('');
     try {
       // The page is held (no Back, links or tabs) until the save is done; navigating to the result comes after.
-      const saved = await whileSaving(async () => {
+      const saved = await whileSaving(async (signal) => {
       let photo_id: string | undefined;
       if (photo) {
         setSaving('Uploading photo…');
         photo_id = await writer.uploadPhoto(photo);
+        if (signal.aborted) throw new SaveCancelled();
       }
       setSaving('Saving…');
       const payload: SaveVisitInput = {

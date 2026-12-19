@@ -13,16 +13,40 @@ export function isSaving(): boolean {
   return running > 0;
 }
 
-/** Runs `fn` with the page held. Release happens before the caller navigates away on success. */
-export async function whileSaving<T>(fn: () => Promise<T>): Promise<T> {
+/** Thrown by `whileSaving` when he taps Cancel on the notice. */
+export class SaveCancelled extends Error {
+  constructor() {
+    super('Save cancelled. If it had already reached your sheet it may still have saved, so check the sandwich page.');
+    this.name = 'SaveCancelled';
+  }
+}
+
+let cancelCurrent: (() => void) | null = null;
+
+/**
+ * Runs `fn` with the page held. Release happens before the caller navigates away on success.
+ * Cancel (on the notice) stops waiting at once and throws `SaveCancelled`; `fn` should check `signal`
+ * between steps so a cancelled save doesn't go on to its next write (e.g. saving after a photo upload).
+ */
+export async function whileSaving<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const ctrl = new AbortController();
+  let stop!: () => void;
+  const cancelled = new Promise<never>((_, reject) => { stop = () => { ctrl.abort(); reject(new SaveCancelled()); }; });
+  cancelCurrent = stop;
   running++;
   notify();
   try {
-    return await fn();
+    return await Promise.race([fn(ctrl.signal), cancelled]);
   } finally {
+    if (cancelCurrent === stop) cancelCurrent = null;
     running--;
     notify();
   }
+}
+
+/** Cancel on the notice: stop the save that's running. */
+export function cancelSave() {
+  cancelCurrent?.();
 }
 
 /** Someone tried to leave mid-save: the notice says so again. */

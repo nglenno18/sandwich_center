@@ -5,7 +5,7 @@ import { PREPS, SHAPES, type Dataset, type SandwichView } from '../domain/types'
 import { ListSelect } from './fields';
 import { formatDate, photoUrl } from './format';
 import { href } from './route';
-import { whileSaving } from '../data/saveLock';
+import { SaveCancelled, whileSaving } from '../data/saveLock';
 import type { Writer } from './VisitForm';
 
 /** Edit a sandwich's own details: name, shop, menu description, tags and comparisons. Visits are edited separately. */
@@ -39,11 +39,12 @@ export function SandwichForm({ v, data, all, writer, onSaved }: {
     setError('');
     try {
       // The page is held (no Back, links or tabs) until the save is done.
-      const saved = await whileSaving(async () => {
+      const saved = await whileSaving(async (signal) => {
         let photoId: string | undefined;
         if (photo) {
           setSaving('Uploading photo…');
           photoId = await writer.uploadPhoto(photo);
+          if (signal.aborted) throw new SaveCancelled();
         }
         setSaving('Saving…');
         return writer.saveVisit(sandwichEditPayload(id, visitId, f, photoId));
