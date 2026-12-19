@@ -28,6 +28,7 @@ import { GoogleButton } from './ui/SignIn';
 import { DemoBanner } from './ui/DemoBanner';
 import { Welcome } from './ui/Welcome';
 import { ListPeek } from './ui/ListPeek';
+import { HomeHeader } from './ui/HomeHeader';
 import { findPlace, findShopsByName } from './data/osm';
 import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
@@ -408,6 +409,7 @@ export function App() {
   return (
     <div class="app">
       <SavingNotice />
+      {data && route.name === 'home' && <HomeHeader views={views} shops={data.data.shops} />}
       <header class="topbar">
         <a class="brand" href={href({ name: "home" })}>🥪 <span class="brand-text"><span class="brand-name">Sandwich Station</span><span class="brand-byline">Where's your next stop?</span></span></a>
         <nav class="tabs" aria-label="Sections">
