@@ -158,8 +158,13 @@ export function DetourForm({ d, me, locating, onLocate }: { d: Detour; me: LatLn
   const [toText, setToText] = useState(d.to?.name ?? '');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  useEffect(() => { setFromText(d.from?.name ?? ''); }, [d.from]);
-  useEffect(() => { setToText(d.to?.name ?? ''); }, [d.to]);
+  // Show a new start or end (a swap, a match to one of his shops), but don't wipe what he's typing on first show.
+  const shown = useRef({ from: d.from, to: d.to });
+  useEffect(() => {
+    if (d.from !== shown.current.from) setFromText(d.from?.name ?? '');
+    if (d.to !== shown.current.to) setToText(d.to?.name ?? '');
+    shown.current = { from: d.from, to: d.to };
+  }, [d.from, d.to]);
   const submit = async (e: Event) => {
     e.preventDefault();
     (document.activeElement as HTMLElement | null)?.blur();
