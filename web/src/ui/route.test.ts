@@ -19,6 +19,9 @@ describe('stats drill-down routes', () => {
     expect(href(r)).toBe('#/stats/area/Logan%20Square');
     expect(parseHash(href(r))).toEqual(r);
     expect(parseHash('#/stats/all')).toEqual({ name: 'drill', kind: 'all', value: '' });
+    expect(parseHash('#/stats/all?p=2026')).toEqual({ name: 'drill', kind: 'all', value: '', period: '2026' });
+    expect(href({ name: 'drill', kind: 'bread', value: 'Sub roll', period: 'last12' })).toBe('#/stats/bread/Sub%20roll?p=last12');
+    expect(href({ name: 'drill', kind: 'all', value: '', period: 'all' })).toBe('#/stats/all');
     expect(parseHash('#/stats/bogus/x')).toEqual({ name: 'stats' });
   });
 });

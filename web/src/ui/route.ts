@@ -9,7 +9,7 @@ export type Route =
   | { name: 'editSandwich'; id: string }
   | { name: 'wishlist' }
   | { name: 'stats' }
-  | { name: 'drill'; kind: DrillKind; value: string }
+  | { name: 'drill'; kind: DrillKind; value: string; period?: string }
   | { name: 'add'; shopId?: string; sandwichId?: string; copyFrom?: string }
   | { name: 'edit'; visitId: string }
   | { name: 'review' };
@@ -25,7 +25,9 @@ export function parseHash(hash: string): Route {
     case 'wishlist': return { name: 'wishlist' };
     case 'stats': {
       const kind = parts[1] as DrillKind;
-      return DRILL_KINDS.includes(kind) ? { name: 'drill', kind, value: parts[2] ?? '' } : { name: 'stats' };
+      if (!DRILL_KINDS.includes(kind)) return { name: 'stats' };
+      const period = q.get('p');
+      return period ? { name: 'drill', kind, value: parts[2] ?? '', period } : { name: 'drill', kind, value: parts[2] ?? '' };
     }
     case 'add': return { name: 'add', shopId: q.get('shop') ?? undefined, sandwichId: q.get('sandwich') ?? undefined, copyFrom: q.get('copy') ?? undefined };
     case 'edit': return parts[1] ? { name: 'edit', visitId: parts[1] } : { name: 'home' };
@@ -48,7 +50,10 @@ export function href(r: Route): string {
       return `#/add${s ? `?${s}` : ''}`;
     }
     case 'edit': return `#/edit/${encodeURIComponent(r.visitId)}`;
-    case 'drill': return `#/stats/${r.kind}${r.value ? `/${encodeURIComponent(r.value)}` : ''}`;
+    case 'drill': {
+      const p = r.period && r.period !== 'all' ? `?p=${encodeURIComponent(r.period)}` : '';
+      return `#/stats/${r.kind}${r.value ? `/${encodeURIComponent(r.value)}` : ''}${p}`;
+    }
     case 'home': return '#/';
     default: return `#/${r.name}`;
   }

@@ -459,7 +459,7 @@ export function App() {
       )}
       {data && route.name === 'stats' && <Stats views={views} />}
       {data && route.name === 'drill' && (
-        <DrillPage key={`${route.kind}/${route.value}`} drill={{ kind: route.kind, value: route.value }} views={views} shops={data.data.shops} ranks={overallRank} />
+        <DrillPage key={`${route.kind}/${route.value}/${route.period ?? ''}`} drill={{ kind: route.kind, value: route.value, period: route.period }} views={views} shops={data.data.shops} ranks={overallRank} />
       )}
       {data && route.name === 'home' && (
         <main class="home">
