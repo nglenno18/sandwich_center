@@ -50,3 +50,14 @@ test('editing a visit shows its shop name, read-only, at the top', () => {
   expect(shop.textContent).toContain("J.P. Graham's");
   expect(shop.querySelector('input, select')).toBeNull();
 });
+
+test('the add box shows an Enter key on phone keyboards, and leaving it adds what was typed', () => {
+  const writer: Writer = { saveVisit: vi.fn(), uploadPhoto: vi.fn(), geocode: vi.fn() };
+  render(<VisitForm data={fixture} writer={writer} onSaved={() => {}} visitId="jp-club-2" />);
+  const addChange = screen.getByLabelText('Add a change') as HTMLInputElement;
+  expect(addChange.getAttribute('enterkeyhint')).toBe('enter');
+  fireEvent.input(addChange, { target: { value: 'Extra hot giardiniera' } });
+  fireEvent.blur(addChange);
+  expect((screen.getByLabelText('Change 1') as HTMLInputElement).value).toBe('Extra hot giardiniera');
+  expect(addChange.value).toBe('');
+});
