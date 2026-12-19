@@ -27,13 +27,15 @@ def find_dates(docx_path: str, curated_dir: str, originals: list[str],
         media = {p["image"]: z.read(p["image"]) for p in b.photos}
     visit_of = {p["image"]: p["visit_id"] for p in b.photos}
 
-    # Photos pasted into the doc with their EXIF intact already carry a date.
-    own = {img: d.isoformat() for img, data in media.items() if (d := capture_date(data))}
-    to_match = {img: data for img, data in media.items() if img not in own}
+    # A date from the user's own original wins. A date embedded in the doc's copy is only a fallback:
+    # that copy has been through Google Docs and its date can be wrong.
     found = scan_originals(originals, since, until, progress)
-    matches = match_photos(to_match, found, progress) if found else []
+    matches = match_photos(media, found, progress) if found else []
+    matched = {m.image for m in matches if m.status == "matched"}
+    own = {img: d.isoformat() for img, data in media.items() if img not in matched and (d := capture_date(data))}
+    matches = [m for m in matches if m.image not in own]
 
-    dates = [{"visit_id": visit_of[img], "date": d, "source": "doc photo EXIF"} for img, d in own.items()]
+    dates = [{"visit_id": visit_of[img], "date": d, "source": "date inside the doc's photo (check this one)"} for img, d in own.items()]
     dates += [{"visit_id": visit_of[m.image], "date": m.date, "source": m.original, "points": m.inliers}
               for m in matches if m.status == "matched"]
     dates.sort(key=lambda x: x["visit_id"])
