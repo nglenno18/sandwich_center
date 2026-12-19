@@ -7,11 +7,11 @@ import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
 import { saveNavContext } from '../data/navContext';
 
-export function Card({ v, me, highlighted }: { v: SandwichView; me: LatLng | null; highlighted: boolean }) {
+export function Card({ v, me, highlighted, ranks }: { v: SandwichView; me: LatLng | null; highlighted: boolean; ranks?: Map<string, number> }) {
   const s = v.sandwich;
   const photo = [...v.visits].reverse().find((x) => x.photo_id)?.photo_id ?? '';
   const km = shopDistance(v.shop, me);
-  const tags = [s.bread, s.meat, s.shape, s.prep].filter(Boolean);
+  const tags = [s.custom && !s.homemade ? 'Built my own' : '', s.bread, s.meat, s.shape, s.prep].filter(Boolean);
   return (
     <a class={`card${highlighted ? ' card-highlight' : ''}`} href={href({ name: 'sandwich', id: s.sandwich_id })}
       data-shop={v.shop?.shop_id ?? ''} data-testid="card">
@@ -25,9 +25,16 @@ export function Card({ v, me, highlighted }: { v: SandwichView; me: LatLng | nul
             <div class="card-sandwich">{s.name}</div>
             <div class="card-shop">{[v.shop?.geography, km != null ? formatKm(km) : ''].filter(Boolean).join(' · ')}</div>
           </div>
-          <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} />
+          <div class="card-score">
+            {ranks?.has(s.sandwich_id) && (
+              <span class="shop-item-rank" data-testid="card-rank" title={`#${ranks.get(s.sandwich_id)} of ${ranks.size} in your ranking`}>
+                #{ranks.get(s.sandwich_id)}<small>of {ranks.size}</small>
+              </span>
+            )}
+            <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} />
+          </div>
         </div>
-        <div class="tags">{tags.map((t) => <span class="tag" key={t}>{t}</span>)}</div>
+        <div class="tags">{tags.map((t) => <span class={`tag${t === 'Built my own' ? ' tag-custom' : ''}`} key={t}>{t}</span>)}</div>
         <div class="card-meta">{formatDate(v.date)}{v.visits.length > 1 ? ` · ${v.visits.length} visits` : ''}{v.shop?.chain === 'chain' ? ' · Chain' : ''}</div>
       </div>
     </a>
@@ -171,9 +178,12 @@ function RankList({ items, me, selectedShop, reorder }: { items: SandwichView[];
   );
 }
 
-/** `context`: what this list is ("Your ranking", a shop's name), shown on the sandwich page with ← → to step through it. */
-export function CardList({ groups, me, selectedShop, reorder, context = 'This list' }: {
-  groups: Group[]; me: LatLng | null; selectedShop: string | null; reorder?: Reorder; context?: string;
+/**
+ * `context`: what this list is ("Your ranking", a shop's name), shown on the sandwich page with ← → to step through it.
+ * `ranks`: each sandwich's place in his overall ranking, shown beside its score.
+ */
+export function CardList({ groups, me, selectedShop, reorder, context = 'This list', ranks }: {
+  groups: Group[]; me: LatLng | null; selectedShop: string | null; reorder?: Reorder; context?: string; ranks?: Map<string, number>;
 }) {
   if (!groups.length || groups.every((g) => !g.items.length)) {
     return <p class="empty">No sandwiches match these filters.</p>;
@@ -185,16 +195,16 @@ export function CardList({ groups, me, selectedShop, reorder, context = 'This li
   };
   return <div class="card-list-wrap" onClickCapture={remember}>{reorder && groups.length === 1
     ? <RankList items={groups[0].items} me={me} selectedShop={selectedShop} reorder={reorder} />
-    : <PlainList groups={groups} me={me} selectedShop={selectedShop} />}</div>;
+    : <PlainList groups={groups} me={me} selectedShop={selectedShop} ranks={ranks} />}</div>;
 }
 
-function PlainList({ groups, me, selectedShop }: { groups: Group[]; me: LatLng | null; selectedShop: string | null }) {
+function PlainList({ groups, me, selectedShop, ranks }: { groups: Group[]; me: LatLng | null; selectedShop: string | null; ranks?: Map<string, number> }) {
   return (
     <div class="cards">
       {groups.map((g) => (
         <section key={g.label} class="group">
           {groups.length > 1 && <h2 class="group-title">{g.label} <span class="muted">{g.items.length}</span></h2>}
-          {g.items.map((v) => <Card key={v.sandwich.sandwich_id} v={v} me={me} highlighted={v.shop?.shop_id === selectedShop} />)}
+          {g.items.map((v) => <Card key={v.sandwich.sandwich_id} v={v} me={me} highlighted={v.shop?.shop_id === selectedShop} ranks={ranks} />)}
         </section>
       ))}
     </div>

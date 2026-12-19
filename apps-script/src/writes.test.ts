@@ -99,6 +99,13 @@ describe('saveVisit (R26, R28)', () => {
     expect(readDataset(t).sandwiches.find((s) => s.sandwich_id === r.sandwich_id)!.homemade).toBe(true);
   });
 
+  it('stores whether a sandwich is a build-your-own', () => {
+    const r = saveVisit(t, { shop_id: 'red-star', sandwich: { name: 'Turkey Sandwich', custom: true }, visit: { date: '2026-12-15' } });
+    expect(readDataset(t).sandwiches.find((s) => s.sandwich_id === r.sandwich_id)!.custom).toBe(true);
+    saveVisit(t, { shop_id: 'red-star', sandwich: { sandwich_id: r.sandwich_id, custom: false }, visit: { date: '2026-12-16' } });
+    expect(readDataset(t).sandwiches.find((s) => s.sandwich_id === r.sandwich_id)!.custom).toBe(false);
+  });
+
   it('rejects bad input', () => {
     const base = { shop_id: 'red-star', sandwich: { name: 'X' }, visit: { date: '2026-12-15' } };
     expect(() => saveVisit(t, { ...base, visit: { date: '2026-12-15', overall: 11 } })).toThrow(InputError);

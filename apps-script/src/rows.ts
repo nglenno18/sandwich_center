@@ -74,6 +74,7 @@ export function toSandwich(r: Row): Sandwich {
     shop_id: str(r.shop_id),
     name: str(r.name),
     homemade: bool(r.homemade),
+    custom: bool(r.custom),
     description: str(r.description),
     shape: str(r.shape) as Sandwich['shape'],
     prep: str(r.prep) as Sandwich['prep'],

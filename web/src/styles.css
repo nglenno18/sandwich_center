@@ -125,6 +125,7 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .no-photo { width: 100%; height: 100%; display: grid; place-items: center; font-size: 2rem; }
 .card-body { flex: 1; min-width: 0; }
 .card-top { display: flex; justify-content: space-between; gap: 0.5rem; }
+.card-score { flex: none; display: flex; align-items: flex-start; gap: 0.5rem; }
 .card-title { font-weight: 650; }
 .card-sandwich { font-size: 0.95rem; }
 .detail-sandwich { font-size: 1.1rem; font-weight: 600; }
@@ -711,6 +712,9 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .field-hint { color: var(--muted); font-size: 0.8rem; }
 .match-note { margin: -0.2rem 0 0.4rem; }
 .match-note .link { padding: 0; font-size: inherit; }
+.tag-custom { background: #fff1d6; color: #7a4a00; }
+.kind-switch { margin-bottom: 0.3rem; }
+.kind-hint { margin: 0 0 0.6rem; }
 /* While a save runs: the page is held and a notice says so */
 .saving-veil { position: fixed; inset: 0; z-index: 5000; background: rgba(246, 246, 246, 0.55); display: flex; align-items: flex-end; justify-content: center;
   padding: 1rem 1rem calc(5.5rem + env(safe-area-inset-bottom)); cursor: wait; }

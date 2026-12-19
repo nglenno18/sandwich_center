@@ -87,12 +87,20 @@ function Action({ href: to, icon, label, external, onClick, testid }: { href?: s
 }
 
 /** Everything about one shop, laid out like a map listing: photos, score, quick actions, hours and contact, then every sandwich tried there. */
-export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode, me }: {
+export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode, me, ranks }: {
   shop: Shop; views: SandwichView[]; all: SandwichView[]; canEdit: boolean; me?: LatLng | null;
+  /** Each scored sandwich's place in his overall ranking (1 = best), shown on its card. */
+  ranks?: Map<string, number>;
   onSaveShop?: (s: ShopInput) => Promise<void>; geocode?: (q: string) => Promise<GeocodeResult>;
 }) {
   const [editing, setEditing] = useState(false);
-  const items = useMemo(() => sortViews(views, 'score'), [views]);
+  // Best first by his own ranking (so ties in score follow the order he dragged them into); unranked ones after, by score.
+  const items = useMemo(() => {
+    const byScore = sortViews(views, 'score');
+    if (!ranks?.size) return byScore;
+    const at = (v: SandwichView) => ranks.get(v.sandwich.sandwich_id) ?? Infinity;
+    return [...byScore].sort((a, b) => at(a) - at(b));
+  }, [views, ranks]);
   const pins = useMemo(() => mapPins([shop], views), [shop, views]);
   const photos = useMemo(() => shopPhotos(views).slice(0, 5), [views]);
   const mine = useMemo(() => shopPhotos(views), [views]);
@@ -202,7 +210,7 @@ export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode, me }:
       )}
 
       <h2>{items.length ? `What you've had · ${sum.sandwiches}` : 'Nothing tried here yet'}</h2>
-      {items.length > 0 && <CardList groups={[{ label: '', items }]} me={null} selectedShop={null} context={shop.name} />}
+      {items.length > 0 && <CardList groups={[{ label: '', items }]} me={null} selectedShop={null} context={shop.name} ranks={ranks} />}
     </section>
   );
 }

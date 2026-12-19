@@ -199,8 +199,9 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
             )}
           </p>
           {s.description && <p class="detail-ingredients" data-testid="ingredients">{s.description}</p>}
-          {tags.length > 0 && (
+          {(tags.length > 0 || (s.custom && !s.homemade)) && (
             <div class="tags detail-tags" data-testid="sandwich-tags">
+              {s.custom && !s.homemade && <span class="tag tag-custom" title="A build-your-own, not a menu item" data-testid="custom-tag">Built my own</span>}
               {tags.map(([k, val]) => <span class={`tag tag-${k.toLowerCase()}`} key={k} title={k}>{val}</span>)}
             </div>
           )}

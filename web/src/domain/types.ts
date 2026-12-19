@@ -36,6 +36,8 @@ export interface Sandwich {
   shop_id: string;
   name: string;
   homemade: boolean;
+  /** A build-your-own sandwich: it is his own, never shared as a menu item, and never auto-linked by name. */
+  custom?: boolean;
   description: string;
   shape: Shape | '';
   prep: Prep | '';

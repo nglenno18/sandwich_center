@@ -53,3 +53,15 @@ test('every visit is listed, newest first, even when they differ', () => {
   expect(rows[3].textContent).toContain('First try');
   expect(rows[3].querySelector('a')?.getAttribute('href')).toBe('#/edit/pb-1');
 });
+
+test('a build-your-own shows a "Built my own" tag', () => {
+  const data = structuredClone(fixture);
+  data.sandwiches.find((s) => s.sandwich_id === 'rs-turkey')!.custom = true;
+  const views = buildViews(data);
+  render(<Detail v={views.find((x) => x.sandwich.sandwich_id === 'rs-turkey')!} all={views} canEdit={false} />);
+  expect(screen.getByTestId('custom-tag').textContent).toBe('Built my own');
+  cleanup();
+  const plain = buildViews(fixture);
+  render(<Detail v={plain.find((x) => x.sandwich.sandwich_id === 'rs-turkey')!} all={plain} canEdit={false} />);
+  expect(screen.queryByTestId('custom-tag')).toBeNull();
+});

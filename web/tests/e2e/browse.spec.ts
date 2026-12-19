@@ -102,6 +102,14 @@ test('shop page reads like a listing: details from OpenStreetMap, quick actions 
   await expect(page.getByTestId('act-directions')).toHaveAttribute('href', /google\.com\/maps\/dir/);
   await expect(page.getByTestId('act-google')).toHaveAttribute('href', /google\.com\/maps\/search/);
   await expect(page.getByTestId('shop-rating')).toContainText('7.5');
+  // Each sandwich in "What you've had" shows its place in the overall ranking, best first.
+  const ranks = page.getByTestId('shop-page').getByTestId('card-rank');
+  await expect(ranks).toHaveCount(2);
+  await expect(ranks.first()).toHaveText(/^#\d+of \d+$/);
+  const nums = (await ranks.allTextContents()).map((t) => Number(t.match(/^#(\d+)/)![1]));
+  expect(nums[0]).toBeLessThan(nums[1]);
+  await page.getByTestId('card').first().screenshot({ path: '/tmp/shop-rank-card.png' });
+  await page.screenshot({ path: '/tmp/shop-rank-page.png', fullPage: true });
   // Red Star alone leaves too few other scored sandwiches in the fixture; the untried shop has enough.
   await page.goto('/#/shop/wish');
   await page.getByTestId('claude-rating').getByTestId('guess-badge').click();

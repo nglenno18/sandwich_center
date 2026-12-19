@@ -105,10 +105,18 @@ export function SandwichForm({ v, data, all, writer, onSaved }: {
 
       <section>
         <h2>Sandwich</h2>
+        {!f.homemade && (
+          <div class="segmented kind-switch" role="radiogroup" aria-label="Kind of sandwich" data-testid="sandwich-kind">
+            {[false, true].map((k) => (
+              <button type="button" key={String(k)} role="radio" aria-checked={!!f.custom === k} class={!!f.custom === k ? 'on' : ''}
+                onClick={() => set('custom', k)}>{k ? 'Built my own' : 'From the menu'}</button>
+            ))}
+          </div>
+        )}
         <label class="field"><span>Name</span>
           <input required value={f.name} aria-label="Sandwich name" onInput={(e) => set('name', (e.target as HTMLInputElement).value)} /></label>
-        <label class="field"><span>Menu description</span>
-          <textarea rows={3} value={f.description} aria-label="Menu description" onInput={(e) => set('description', (e.target as HTMLTextAreaElement).value)} /></label>
+        <label class="field"><span>{f.custom && !f.homemade ? "What's on it" : 'Menu description'}</span>
+          <textarea rows={3} value={f.description} aria-label={f.custom && !f.homemade ? "What's on it" : 'Menu description'} onInput={(e) => set('description', (e.target as HTMLTextAreaElement).value)} /></label>
         <div class="grid2">
           <label class="field"><span>Shape</span>
             <select value={f.shape} aria-label="Shape" onChange={(e) => set('shape', (e.target as HTMLSelectElement).value as SandwichEdit['shape'])}>

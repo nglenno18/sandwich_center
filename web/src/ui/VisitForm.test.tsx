@@ -125,3 +125,36 @@ test('a menu description typed for a sandwich that had none is saved with the sa
   await vi.waitFor(() => expect(saveVisit).toHaveBeenCalled());
   expect(saveVisit.mock.calls[0][0].sandwich).toMatchObject({ sandwich_id: 'rs-turkey', description: 'Turkey, swiss, mustard' });
 });
+
+test('"Built my own" never links by name, and a generic name suggests it', async () => {
+  const saveVisit = vi.fn().mockResolvedValue({ ok: true, shop_id: 'red-star', sandwich_id: 'rs-turkey-2', visit_id: 'rs-turkey-2-1' });
+  const writer: Writer = { saveVisit, uploadPhoto: vi.fn(), geocode: vi.fn() };
+  render(<VisitForm data={fixture} writer={writer} onSaved={() => {}} shopId="red-star" />);
+  const name = screen.getByLabelText('Sandwich name') as HTMLInputElement;
+  // "Turkey" is listed at Red Star as a menu item, so it links, and it sounds generic, so the app offers "Built my own".
+  fireEvent.input(name, { target: { value: 'Turkey' } });
+  expect((screen.getByLabelText('Sandwich') as HTMLSelectElement).value).toBe('rs-turkey');
+  expect(screen.getByTestId('generic-hint')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Built my own' }));
+  // Now his own build: unlinked, name kept, and the description is his ingredients.
+  expect(screen.getByRole('radio', { name: 'Built my own' }).getAttribute('aria-checked')).toBe('true');
+  expect(screen.queryByTestId('generic-hint')).toBeNull();
+  expect(screen.queryByTestId('name-match')).toBeNull();
+  expect(name.value).toBe('Turkey');
+  fireEvent.input(name, { target: { value: 'turkey' } });
+  expect(screen.queryByTestId('name-match')).toBeNull();
+  fireEvent.input(screen.getByLabelText("What's on it"), { target: { value: 'Turkey, pepper jack, hot giardiniera' } });
+  fireEvent.submit(screen.getByTestId('visit-form'));
+  await vi.waitFor(() => expect(saveVisit).toHaveBeenCalled());
+  const sent = saveVisit.mock.calls[0][0].sandwich;
+  expect(sent).toMatchObject({ name: 'turkey', custom: true, description: 'Turkey, pepper jack, hot giardiniera' });
+  expect(sent.sandwich_id).toBeUndefined();
+});
+
+test('a named menu item gets no "Built my own" suggestion', () => {
+  const writer: Writer = { saveVisit: vi.fn(), uploadPhoto: vi.fn(), geocode: vi.fn() };
+  render(<VisitForm data={fixture} writer={writer} onSaved={() => {}} shopId="red-star" />);
+  fireEvent.input(screen.getByLabelText('Sandwich name'), { target: { value: 'The Godfather' } });
+  expect(screen.queryByTestId('generic-hint')).toBeNull();
+  expect(screen.getByRole('radio', { name: 'From the menu' }).getAttribute('aria-checked')).toBe('true');
+});
