@@ -479,7 +479,7 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .my-photos { display: flex; gap: 0.5rem; overflow-x: auto; margin: 0 -1rem 0.75rem; padding: 0 1rem 0.25rem; scroll-snap-type: x proximity; }
 .my-photo { flex: none; width: 112px; scroll-snap-align: start; color: inherit; text-decoration: none; }
 .my-photo img { width: 112px; height: 112px; object-fit: cover; border-radius: 10px; display: block; background: #e8e8e8; }
-.my-photo span { display: block; font-size: 0.75rem; margin-top: 0.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.my-photo .my-photo-name { display: block; font-size: 0.75rem; margin-top: 0.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Sandwich page: shop name on top, photo under it, and the way to the shop laid over the photo. */
 .detail-shop-top { margin: 0.25rem 0 0.6rem; }
@@ -744,3 +744,13 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .saving-cancel { margin-left: auto; flex: none; border: 1px solid rgba(255, 255, 255, 0.5); background: transparent; color: #fff; border-radius: 999px;
   padding: 0.4rem 0.9rem; font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
 .saving-cancel:hover, .saving-cancel:focus-visible { background: rgba(255, 255, 255, 0.15); }
+
+/* Your shop-page photos, each stamped with the visit it's from: date top-left, "2nd visit" and score along the bottom */
+.my-photo { position: relative; }
+.photo-stamp { position: absolute; top: 6px; left: 6px; background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 0.68rem; font-weight: 600; padding: 0.1rem 0.4rem; border-radius: 6px; white-space: nowrap; }
+.my-photo .photo-stamp, .my-photo .photo-nth { display: inline-block; margin: 0; }
+.shop-photos .photo-stamp { top: 0.5rem; left: 0.5rem; font-size: 0.75rem; }
+.my-photo .photo-nth { position: absolute; top: 88px; left: 6px; background: #fff; color: #1a1a1a; font-size: 0.65rem; font-weight: 600; padding: 0.05rem 0.35rem; border-radius: 6px; }
+.my-photo .score { display: inline-grid; margin: 0; position: absolute; top: 74px; right: 6px; transform: scale(0.85); transform-origin: bottom right; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+/* The visit a tapped shop photo came from */
+.visit-focus { outline: 3px solid #f2c14e; outline-offset: 2px; border-radius: 10px; }
