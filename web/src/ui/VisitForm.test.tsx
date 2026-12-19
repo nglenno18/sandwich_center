@@ -92,3 +92,36 @@ test('Edit visit lists every time the sandwich was had, marking the one being ed
   expect(rows[1].textContent).toContain('Editing now');
   expect(rows[0].querySelector('a')?.getAttribute('href')).toBe('#/edit/jp-club-2');
 });
+
+test('typing the name of a sandwich already logged at the shop links to it and fills in its menu description', async () => {
+  const saveVisit = vi.fn().mockResolvedValue({ ok: true, shop_id: 'red-star', sandwich_id: 'rs-italian', visit_id: 'rs-italian-2' });
+  const writer: Writer = { saveVisit, uploadPhoto: vi.fn(), geocode: vi.fn() };
+  const data = structuredClone(fixture);
+  data.sandwiches.find((s) => s.sandwich_id === 'rs-italian')!.description = 'Mortadella, salami, provolone';
+  render(<VisitForm data={data} writer={writer} onSaved={() => {}} shopId="red-star" />);
+  const name = screen.getByLabelText('Sandwich name') as HTMLInputElement;
+  fireEvent.input(name, { target: { value: ' italian ' } });
+  expect((screen.getByLabelText('Menu description') as HTMLTextAreaElement).value).toBe('Mortadella, salami, provolone');
+  expect((screen.getByLabelText('Sandwich') as HTMLSelectElement).value).toBe('rs-italian');
+  expect(screen.getByTestId('name-match')).toBeTruthy();
+  // Typing on past the match makes it a new sandwich again, so the old one isn't renamed.
+  fireEvent.input(name, { target: { value: 'Italian Sub' } });
+  expect((screen.getByLabelText('Sandwich') as HTMLSelectElement).value).toBe('');
+  expect((screen.getByLabelText('Menu description') as HTMLTextAreaElement).value).toBe('');
+  fireEvent.input(name, { target: { value: 'italian' } });
+  fireEvent.submit(screen.getByTestId('visit-form'));
+  await vi.waitFor(() => expect(saveVisit).toHaveBeenCalled());
+  expect(saveVisit.mock.calls[0][0].sandwich).toMatchObject({ sandwich_id: 'rs-italian', name: 'Italian', description: 'Mortadella, salami, provolone' });
+  fireEvent.click(screen.getByText("It's a different sandwich"));
+  expect((screen.getByLabelText('Sandwich') as HTMLSelectElement).value).toBe('');
+});
+
+test('a menu description typed for a sandwich that had none is saved with the sandwich', async () => {
+  const saveVisit = vi.fn().mockResolvedValue({ ok: true, shop_id: 'red-star', sandwich_id: 'rs-turkey', visit_id: 'rs-turkey-2' });
+  const writer: Writer = { saveVisit, uploadPhoto: vi.fn(), geocode: vi.fn() };
+  render(<VisitForm data={fixture} writer={writer} onSaved={() => {}} shopId="red-star" sandwichId="rs-turkey" />);
+  fireEvent.input(screen.getByLabelText('Menu description'), { target: { value: 'Turkey, swiss, mustard' } });
+  fireEvent.submit(screen.getByTestId('visit-form'));
+  await vi.waitFor(() => expect(saveVisit).toHaveBeenCalled());
+  expect(saveVisit.mock.calls[0][0].sandwich).toMatchObject({ sandwich_id: 'rs-turkey', description: 'Turkey, swiss, mustard' });
+});

@@ -52,7 +52,39 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
   const shops = useMemo(() => [...data.shops].sort((a, b) => a.name.localeCompare(b.name)), [data.shops]);
   const shopSandwiches = data.sandwiches.filter((s) => (shopMode === 'homemade' ? s.homemade : s.shop_id === shopId && !s.homemade));
 
+  /** Set when typing a name linked it to a sandwich already logged at this place (so he can undo that). */
+  const [autoMatched, setAutoMatched] = useState(false);
+  /** A sandwich he already logged at this place under the same name, ignoring case and spaces. */
+  const sameName = (name: string) => {
+    const key = name.trim().toLowerCase().replace(/\s+/g, ' ');
+    return key ? shopSandwiches.find((s) => s.name.trim().toLowerCase().replace(/\s+/g, ' ') === key) : undefined;
+  };
+  const typeName = (name: string) => {
+    if (autoMatched && sameName(name)?.sandwich_id !== sandwichId) {
+      // Kept typing past the match: it's a new sandwich after all, so don't rename the old one.
+      setSandwichId('');
+      setAutoMatched(false);
+      setSandwich({ name, description: '', shape: '', prep: '', bread: '', meat: '' });
+      return;
+    }
+    const match = !sandwichId && !editing ? sameName(name) : undefined;
+    if (match) {
+      // Same sandwich as before: link the visit to it and fill in its menu description and tags.
+      pickSandwich(match.sandwich_id);
+      setSandwich({ name, description: match.description, shape: match.shape, prep: match.prep, bread: match.bread, meat: match.meat });
+      setAutoMatched(true);
+    } else {
+      setSandwich({ ...sandwich, name });
+    }
+  };
+  const unlinkMatch = () => {
+    setSandwichId('');
+    setAutoMatched(false);
+    setSandwich({ ...sandwich, description: '', shape: '', prep: '', bread: '', meat: '' });
+  };
+
   const pickSandwich = (id: string) => {
+    setAutoMatched(false);
     setSandwichId(id);
     const s = data.sandwiches.find((x) => x.sandwich_id === id);
     setSandwich(s ? { name: s.name, description: s.description, shape: s.shape, prep: s.prep, bread: s.bread, meat: s.meat }
@@ -72,7 +104,11 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
       const payload: SaveVisitInput = {
         shop_id: shopMode === 'existing' ? shopId : undefined,
         new_shop: shopMode === 'new' ? newShop : undefined,
-        sandwich: { ...sandwich, sandwich_id: sandwichId || undefined, homemade: shopMode === 'homemade' },
+        sandwich: {
+          ...sandwich, sandwich_id: sandwichId || undefined, homemade: shopMode === 'homemade',
+          // Linked by typing its name: keep the sandwich's own spelling ("italian" shouldn't rename "Italian").
+          ...(autoMatched ? { name: data.sandwiches.find((x) => x.sandwich_id === sandwichId)?.name ?? sandwich.name } : {}),
+        },
         visit: {
           ...visit, visit_id: visitId, score_status: 'confirmed', date: visit.date || null,
           ...(photo_id ? { photo_id } : {}),
@@ -105,9 +141,17 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
           </select></label>
       )}
       <label class="field"><span>Name</span>
-        <input required value={sandwich.name ?? ''} onInput={(e) => setSandwich({ ...sandwich, name: (e.target as HTMLInputElement).value })} aria-label="Sandwich name" /></label>
+        <input required value={sandwich.name ?? ''} onInput={(e) => typeName((e.target as HTMLInputElement).value)} aria-label="Sandwich name" /></label>
+      {autoMatched && (
+        <p class="note match-note" data-testid="name-match">
+          You've had this here before, so its menu description and tags are filled in.{' '}
+          <button type="button" class="link" onClick={unlinkMatch}>It's a different sandwich</button>
+        </p>
+      )}
       <label class="field"><span>Menu description</span>
-        <textarea rows={2} value={sandwich.description ?? ''} placeholder="What's on it, as the menu says" onInput={(e) => setSandwich({ ...sandwich, description: (e.target as HTMLTextAreaElement).value })} /></label>
+        <textarea rows={2} value={sandwich.description ?? ''} placeholder="What's on it, as the menu says" aria-label="Menu description"
+          onInput={(e) => setSandwich({ ...sandwich, description: (e.target as HTMLTextAreaElement).value })} />
+        <small class="field-hint">Saved with the sandwich, so it fills in the next time you log it.</small></label>
       <div class="grid2">
         <label class="field"><span>Shape</span>
           <select value={sandwich.shape ?? ''} aria-label="Shape" onChange={(e) => setSandwich({ ...sandwich, shape: (e.target as HTMLSelectElement).value as SandwichInput['shape'] })}>
