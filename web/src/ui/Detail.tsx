@@ -12,7 +12,6 @@ import type { Visit } from '../domain/types';
 import { awayFrom, formatDate, photoUrl, scoreColor } from './format';
 import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
-import { ScoreTrend } from './ScoreTrend';
 import { toLines } from './fields';
 import type { Shop } from '../domain/types';
 
@@ -209,16 +208,18 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
           )}
         </div>
         <div class="detail-score">
-          <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
+          <div class="detail-score-row">
+            {ranks?.has(s.sandwich_id) && (
+              <span class="detail-rank" data-testid="detail-rank" title={`#${ranks.get(s.sandwich_id)} of ${ranks.size} in your ranking`}>
+                #{ranks.get(s.sandwich_id)} <small>of {ranks.size}</small>
+              </span>
+            )}
+            <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
+          </div>
           {avg && (
             <span class="detail-avg" data-testid="score-average"
               title={`Your ranking uses your latest visit's score. This is the average of all ${avg.n} scored visits.`}>
               Avg {avg.avg}<small> over {avg.n} visits</small>
-            </span>
-          )}
-          {ranks?.has(s.sandwich_id) && (
-            <span class="shop-item-rank" data-testid="detail-rank" title={`#${ranks.get(s.sandwich_id)} of ${ranks.size} in your ranking`}>
-              #{ranks.get(s.sandwich_id)}<small>of {ranks.size}</small>
             </span>
           )}
         </div>
@@ -233,7 +234,6 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
       {!canEdit && auth && <SignInToEdit auth={auth} />}
 
 
-      {v.visits.filter((x) => x.overall != null).length > 1 && <ScoreTrend visits={v.visits} />}
 
       {groups.length > 1 && (
         <section>

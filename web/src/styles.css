@@ -152,7 +152,6 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .subscore { display: grid; grid-template-columns: 4.5rem 1fr 2.5rem; align-items: center; gap: 0.5rem; font-size: 0.85rem; margin-top: 0.35rem; }
 .bar { height: 6px; background: #ececec; border-radius: 3px; overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--accent); }
-.trend { width: 100%; max-width: 420px; color: var(--accent); }
 
 .page-head { display: flex; align-items: center; justify-content: space-between; }
 .wishlist { list-style: none; padding: 0; }
@@ -567,7 +566,10 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 }
 @keyframes peek-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
 /* Sandwich page: his overall rank under the score. */
-.detail-score { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; flex: none; }
+.detail-score { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; flex: none; }
+.detail-score-row { display: flex; align-items: center; gap: 0.5rem; }
+.detail-rank { font-weight: 700; font-size: 1rem; color: var(--ink); white-space: nowrap; }
+.detail-rank small { font-weight: 500; font-size: 0.75rem; color: var(--muted); }
 .detail-avg { font-size: 0.8rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .detail-avg small { font-weight: 400; }
 .score-last { font-size: 0.85rem; color: var(--muted); margin: -0.15rem 0 0.6rem; }
@@ -775,7 +777,6 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .visit-notes li::before { background: var(--tomato); opacity: 0.85; }
 .visit-times { background: var(--tomato-soft); color: #8a2a14; }
 .pill-again { background: var(--basil-soft); border-color: color-mix(in srgb, var(--basil) 35%, transparent); color: var(--basil-ink); }
-.trend { color: color-mix(in srgb, var(--tomato) 55%, #999); }
 .timeline-dot { opacity: 1; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15); background: #fff; }
 .timeline-current .timeline-row { background: var(--mustard-soft); }
 
