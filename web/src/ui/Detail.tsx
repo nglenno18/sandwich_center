@@ -260,7 +260,8 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain, focusVisi
         </section>
       )}
 
-      {v.visits.length > 1 && <VisitTimeline visits={v.visits} canEdit={canEdit} />}
+      {/* The cards above already show each visit unless some fold repeats together ("Had it 3 times"); only then list every date. */}
+      {groups.length < v.visits.length && <VisitTimeline visits={v.visits} canEdit={canEdit} />}
 
       {(compares.length > 0 || s.compare_text) && (
         <section>
