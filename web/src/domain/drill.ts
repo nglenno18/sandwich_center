@@ -1,13 +1,16 @@
+import { viewsInPeriod, type Period } from './stats';
 import type { SandwichView } from './types';
 
 /** What a Stats item drills into. Labels match the ones computeStats produces. */
-export type DrillKind = 'all' | 'shops' | 'visits' | 'shop' | 'chain' | 'bread' | 'meat' | 'area' | 'year';
+export type DrillKind = 'all' | 'shops' | 'visits' | 'shop' | 'chain' | 'bread' | 'meat' | 'area' | 'year' | 'month';
 
-export const DRILL_KINDS: DrillKind[] = ['all', 'shops', 'visits', 'shop', 'chain', 'bread', 'meat', 'area', 'year'];
+export const DRILL_KINDS: DrillKind[] = ['all', 'shops', 'visits', 'shop', 'chain', 'bread', 'meat', 'area', 'year', 'month'];
 
 export interface Drill {
   kind: DrillKind;
   value: string;
+  /** The Stats time period it was tapped under ('all' when left out), so the list matches the number tapped. */
+  period?: Period;
 }
 
 const isShopView = (v: SandwichView) => !v.sandwich.homemade && !!v.shop;
@@ -16,7 +19,8 @@ const isShopView = (v: SandwichView) => !v.sandwich.homemade && !!v.shop;
  * The sandwiches behind one Stats number or bar. Bar groups mirror computeStats:
  * shop-based ones leave out homemade sandwiches, and missing tags count as "Unknown".
  */
-export function drillViews(views: SandwichView[], d: Drill): SandwichView[] {
+export function drillViews(allViews: SandwichView[], d: Drill, today = new Date()): SandwichView[] {
+  const views = viewsInPeriod(allViews, d.period ?? 'all', today);
   switch (d.kind) {
     case 'all':
     case 'visits':
@@ -35,10 +39,28 @@ export function drillViews(views: SandwichView[], d: Drill): SandwichView[] {
       return views.filter((v) => isShopView(v) && (v.shop!.geography || 'Unknown') === d.value);
     case 'year':
       return views.filter((v) => v.visits.some((x) => (x.date ? x.date.slice(0, 4) : 'Undated') === d.value));
+    case 'month':
+      return viewsInPeriod(views, d.value, today);
   }
 }
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** How a Stats period reads after a title: "2026", "last 12 months", "March 2026". Empty for all time. */
+export function periodLabel(period: Period | undefined): string {
+  if (!period || period === 'all') return '';
+  if (period === 'last12') return 'last 12 months';
+  if (/^\d{4}-\d{2}$/.test(period)) return `${MONTHS[Number(period.slice(5, 7)) - 1]} ${period.slice(0, 4)}`;
+  return period;
+}
+
 export function drillTitle(d: Drill): string {
+  const base = baseTitle(d);
+  const p = d.kind === 'month' ? '' : periodLabel(d.period);
+  return p ? `${base} · ${p}` : base;
+}
+
+function baseTitle(d: Drill): string {
   switch (d.kind) {
     case 'all': return 'All sandwiches';
     case 'shops': return 'All shops';
@@ -49,5 +71,6 @@ export function drillTitle(d: Drill): string {
     case 'meat': return d.value === 'Unknown' ? 'Unknown meat' : d.value;
     case 'area': return d.value;
     case 'year': return d.value === 'Undated' ? 'Undated visits' : `Visits in ${d.value}`;
+    case 'month': return `Visits in ${periodLabel(d.value)}`;
   }
 }

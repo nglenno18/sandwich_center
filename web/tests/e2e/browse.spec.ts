@@ -191,6 +191,20 @@ test('every stat drills into its sandwiches', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Undated visits' })).toBeVisible();
 });
 
+test('a stat tapped under a year lists only that year, and month bars open their visits', async ({ page }) => {
+  await page.getByRole('link', { name: 'Stats' }).click();
+  await page.getByRole('button', { name: '2024' }).click();
+  const n = (await page.locator('.tile').first().locator('.tile-num').innerText()).trim();
+  await page.getByRole('link', { name: /sandwiches$/ }).click();
+  await expect(page).toHaveURL(/#\/stats\/all\?p=2024$/);
+  await expect(page.getByRole('heading', { name: 'All sandwiches · 2024' })).toBeVisible();
+  await expect(page.getByTestId('card')).toHaveCount(Number(n));
+  await page.goBack();
+  await page.getByTestId('chart-months').getByRole('link', { name: /Feb 2024: 1 visit/ }).click();
+  await expect(page.getByRole('heading', { name: 'Visits in February 2024' })).toBeVisible();
+  await expect(page.getByTestId('card')).toHaveCount(1);
+});
+
 test('New mode adds shops found on Google, and a new shop\'s name opens its Google search page', async ({ page, context }) => {
   // Google knows a sub shop OpenStreetMap doesn't, plus Bari Foods again (which shows once).
   await page.route(/action=places&/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, places: [

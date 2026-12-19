@@ -138,7 +138,7 @@ export function DrillPage({ drill, views, shops, ranks }: { drill: Drill; views:
   const [selected, setSelected] = useState<string | null>(null);
   const matching = useMemo(() => drillViews(views, drill), [views, drill]);
   const groups = useMemo(() => {
-    const sorted = sortViews(matching, drill.kind === 'visits' || drill.kind === 'year' ? 'date' : 'score');
+    const sorted = sortViews(matching, drill.kind === 'visits' || drill.kind === 'year' || drill.kind === 'month' ? 'date' : 'score');
     return groupViews(sorted, drill.kind === 'shops' ? 'shop' : 'none');
   }, [matching, drill]);
   const [showWish, setShowWish] = useState(drill.kind === 'area');
@@ -159,7 +159,7 @@ export function DrillPage({ drill, views, shops, ranks }: { drill: Drill; views:
       <p class="muted">
         {matching.length} sandwich{matching.length === 1 ? '' : 'es'}
         {shopCount > 0 && ` · ${shopCount} shop${shopCount === 1 ? '' : 's'}`}
-        {drill.kind === 'visits' && ` · ${visitCount} visits`}
+        {(drill.kind === 'visits' || drill.kind === 'month') && ` · ${visitCount} visit${visitCount === 1 ? '' : 's'}`}
         {avg != null && ` · avg ${avg.toFixed(1)}`}
       </p>
       {drill.kind === 'area'
