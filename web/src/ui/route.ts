@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { DRILL_KINDS, type DrillKind } from '../domain/drill';
+import { isSaving, nudge } from '../data/saveLock';
 
 export type Route =
   | { name: 'home' }
@@ -56,7 +57,15 @@ export function href(r: Route): string {
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseHash(location.hash));
   useEffect(() => {
+    let current = location.hash;
     const on = () => {
+      if (isSaving()) {
+        // Back or a link mid-save: put the address back (no hashchange) and stay on the page.
+        history.pushState(null, '', current || '#/');
+        nudge();
+        return;
+      }
+      current = location.hash;
       rememberListScroll();
       setRoute(parseHash(location.hash));
       window.scrollTo(0, 0);

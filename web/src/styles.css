@@ -711,3 +711,14 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .field-hint { color: var(--muted); font-size: 0.8rem; }
 .match-note { margin: -0.2rem 0 0.4rem; }
 .match-note .link { padding: 0; font-size: inherit; }
+/* While a save runs: the page is held and a notice says so */
+.saving-veil { position: fixed; inset: 0; z-index: 5000; background: rgba(246, 246, 246, 0.55); display: flex; align-items: flex-end; justify-content: center;
+  padding: 1rem 1rem calc(5.5rem + env(safe-area-inset-bottom)); cursor: wait; }
+.saving-card { display: flex; align-items: center; gap: 0.75rem; background: var(--ink); color: #fff; border-radius: 14px; padding: 0.8rem 1.1rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); max-width: 420px; width: 100%; }
+.saving-card span:last-child { display: flex; flex-direction: column; }
+.saving-card small { opacity: 0.8; font-size: 0.85rem; }
+.saving-card .spinner { width: 18px; height: 18px; border-color: rgba(255, 255, 255, 0.3); border-top-color: #fff; }
+.saving-shake { animation: saving-shake 0.4s ease; }
+@keyframes saving-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { .saving-shake { animation: none; } }

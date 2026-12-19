@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { groupRepeats } from '../domain/repeats';
+import { whileSaving } from '../data/saveLock';
 import { VisitTimeline } from './VisitTimeline';
 import { todayLocal } from './VisitForm';
 import type { Auth } from '../data/auth';
@@ -55,7 +56,7 @@ function VisitItem({ group, n, canEdit, onHadAgain }: {
     e.preventDefault();
     if (!onHadAgain || !againDate) return;
     setSaving(true);
-    try { await onHadAgain(x, againDate); setAgainDate(null); } finally { setSaving(false); }
+    try { await whileSaving(() => onHadAgain(x, againDate)); setAgainDate(null); } finally { setSaving(false); }
   };
   const mods = toLines(x.mods);
   const notes = toLines(x.notes);
