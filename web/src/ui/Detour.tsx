@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { normalizeName, otherShopsInArea, sameName, type OtherShop } from '../domain/area';
 import { openAt, type OpenState } from '../domain/hours';
 import {
-  corridorCandidates, DETOUR_LIMITS, detourMinutes, directionsWithStop, MAX_DETOUR_MIN, nearestOnLine, routeBoxes, sortStops, STOP_MINUTES, trafficFactor,
+  corridorCandidates, DETOUR_LIMITS, detourMinutes, directionsWithStop, MAX_DETOUR_MIN, routeBoxes, sortStops, STOP_MINUTES, trafficFactor,
   type DetourLimit, type DetourSort,
 } from '../domain/detour';
 import type { Bbox } from '../domain/area';
@@ -13,7 +13,7 @@ import { fetchPlacesInBoxes, fetchRoute, fetchStopTimes, findPoint, type DriveRo
 import { ScoreBadge } from './ScoreBadge';
 
 /** New places are looked for this close to the route (km); his own shops use the wider corridor. */
-const NEW_CORRIDOR_KM = 2.5;
+const NEW_CORRIDOR_KM = 3.5;
 const KM_TO_MI = 0.621371;
 const SAVED = 'detour-trip';
 
@@ -27,8 +27,6 @@ export interface Stop extends LatLng {
   arriveMin: number;
   /** OpenStreetMap opening_hours, when known. */
   hours?: string;
-  /** Found with "Search this area": shown whatever the minute limit, since he asked for that spot. */
-  fromArea?: boolean;
   shop?: Shop;
   place?: NewPlace;
 }
@@ -101,11 +99,6 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
   const [all, setAll] = useState<Stop[]>([]);
   /** New spots along the route: how many of the searched pieces failed, out of how many. */
   const [newsFailed, setNewsFailed] = useState<{ failed: number; of: number } | null>(null);
-  const [area, setArea] = useState<{ state: 'loading' | 'done' | 'error'; found: number; error?: string } | null>(null);
-  const allRef = useRef(all);
-  allRef.current = all;
-  const routeRef = useRef(route);
-  routeRef.current = route;
   const [tries, setTries] = useState(0);
   const shopsRef = useRef(shops);
   shopsRef.current = shops;
@@ -126,7 +119,6 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
       setState('routing');
       setError('');
       setNewsFailed(null);
-      setArea(null);
       try {
         const r = await fetchRoute(a, to);
         if (!live) return;
@@ -161,31 +153,6 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
     return () => { live = false; };
   }, [tripKey]);
 
-  /** "Search this area": new spots in the map view, timed against the same trip and added to the list. */
-  const searchArea = async (box: Bbox) => {
-    const a = startRef.current, r = routeRef.current;
-    if (!a || !to || !r) return;
-    setArea({ state: 'loading', found: 0 });
-    try {
-      const found = await fetchPlacesInBoxes([box]);
-      if (found.failed) throw new Error("the map servers didn't answer");
-      const have = new Set(allRef.current.map((x) => x.id));
-      const locals = dedupe(otherShopsInArea(found.places.filter((o) => !o.chain), boxGeometry(box), shopsRef.current))
-        .filter((o) => !have.has(o.id))
-        .map((o) => ({ ...o, km: distanceKm(a, o), ...nearestOnLine(o, r.line) }))
-        .sort((x, y) => x.offKm - y.offKm)
-        .slice(0, 80);
-      const times = await fetchStopTimes(a, to, locals);
-      const factor = trafficFactor(new Date());
-      const added = toStops(locals, detourMinutes(r.duration, times.fromStart, times.toEnd, factor, STOP_MINUTES), Infinity,
-        arrival(times.fromStart, factor), found.places).map((x) => ({ ...x, fromArea: true }));
-      setAll((prev) => [...prev, ...added]);
-      setArea({ state: 'done', found: added.length });
-    } catch (e) {
-      setArea({ state: 'error', found: 0, error: (e as Error).message });
-    }
-  };
-
   /** Set the start or end from what he typed: one of his shops, else a map search. Empty start = his location. */
   const place = async (which: 'from' | 'to', q: string): Promise<string | null> => {
     if (which === 'from' && !q.trim()) { setFrom(null); return null; }
@@ -206,12 +173,12 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
   // Open or closed when he'd get there; closed ones go after the open ones (and unknowns) in either order.
   const stops = useMemo(() => {
     const now = Date.now();
-    const shown = sortStops(all.filter((s) => s.minutes <= limit || s.fromArea), sort)
+    const shown = sortStops(all.filter((s) => s.minutes <= limit), sort)
       .map((s) => ({ ...s, openState: openAt(s.hours, new Date(now + s.arriveMin * 60000)) }));
     return [...shown.filter((s) => s.openState?.open !== false), ...shown.filter((s) => s.openState?.open === false)];
   }, [all, limit, sort]);
   return {
-    from, to, start, limit, setLimit, sort, setSort, state, error, route, stops, newsFailed, area, searchArea, place, swap,
+    from, to, start, limit, setLimit, sort, setSort, state, error, route, stops, newsFailed, place, swap,
     clearTo: () => setTo(null), retry: () => setTries((n) => n + 1),
   };
 }
@@ -301,11 +268,9 @@ export function DetourMapStatus({ d }: { d: Detour }) {
   if (d.state === 'routing' || d.state === 'timing') body = <><span class="spinner" aria-hidden="true" />{d.state === 'routing' ? 'Finding the route…' : 'Finding shops along the way…'}</>;
   else if (d.state === 'error') body = <>Couldn't plan the trip. <button type="button" class="link" onClick={d.retry}>Retry</button></>;
   else if (d.state === 'done' && d.newsFailed) body = <>⚠ New spots didn't load{d.newsFailed.failed < d.newsFailed.of ? ' for part of the route' : ''}. <button type="button" class="link" onClick={d.retry}>Retry</button></>;
-  else if (d.area?.state === 'loading') body = <><span class="spinner" aria-hidden="true" />Searching this area…</>;
   else return null;
   // The big box in the middle of the map, like New mode's, while the route or its shops are loading.
-  const busy = d.state === 'routing' ? 'Finding the route…' : d.state === 'timing' ? 'Finding shops along the way…'
-    : d.area?.state === 'loading' ? 'Searching this area…' : '';
+  const busy = d.state === 'routing' ? 'Finding the route…' : d.state === 'timing' ? 'Finding shops along the way…' : '';
   return (
     <>
       {busy && (
@@ -355,17 +320,6 @@ export function DetourList({ d, views, selectedShop, focusPlace, onShop, onPlace
           The map servers didn't answer, so {d.newsFailed.failed === d.newsFailed.of ? 'only your own shops are listed' : 'some new spots may be missing'}.
           <button type="button" class="button detour-retry" onClick={d.retry}>Retry</button>
         </div>
-      )}
-      {d.area?.state === 'loading' && <p class="muted small" role="status"><span class="spinner" aria-hidden="true" /> Searching this map area…</p>}
-      {d.area?.state === 'error' && (
-        <div class="detour-warn" role="alert">
-          <strong>Couldn't search this area:</strong> {d.area.error}. Move the map a little and tap Search this area again.
-        </div>
-      )}
-      {d.area?.state === 'done' && (
-        <p class="muted small" role="status" data-testid="detour-area-note">
-          {d.area.found ? `Added ${d.area.found} new spot${d.area.found === 1 ? '' : 's'} from this map area, whatever their detour.` : 'No new spots in this map area.'}
-        </p>
       )}
       {d.state === 'done' && d.stops.length > 0 && (
         <ol class={`detour-stops${d.sort === 'route' ? ' detour-trip' : ''}`}>

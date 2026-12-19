@@ -3,17 +3,17 @@ import { distanceKm } from './logic';
 
 /** Detour tab: sandwich shops near a drive from A to B, and how many extra minutes each one adds. */
 
-export const DETOUR_LIMITS = [5, 10, 20] as const;
+export const DETOUR_LIMITS = [10, 20, 30] as const;
 export type DetourLimit = (typeof DETOUR_LIMITS)[number];
 /** The widest limit decides which shops are worth asking the router about; the chips then only filter. */
 export const MAX_DETOUR_MIN = DETOUR_LIMITS[DETOUR_LIMITS.length - 1];
 
 /**
  * How far off the route (straight line) a shop can be and still fit in the widest limit. A shop that far off
- * means about twice that distance of extra driving; at city speeds (~40 km/h) 20 minutes is about 13 km there and
- * back, so 6 km each way, with a little room for roads that run the wrong way.
+ * means about twice that distance of extra driving; at city speeds (~40 km/h) 30 minutes (less the stop itself) is
+ * about 17 km there and back, so 9 km each way, with a little room for roads that run the wrong way.
  */
-export const CORRIDOR_KM = 6;
+export const CORRIDOR_KM = 9;
 
 /** Equirectangular projection around a latitude, in km: fine for the few-km distances used here. */
 function project(p: LatLng, lat0: number): [number, number] {

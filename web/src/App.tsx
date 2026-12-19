@@ -482,17 +482,14 @@ export function App() {
               onLocate={locateOnMap} locating={locating}
               discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={area ? `area:${area}` : mode} outline={area ? areaLook.boundary : null}
               onSaveNew={canSave ? saveNewPlace : undefined}
-              onUserMove={discoverOn || area || (mode === 'detour' && detour.route) ? setViewBox : undefined} goTo={goTo?.box ?? null} route={mode === 'detour' ? detourRoute : null} views={views} />
+              onUserMove={discoverOn || area ? setViewBox : undefined} goTo={goTo?.box ?? null} route={mode === 'detour' ? detourRoute : null} views={views} />
             {areasPage
               ? <a class="areas-back" href={href({ name: 'stats' })} data-testid="areas-back"><span aria-hidden="true">←</span> Stats · Areas</a>
               : <MapModes mode={mapMode} onChange={changeMode} />}
             {mode === 'detour' && <DetourForm d={detour} me={me} locating={locating} onLocate={locateOnMap} />}
             {mode === 'detour' && <DetourMapStatus d={detour} />}
-            {(discoverOn || area || (mode === 'detour' && detour.route)) && viewBox && viewBox !== searchBox && (
-              <button type="button" class={`search-here${mode === 'detour' ? ' search-here-detour' : ''}`} data-testid="search-here" onClick={() => {
-                setFocusPlace(null); setGoTo(null); setSearchBox(viewBox);
-                if (mode === 'detour') void detour.searchArea(viewBox);
-              }}>
+            {(discoverOn || area) && viewBox && viewBox !== searchBox && (
+              <button type="button" class="search-here" data-testid="search-here" onClick={() => { setFocusPlace(null); setGoTo(null); setSearchBox(viewBox); }}>
                 <span aria-hidden="true">⟳</span> Search this area
               </button>
             )}
