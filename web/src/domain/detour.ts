@@ -108,3 +108,34 @@ export function directionsWithStop(from: LatLng, to: LatLng, stop: LatLng): stri
   const q = new URLSearchParams({ api: '1', origin: f(from), destination: f(to), waypoints: f(stop), travelmode: 'driving' });
   return `https://www.google.com/maps/dir/?${q}`;
 }
+
+/**
+ * Boxes that cover a route in pieces of about `chunkKm`, each padded `padKm` on every side, for searching new
+ * places along it. Box searches are quick on the map servers; one search "around" a long line often times out.
+ */
+export function routeBoxes(line: LatLng[], chunkKm = 8, padKm = 2.5): { south: number; west: number; north: number; east: number }[] {
+  if (!line.length) return [];
+  const boxes: { south: number; west: number; north: number; east: number }[] = [];
+  let chunk: LatLng[] = [line[0]];
+  let km = 0;
+  const close = () => {
+    const lat = chunk.reduce((n, p) => n + p.lat, 0) / chunk.length;
+    const dLat = padKm / 110.574;
+    const dLng = padKm / (111.32 * Math.cos((lat * Math.PI) / 180));
+    boxes.push({
+      south: Math.min(...chunk.map((p) => p.lat)) - dLat, north: Math.max(...chunk.map((p) => p.lat)) + dLat,
+      west: Math.min(...chunk.map((p) => p.lng)) - dLng, east: Math.max(...chunk.map((p) => p.lng)) + dLng,
+    });
+  };
+  for (let i = 1; i < line.length; i++) {
+    km += distanceKm(line[i - 1], line[i]);
+    chunk.push(line[i]);
+    if (km >= chunkKm && i < line.length - 1) {
+      close();
+      chunk = [line[i]];
+      km = 0;
+    }
+  }
+  if (chunk.length > 1 || !boxes.length) close();
+  return boxes;
+}

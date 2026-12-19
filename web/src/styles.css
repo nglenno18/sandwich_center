@@ -820,3 +820,8 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .my-photo .score { display: inline-grid; margin: 0; position: absolute; top: 74px; right: 6px; transform: scale(0.85); transform-origin: bottom right; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
 /* The visit a tapped shop photo came from */
 .visit-focus { outline: 3px solid #f2c14e; outline-offset: 2px; border-radius: 10px; }
+.search-here-detour { top: auto; bottom: 72px; }
+.map-status-warn { background: #fff4e0; border-color: #e0a030; color: #6b3d00; }
+.detour-warn { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; margin: 0.25rem 0 0.5rem; padding: 0.6rem 0.75rem;
+  background: #fff4e0; border: 1px solid #e0a030; border-radius: 10px; color: #6b3d00; font-size: 0.85rem; }
+.detour-retry { padding: 0.3rem 0.9rem; font-size: 0.8rem; margin-left: auto; }

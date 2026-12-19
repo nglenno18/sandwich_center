@@ -1,6 +1,7 @@
-import { corridorQuery, parseOverpass, type OtherShop } from '../domain/area';
+import type { AreaBoundary, Bbox, OtherShop } from '../domain/area';
+import { boxGeometry } from '../domain/nearby';
 import type { LatLng } from '../domain/types';
-import { NOMINATIM_URL, overpass } from './osm';
+import { fetchSandwichPlaces, NOMINATIM_URL } from './osm';
 
 /**
  * Driving routes and times from the OSRM demo server (OpenStreetMap data, free, no key, light use only:
@@ -56,10 +57,19 @@ export async function fetchStopTimes(from: LatLng, to: LatLng, stops: LatLng[], 
   return { fromStart, toEnd };
 }
 
-/** Sandwich places (OpenStreetMap) within `km` of a route line. Throws on a network error. */
-export async function fetchPlacesAlong(line: LatLng[], km: number, fetchFn: typeof fetch = fetch): Promise<OtherShop[]> {
-  const json = await overpass(corridorQuery(line, km * 1000), fetchFn);
-  return parseOverpass(json as Parameters<typeof parseOverpass>[0]);
+/**
+ * Sandwich places (OpenStreetMap and Google, cached on the device like the other searches) in each box,
+ * two boxes at a time. A box that fails is skipped; `failed` counts them.
+ */
+export async function fetchPlacesInBoxes(boxes: Bbox[], search: (b: AreaBoundary) => Promise<OtherShop[]> = (b) => fetchSandwichPlaces(b)):
+  Promise<{ places: OtherShop[]; failed: number }> {
+  const places: OtherShop[] = [];
+  let failed = 0;
+  for (let i = 0; i < boxes.length; i += 2) {
+    const got = await Promise.allSettled(boxes.slice(i, i + 2).map((b) => search({ geometry: boxGeometry(b), approximate: true, source: '' })));
+    for (const g of got) if (g.status === 'fulfilled') places.push(...g.value); else failed++;
+  }
+  return { places, failed };
 }
 
 export interface FoundPoint extends LatLng { name: string }

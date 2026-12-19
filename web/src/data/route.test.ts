@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fetchRoute, fetchStopTimes, findPoint, OSRM_URL } from './route';
+import { fetchPlacesInBoxes, fetchRoute, fetchStopTimes, findPoint, OSRM_URL } from './route';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -39,4 +39,17 @@ it('findPoint returns the first match as a point with a short name', async () =>
   const p = await findPoint('wrigley field', async () => json([{ lat: '41.948', lon: '-87.655', name: 'Wrigley Field', display_name: 'Wrigley Field, Chicago' }]));
   expect(p).toEqual({ lat: 41.948, lng: -87.655, name: 'Wrigley Field' });
   expect(await findPoint('nowhere', async () => json([]))).toBeNull();
+});
+
+it('fetchPlacesInBoxes searches each box and skips the ones that fail', async () => {
+  const box = (n: number) => ({ south: n, west: -88, north: n + 0.1, east: -87.9 });
+  let calls = 0;
+  const r = await fetchPlacesInBoxes([box(41), box(41.1), box(41.2)], async () => {
+    calls++;
+    if (calls === 2) throw new Error('busy');
+    return [{ id: `node/${calls}`, name: `Deli ${calls}`, lat: 41, lng: -88, kind: 'Deli', address: '', city: '', website: '' }];
+  });
+  expect(calls).toBe(3);
+  expect(r.failed).toBe(1);
+  expect(r.places.map((p) => p.name)).toEqual(['Deli 1', 'Deli 3']);
 });

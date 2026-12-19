@@ -33,7 +33,7 @@ import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
 import { MapModes, type MapMode } from './ui/MapModes';
 import { Stats } from './ui/Stats';
-import { DetourForm, DetourList, useDetour } from './ui/Detour';
+import { DetourForm, DetourList, DetourMapStatus, useDetour } from './ui/Detour';
 import { VisitForm, type Writer } from './ui/VisitForm';
 import { AddShop } from './ui/Wishlist';
 import { WishShopList } from './ui/ShopList';
@@ -482,13 +482,17 @@ export function App() {
               onLocate={locateOnMap} locating={locating}
               discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={area ? `area:${area}` : mode} outline={area ? areaLook.boundary : null}
               onSaveNew={canSave ? saveNewPlace : undefined}
-              onUserMove={discoverOn || area ? setViewBox : undefined} goTo={goTo?.box ?? null} route={mode === 'detour' ? detourRoute : null} views={views} />
+              onUserMove={discoverOn || area || (mode === 'detour' && detour.route) ? setViewBox : undefined} goTo={goTo?.box ?? null} route={mode === 'detour' ? detourRoute : null} views={views} />
             {areasPage
               ? <a class="areas-back" href={href({ name: 'stats' })} data-testid="areas-back"><span aria-hidden="true">←</span> Stats · Areas</a>
               : <MapModes mode={mapMode} onChange={changeMode} />}
             {mode === 'detour' && <DetourForm d={detour} me={me} locating={locating} onLocate={locateOnMap} />}
-            {(discoverOn || area) && viewBox && viewBox !== searchBox && (
-              <button type="button" class="search-here" data-testid="search-here" onClick={() => { setFocusPlace(null); setGoTo(null); setSearchBox(viewBox); }}>
+            {mode === 'detour' && <DetourMapStatus d={detour} />}
+            {(discoverOn || area || (mode === 'detour' && detour.route)) && viewBox && viewBox !== searchBox && (
+              <button type="button" class={`search-here${mode === 'detour' ? ' search-here-detour' : ''}`} data-testid="search-here" onClick={() => {
+                setFocusPlace(null); setGoTo(null); setSearchBox(viewBox);
+                if (mode === 'detour') void detour.searchArea(viewBox);
+              }}>
                 <span aria-hidden="true">⟳</span> Search this area
               </button>
             )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { corridorCandidates, detourMinutes, directionsWithStop, lineKm, nearestOnLine, sortStops, thinLine } from './detour';
+import { corridorCandidates, detourMinutes, directionsWithStop, lineKm, nearestOnLine, routeBoxes, sortStops, thinLine } from './detour';
 
 // A straight drive north along a longitude, about 11 km.
 const line = [{ lat: 41.8, lng: -87.65 }, { lat: 41.85, lng: -87.65 }, { lat: 41.9, lng: -87.65 }];
@@ -52,4 +52,14 @@ it('directionsWithStop puts the shop on the way in Google Maps', () => {
   const url = new URL(directionsWithStop({ lat: 41.8, lng: -87.6 }, { lat: 41.9, lng: -87.7 }, { lat: 41.85, lng: -87.65 }));
   expect(url.searchParams.get('waypoints')).toBe('41.850000,-87.650000');
   expect(url.searchParams.get('travelmode')).toBe('driving');
+});
+
+it('routeBoxes covers a long route in padded pieces', () => {
+  const long = Array.from({ length: 101 }, (_, i) => ({ lat: 41.6 + i * 0.004, lng: -87.65 })); // ~44 km north
+  const boxes = routeBoxes(long, 8, 2.5);
+  expect(boxes.length).toBeGreaterThanOrEqual(5);
+  expect(boxes.length).toBeLessThanOrEqual(6);
+  // Every point of the route is inside some box, with room on both sides.
+  for (const p of long) expect(boxes.some((b) => p.lat >= b.south && p.lat <= b.north && p.lng - 0.02 > b.west && p.lng + 0.02 < b.east)).toBe(true);
+  expect(routeBoxes([{ lat: 41.9, lng: -87.6 }])).toHaveLength(1);
 });
