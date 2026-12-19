@@ -155,6 +155,18 @@ test('stats page shows averages and visits per year (R23)', async ({ page }) => 
   await expect(page.getByTestId('chart-years')).toContainText('Undated');
 });
 
+test('stats filter by year and show sandwiches per month', async ({ page }) => {
+  await page.getByRole('link', { name: 'Stats' }).click();
+  await expect(page.getByTestId('chart-months')).toContainText('busiest');
+  await page.getByRole('button', { name: '2024' }).click();
+  await expect(page.getByRole('button', { name: '2024' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('chart-years')).toHaveCount(0);
+  await expect(page.getByText(/undated visits? (is|are) only counted in All time/)).toBeVisible();
+  await expect(page.locator('.tile').nth(2)).toContainText('2'); // two visits in 2024
+  await page.getByRole('button', { name: 'All time' }).click();
+  await expect(page.getByTestId('chart-years')).toContainText('Undated');
+});
+
 test('every stat drills into its sandwiches', async ({ page }) => {
   await page.getByRole('link', { name: 'Stats' }).click();
   await page.getByTestId('chart-By meat').getByRole('link', { name: /Ham/ }).click();

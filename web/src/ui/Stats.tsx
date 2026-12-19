@@ -1,5 +1,6 @@
 import type { DrillKind } from '../domain/drill';
-import { computeStats, type AvgRow } from '../domain/stats';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { computeStats, datedYears, viewsInPeriod, visitsPerMonth, type AvgRow, type Period } from '../domain/stats';
 import type { SandwichView } from '../domain/types';
 import { href } from './route';
 
@@ -33,12 +34,80 @@ function Tile({ num, label, to }: { num: string | number; label: string; to: str
   return <a class="tile" href={to}><span class="tile-num">{num}</span><span class="muted">{label}</span></a>;
 }
 
-export function Stats({ views }: { views: SandwichView[] }) {
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthName = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+const PERIOD_KEY = 'stats-period';
+
+/** Visits per month: one bar per month, empty months shown as gaps so rises and dips read at a glance. */
+function MonthBars({ months }: { months: { month: string; count: number }[] }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  // Open on the most recent months; older ones are a swipe to the left.
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollLeft = scroller.current.scrollWidth;
+  }, [months.length]);
+  if (!months.length) return null;
+  const max = Math.max(1, ...months.map((m) => m.count));
+  const total = months.reduce((n, m) => n + m.count, 0);
+  const busiest = months.reduce((a, b) => (b.count > a.count ? b : a));
+  const last = months[months.length - 1];
+  const prev = months[months.length - 2];
+  const change = prev ? last.count - prev.count : null;
+  const labelAll = months.length <= 24; // past two years, numbers on every bar get crowded
+  return (
+    <section class="chart" data-testid="chart-months">
+      <h2>Sandwiches per month</h2>
+      <p class="muted small">
+        {total} visit{total === 1 ? '' : 's'} · busiest {monthName(busiest.month)} ({busiest.count})
+        {change != null && <> · {monthName(last.month)}: {last.count} ({change > 0 ? `up ${change}` : change < 0 ? `down ${-change}` : 'same'} vs {MONTHS[Number(prev!.month.slice(5, 7)) - 1]})</>}
+      </p>
+      <div class="mbars-scroll" ref={scroller}>
+        <div class="mbars" style={{ minWidth: `${months.length * 16}px` }}>
+          {months.map((m) => {
+            const jan = m.month.endsWith('-01') || m === months[0];
+            return (
+              <div class="mbar-col" key={m.month} title={`${monthName(m.month)}: ${m.count} visit${m.count === 1 ? '' : 's'}`}>
+                <span class="vbar-value">{m.count > 0 && (labelAll || m === busiest) ? m.count : ''}</span>
+                <span class={`vbar${m.count ? '' : ' vbar-zero'}`} style={{ height: `${(m.count / max) * 100}%` }} />
+                <span class="mbar-label">{MONTHS[Number(m.month.slice(5, 7)) - 1][0]}</span>
+                <span class="mbar-year">{jan ? m.month.slice(0, 4) : ''}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function Stats({ views: allViews }: { views: SandwichView[] }) {
+  const years = datedYears(allViews);
+  const [period, setPeriodState] = useState<Period>(() => {
+    const saved = sessionStorage.getItem(PERIOD_KEY);
+    return saved && (saved === 'all' || saved === 'last12' || years.includes(saved)) ? saved : 'all';
+  });
+  const setPeriod = (p: Period) => {
+    sessionStorage.setItem(PERIOD_KEY, p);
+    setPeriodState(p);
+  };
+  const views = viewsInPeriod(allViews, period);
   const s = computeStats(views);
+  const months = visitsPerMonth(allViews, period);
   const maxYear = Math.max(1, ...s.visitsPerYear.map((y) => y.count));
+  const undated = computeStats(allViews).visitsPerYear.find((y) => y.label === 'Undated')?.count ?? 0;
+  const periods: [Period, string][] = [['all', 'All time'], ['last12', 'Last 12 months'], ...[...years].reverse().map((y): [Period, string] => [y, y])];
   return (
     <section class="page stats">
       <h1>Stats</h1>
+      <div class="chips" role="toolbar" aria-label="Time period">
+        {periods.map(([p, label]) => (
+          <button type="button" key={p} class={`chip${p === period ? ' chip-on' : ''}`} aria-pressed={p === period} onClick={() => setPeriod(p)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {period !== 'all' && undated > 0 && (
+        <p class="muted small">{undated} undated visit{undated === 1 ? ' is' : 's are'} only counted in All time.</p>
+      )}
       <div class="tiles">
         <Tile num={s.totals.sandwiches} label="sandwiches" to={drillHref('all')} />
         <Tile num={s.totals.shops} label="shops" to={drillHref('shops')} />
@@ -46,12 +115,13 @@ export function Stats({ views }: { views: SandwichView[] }) {
         <Tile num={s.totals.avg != null ? s.totals.avg.toFixed(1) : '–'} label="avg score" to={drillHref('all')} />
       </div>
       <p class="muted small">Tap anything to see the sandwiches behind it. Averages use each sandwich's latest score. Bars run 0–10; the small number is how many sandwiches.</p>
+      <MonthBars months={months} />
       <AvgBars title="Top shops" rows={s.topShops} kind="shop" />
       <AvgBars title="Chain vs local" rows={s.chainVsLocal} kind="chain" />
       <AvgBars title="By bread" rows={s.byBread} kind="bread" />
       <AvgBars title="By meat" rows={s.byMeat} kind="meat" />
       <AvgBars title="By area" rows={s.byGeography} kind="area" max={40} hint="tap for a map" />
-      <section class="chart" data-testid="chart-years">
+      {period === 'all' && <section class="chart" data-testid="chart-years">
         <h2>Visits per year</h2>
         <div class="vbars">
           {s.visitsPerYear.map((y) => (
@@ -62,7 +132,7 @@ export function Stats({ views }: { views: SandwichView[] }) {
             </a>
           ))}
         </div>
-      </section>
+      </section>}
     </section>
   );
 }
