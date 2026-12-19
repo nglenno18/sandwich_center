@@ -2,11 +2,11 @@ import type { SaveVisitInput } from './api-types';
 import type { Sandwich, SandwichView } from './types';
 
 /** The sandwich fields the edit page changes. */
-export type SandwichEdit = Pick<Sandwich, 'shop_id' | 'homemade' | 'name' | 'description' | 'shape' | 'prep' | 'bread' | 'meat' | 'compare_to' | 'compare_text'>;
+export type SandwichEdit = Pick<Sandwich, 'shop_id' | 'homemade' | 'custom' | 'name' | 'description' | 'shape' | 'prep' | 'bread' | 'meat' | 'compare_to' | 'compare_text'>;
 
 export function editableFields(s: Sandwich): SandwichEdit {
   return {
-    shop_id: s.shop_id, homemade: s.homemade, name: s.name, description: s.description, shape: s.shape, prep: s.prep,
+    shop_id: s.shop_id, homemade: s.homemade, custom: !!s.custom, name: s.name, description: s.description, shape: s.shape, prep: s.prep,
     bread: s.bread, meat: s.meat, compare_to: [...s.compare_to], compare_text: s.compare_text,
   };
 }
@@ -20,7 +20,7 @@ export function sandwichEditPayload(sandwichId: string, visitId: string, e: Sand
   return {
     shop_id: e.homemade ? undefined : shopId,
     sandwich: {
-      sandwich_id: sandwichId, shop_id: shopId, homemade: e.homemade, name: e.name.trim(), description: e.description,
+      sandwich_id: sandwichId, shop_id: shopId, homemade: e.homemade, custom: !e.homemade && !!e.custom, name: e.name.trim(), description: e.description,
       shape: e.shape, prep: e.prep, bread: e.bread.trim(), meat: e.meat.trim(),
       compare_to: e.compare_to.filter((id) => id && id !== sandwichId), compare_text: e.compare_text,
     },

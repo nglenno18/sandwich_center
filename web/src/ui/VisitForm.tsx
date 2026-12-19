@@ -8,6 +8,7 @@ import { href } from './route';
 import { ShopFields } from './ShopFields';
 import { SaveCancelled, whileSaving } from '../data/saveLock';
 import { VisitTimeline } from './VisitTimeline';
+import { looksGeneric } from '../domain/sandwichKind';
 
 export interface Writer {
   saveVisit: (d: SaveVisitInput) => Promise<SaveVisitResult>;
@@ -40,8 +41,8 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
   const [sandwichId, setSandwichId] = useState(startSandwich?.sandwich_id ?? '');
   const [sandwich, setSandwich] = useState<SandwichInput>(() => (startSandwich ? {
     name: startSandwich.name, description: startSandwich.description, shape: startSandwich.shape, prep: startSandwich.prep,
-    bread: startSandwich.bread, meat: startSandwich.meat,
-  } : { name: '', shape: '', prep: '', bread: '', meat: '' }));
+    bread: startSandwich.bread, meat: startSandwich.meat, custom: !!startSandwich.custom,
+  } : { name: '', shape: '', prep: '', bread: '', meat: '', custom: false }));
   const [visit, setVisit] = useState<VisitInput>(() => (source ? {
     date: editing ? source.date : todayLocal(), overall: source.overall, bread_score: source.bread_score, fillings_score: source.fillings_score,
     value_score: source.value_score, price: source.price, mods: source.mods, notes: source.notes,
@@ -51,28 +52,35 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
   const [error, setError] = useState('');
 
   const shops = useMemo(() => [...data.shops].sort((a, b) => a.name.localeCompare(b.name)), [data.shops]);
-  const shopSandwiches = data.sandwiches.filter((s) => (shopMode === 'homemade' ? s.homemade : s.shop_id === shopId && !s.homemade));
+  /** Editing or copying: the shop and sandwich are already known, so the form leads with the visit. */
+  const known = !!source && !!startSandwich;
+  /** Built my own. Homemade is always his own, so the switch only applies at a shop. */
+  const custom = shopMode !== 'homemade' && !!sandwich.custom;
+  /** Sandwiches at this place of the kind picked: menu items, or his own builds. */
+  const shopSandwiches = data.sandwiches.filter((s) => (shopMode === 'homemade' ? s.homemade : s.shop_id === shopId && !s.homemade)
+    && !!s.custom === custom);
 
   /** Set when typing a name linked it to a sandwich already logged at this place (so he can undo that). */
   const [autoMatched, setAutoMatched] = useState(false);
   /** A sandwich he already logged at this place under the same name, ignoring case and spaces. */
   const sameName = (name: string) => {
     const key = name.trim().toLowerCase().replace(/\s+/g, ' ');
-    return key ? shopSandwiches.find((s) => s.name.trim().toLowerCase().replace(/\s+/g, ' ') === key) : undefined;
+    // A build-your-own never links by name: his "Turkey Sandwich" isn't anyone else's.
+    return key && !custom ? shopSandwiches.find((s) => s.name.trim().toLowerCase().replace(/\s+/g, ' ') === key) : undefined;
   };
   const typeName = (name: string) => {
     if (autoMatched && sameName(name)?.sandwich_id !== sandwichId) {
       // Kept typing past the match: it's a new sandwich after all, so don't rename the old one.
       setSandwichId('');
       setAutoMatched(false);
-      setSandwich({ name, description: '', shape: '', prep: '', bread: '', meat: '' });
+      setSandwich({ name, description: '', shape: '', prep: '', bread: '', meat: '', custom });
       return;
     }
     const match = !sandwichId && !editing ? sameName(name) : undefined;
     if (match) {
       // Same sandwich as before: link the visit to it and fill in its menu description and tags.
       pickSandwich(match.sandwich_id);
-      setSandwich({ name, description: match.description, shape: match.shape, prep: match.prep, bread: match.bread, meat: match.meat });
+      setSandwich({ name, description: match.description, shape: match.shape, prep: match.prep, bread: match.bread, meat: match.meat, custom: false });
       setAutoMatched(true);
     } else {
       setSandwich({ ...sandwich, name });
@@ -84,13 +92,29 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
     setSandwich({ ...sandwich, description: '', shape: '', prep: '', bread: '', meat: '' });
   };
 
-  const pickSandwich = (id: string) => {
+  const pickSandwich = (id: string, kind = custom) => {
     setAutoMatched(false);
     setSandwichId(id);
     const s = data.sandwiches.find((x) => x.sandwich_id === id);
-    setSandwich(s ? { name: s.name, description: s.description, shape: s.shape, prep: s.prep, bread: s.bread, meat: s.meat }
-      : { name: '', shape: '', prep: '', bread: '', meat: '' });
+    setSandwich(s ? { name: s.name, description: s.description, shape: s.shape, prep: s.prep, bread: s.bread, meat: s.meat, custom: !!s.custom }
+      : { name: '', shape: '', prep: '', bread: '', meat: '', custom: kind });
   };
+
+  /**
+   * Switch between a menu item and his own build. Editing changes the sandwich's kind; a new
+   * visit linked to a listing starts over as a new sandwich of the other kind, keeping the typed name.
+   */
+  const setKind = (next: boolean) => {
+    if (next === custom) return;
+    if (editing || !sandwichId) {
+      setSandwich({ ...sandwich, custom: next });
+      return;
+    }
+    setAutoMatched(false);
+    setSandwichId('');
+    setSandwich({ name: sandwich.name, description: '', shape: '', prep: '', bread: '', meat: '', custom: next });
+  };
+  const suggestCustom = shopMode !== 'homemade' && !custom && !known && (!sandwichId || autoMatched) && looksGeneric(sandwich.name ?? '', [...data.lists.meat, ...data.lists.bread]);
 
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -109,7 +133,7 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
         shop_id: shopMode === 'existing' ? shopId : undefined,
         new_shop: shopMode === 'new' ? newShop : undefined,
         sandwich: {
-          ...sandwich, sandwich_id: sandwichId || undefined, homemade: shopMode === 'homemade',
+          ...sandwich, sandwich_id: sandwichId || undefined, homemade: shopMode === 'homemade', custom,
           // Linked by typing its name: keep the sandwich's own spelling ("italian" shouldn't rename "Italian").
           ...(autoMatched ? { name: data.sandwiches.find((x) => x.sandwich_id === sandwichId)?.name ?? sandwich.name } : {}),
         },
@@ -132,17 +156,29 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
 
   const editShop = startSandwich?.shop_id ? data.shops.find((x) => x.shop_id === startSandwich.shop_id) : undefined;
   const cancelHref = source ? href({ name: 'sandwich', id: source.sandwich_id }) : href({ name: 'home' });
-  /** Editing or copying: the shop and sandwich are already known, so the form leads with the visit. */
-  const known = !!source && !!startSandwich;
 
   const sandwichSection = (
     <section class="form-card">
       <h2 class="form-card-title">{known ? 'Sandwich details' : 'Sandwich'}</h2>
       {known && <p class="form-card-hint">Changes here apply to every visit of this sandwich.</p>}
+      {shopMode !== 'homemade' && <>
+      <div class="segmented kind-switch" role="radiogroup" aria-label="Kind of sandwich" data-testid="sandwich-kind">
+        {[false, true].map((k) => (
+          <button type="button" key={String(k)} role="radio" aria-checked={custom === k} class={custom === k ? 'on' : ''} onClick={() => setKind(k)}>
+            {k ? 'Built my own' : 'From the menu'}
+          </button>
+        ))}
+      </div>
+      <p class="form-card-hint kind-hint" data-testid="kind-hint">
+        {custom
+          ? 'Your own build. It stays yours and never links to another sandwich with the same name.'
+          : 'A menu item. One listing per shop, shared with everyone who logs it.'}
+      </p>
+      </>}
       {!editing && shopSandwiches.length > 0 && (
-        <label class="field"><span>Already listed here?</span>
+        <label class="field"><span>{custom ? 'One of your builds here?' : 'Already listed here?'}</span>
           <select value={sandwichId} onChange={(e) => pickSandwich((e.target as HTMLSelectElement).value)} aria-label="Sandwich">
-            <option value="">New sandwich</option>
+            <option value="">{custom ? 'New build' : 'New sandwich'}</option>
             {shopSandwiches.map((s) => <option key={s.sandwich_id} value={s.sandwich_id}>{s.name}</option>)}
           </select></label>
       )}
@@ -154,10 +190,20 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
           <button type="button" class="link" onClick={unlinkMatch}>It's a different sandwich</button>
         </p>
       )}
-      <label class="field"><span>Menu description</span>
-        <textarea rows={2} value={sandwich.description ?? ''} placeholder="What's on it, as the menu says" aria-label="Menu description"
+      {suggestCustom && (
+        <p class="note match-note" data-testid="generic-hint">
+          "{sandwich.name?.trim()}" sounds like something you put together. If it isn't a named menu item, log it as your own build
+          so it doesn't get mixed up with anyone else's.{' '}
+          <button type="button" class="link" onClick={() => setKind(true)}>Built my own</button>
+        </p>
+      )}
+      <label class="field"><span>{custom ? "What's on it" : 'Menu description'}</span>
+        <textarea rows={2} value={sandwich.description ?? ''} aria-label={custom ? "What's on it" : 'Menu description'}
+          placeholder={custom ? 'Your build: bread, meat, cheese, toppings' : "What's on it, as the menu says"}
           onInput={(e) => setSandwich({ ...sandwich, description: (e.target as HTMLTextAreaElement).value })} />
-        <small class="field-hint">Saved with the sandwich, so it fills in the next time you log it.</small></label>
+        <small class="field-hint">{custom
+          ? 'Kept with your build. Anything different this time goes under Changes.'
+          : 'Saved with the sandwich, so it fills in the next time you log it.'}</small></label>
       <div class="grid2">
         <label class="field"><span>Shape</span>
           <select value={sandwich.shape ?? ''} aria-label="Shape" onChange={(e) => setSandwich({ ...sandwich, shape: (e.target as HTMLSelectElement).value as SandwichInput['shape'] })}>
