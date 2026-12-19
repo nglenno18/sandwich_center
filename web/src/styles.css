@@ -819,7 +819,7 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .home-header-gingham .home-title { display: inline-block; background: #fff; padding: 0.1rem 0.5rem; border-radius: 8px; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08); }
 
 /* Sandwich paper looks. A faint fiber grain from an SVG noise filter, laid over a paper color. */
-.home-header { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.25 0 0 0 0 0.15 0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.home-header { --crumple-src: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='600'%20height='240'%3E%3Cfilter%20id='c'%20x='0'%20y='0'%20width='100%25'%20height='100%25'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.008%200.022'%20numOctaves='5'%20seed='11'/%3E%3CfeDiffuseLighting%20lighting-color='%23fff'%20surfaceScale='4'%3E%3CfeDistantLight%20azimuth='235'%20elevation='50'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20filter='url%28%23c%29'/%3E%3C/svg%3E"); --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.25 0 0 0 0 0.15 0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 /* Kraft butcher paper: brown, grainy, title in dark brown ink with a red "Log". */
 .home-header-kraft { --hh-ink: #3b2614; --hh-accent: #a8321a; --hh-chip-bg: rgba(255, 248, 235, 0.55); --hh-chip-ink: #4a2f17; --hh-chip-line: rgba(59, 38, 20, 0.3);
   background: var(--grain), linear-gradient(180deg, #d2ae82, #c49a6c); }
@@ -839,22 +839,63 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 @media (min-width: 900px) { .home-header-wrap .home-title { font-size: 1.45rem; } }
 
 /* Wrapper, crumpled: lit paper wrinkles, two fold creases, a folded-back corner, and a serrated bottom edge like deli paper torn off the roll. */
+.home-header-wax { --crumple: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='600'%20height='240'%3E%3Cfilter%20id='c'%20x='0'%20y='0'%20width='100%25'%20height='100%25'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.008%200.022'%20numOctaves='5'%20seed='11'/%3E%3CfeDiffuseLighting%20lighting-color='%23fff'%20surfaceScale='4'%3E%3CfeDistantLight%20azimuth='235'%20elevation='50'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20filter='url%28%23c%29'/%3E%3C/svg%3E"); }
 .home-header-wrap { --crumple: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='600'%20height='240'%3E%3Cfilter%20id='c'%20x='0'%20y='0'%20width='100%25'%20height='100%25'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.008%200.022'%20numOctaves='5'%20seed='11'/%3E%3CfeDiffuseLighting%20lighting-color='%23fff'%20surfaceScale='4'%3E%3CfeDistantLight%20azimuth='235'%20elevation='50'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20filter='url%28%23c%29'/%3E%3C/svg%3E"); overflow: hidden;
   background:
     linear-gradient(100deg, transparent 31%, rgba(255, 255, 255, 0.28) 31.3%, rgba(70, 40, 10, 0.16) 31.8%, transparent 34%),
     linear-gradient(77deg, transparent 67%, rgba(70, 40, 10, 0.14) 67.2%, rgba(255, 255, 255, 0.22) 67.8%, transparent 70%),
     var(--crumple) 0 0 / 520px 208px, var(--grain), linear-gradient(180deg, #dcbc92, #c9a477);
   background-blend-mode: normal, normal, multiply, normal, normal; }
-.home-header-wrap .home-header-inner { padding-bottom: 1rem; }
-.home-header-wrap .home-stripe { display: none; }
+.home-header-wrap .home-header-inner, .home-header-wax .home-header-inner { padding-bottom: 1rem; }
+.home-header-wrap .home-stripe, .home-header-wax .home-stripe { display: none; }
 /* Folded-back top right corner: the paper's underside showing, with a shadow where it lifts. */
-.home-header-wrap::before { content: ''; position: absolute; top: 0; right: 0; width: 46px; height: 46px; z-index: 1;
+.home-header-wrap::before, .home-header-wax::before { content: ''; position: absolute; top: 0; right: 0; width: 46px; height: 46px; z-index: 1;
   background: linear-gradient(225deg, var(--surface) 50%, #ecd6b4 50%, #d9bb8f 100%);
   box-shadow: -3px 3px 6px rgba(60, 35, 10, 0.25); border-bottom-left-radius: 4px; }
 /* Serrated bottom edge: small white teeth, the top bar's color, cut into the paper. */
-.home-header-wrap::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9px;
+.home-header-wrap::after, .home-header-wax::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9px;
   background: linear-gradient(135deg, transparent 50%, var(--surface) 50%) 0 0 / 12px 9px repeat-x,
     linear-gradient(225deg, transparent 50%, var(--surface) 50%) 0 0 / 12px 9px repeat-x;
   filter: drop-shadow(0 -1px 0 rgba(90, 55, 20, 0.25)); }
-.home-header-wrap .home-tally { position: relative; z-index: 2; }
-@media (min-width: 900px) { .home-header-wrap::before { width: 56px; height: 56px; } .home-header-wrap .home-tally { margin-right: 48px; } }
+.home-header-wrap .home-tally, .home-header-wax .home-tally { position: relative; z-index: 2; }
+@media (min-width: 900px) { .home-header-wrap::before, .home-header-wax::before { width: 56px; height: 56px; } .home-header-wrap .home-tally { margin-right: 48px; } }
+
+/* Wax paper, crumpled: the light sheet with soft wrinkles, creases with a waxy sheen, a folded corner and a torn edge. */
+.home-header-wax { overflow: hidden;
+  background:
+    linear-gradient(100deg, transparent 31%, rgba(255, 255, 255, 0.9) 31.3%, rgba(90, 80, 60, 0.1) 31.8%, transparent 34%),
+    linear-gradient(77deg, transparent 67%, rgba(90, 80, 60, 0.09) 67.2%, rgba(255, 255, 255, 0.85) 67.8%, transparent 70%),
+    linear-gradient(160deg, transparent 40%, rgba(255, 255, 255, 0.55) 48%, transparent 56%),
+    var(--crumple) 0 0 / 520px 208px, linear-gradient(180deg, #fdfbf5, #f3efe4);
+  background-blend-mode: normal, normal, normal, multiply, normal; }
+.home-header-wax::before { background: linear-gradient(225deg, var(--surface) 50%, #fffdf7 50%, #e8e2d3 100%); box-shadow: -3px 3px 6px rgba(60, 50, 30, 0.18); }
+.home-header-wax::after { filter: drop-shadow(0 -1px 0 rgba(90, 80, 60, 0.3)); }
+
+/* Wrapped sub: crumpled wax paper folded around a sub, a seam where the wrap overlaps, the ends folded in,
+   and the name written on a strip of masking tape, the way a deli labels a wrapped sandwich. */
+.home-header-sub { --hh-ink: #2d2a24; --hh-accent: #b8321a; --hh-chip-bg: rgba(255, 255, 255, 0.75); --hh-chip-ink: #5a4a2a; --hh-chip-line: rgba(0, 0, 0, 0.1);
+  overflow: hidden; --crumple: var(--crumple-src);
+  background:
+    linear-gradient(180deg, transparent 70%, rgba(90, 80, 60, 0.14) 70.6%, rgba(255, 255, 255, 0.95) 72%, transparent 76%),
+    linear-gradient(62deg, rgba(90, 80, 60, 0.07) 0 7%, rgba(255, 255, 255, 0.9) 7.3%, transparent 9%),
+    linear-gradient(-62deg, rgba(90, 80, 60, 0.07) 0 7%, rgba(255, 255, 255, 0.9) 7.3%, transparent 9%),
+    linear-gradient(100deg, transparent 38%, rgba(255, 255, 255, 0.8) 38.4%, rgba(90, 80, 60, 0.07) 39%, transparent 41%),
+    linear-gradient(rgba(253, 251, 245, 0.55), rgba(253, 251, 245, 0.55)),
+    var(--crumple) 0 0 / 520px 208px, linear-gradient(180deg, #fdfbf5, #f1ece0);
+  background-blend-mode: normal, normal, normal, normal, normal, multiply, normal; }
+.home-header-sub .home-stripe { display: none; }
+.home-header-sub .home-header-inner { padding: 0.8rem 1rem 1.15rem; }
+/* The tape: a translucent cream strip with torn ends, the name in marker on it. */
+.home-header-sub .home-title { position: relative; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 1.1rem 0.35rem;
+  background: linear-gradient(180deg, rgba(242, 228, 186, 0.92), rgba(232, 214, 165, 0.92)); color: #2b2118; transform: rotate(-2.5deg);
+  box-shadow: 0 1px 2px rgba(60, 45, 20, 0.25);
+  clip-path: polygon(0 8%, 3% 0, 6% 10%, 9% 2%, 91% 3%, 94% 0, 97% 9%, 100% 4%, 99% 50%, 100% 95%, 97% 100%, 94% 91%, 91% 99%, 9% 97%, 6% 100%, 3% 90%, 0 98%, 1% 50%);
+  font-weight: 800; letter-spacing: -0.01em; }
+.home-header-sub .home-title span:not(.home-title-icon) { color: var(--hh-accent); }
+/* A second short piece of tape holding the seam shut. */
+.home-header-sub .home-header-inner::after { content: ''; position: absolute; right: 18%; bottom: 0.35rem; width: 54px; height: 20px; transform: rotate(8deg);
+  background: rgba(238, 222, 176, 0.85); box-shadow: 0 1px 2px rgba(60, 45, 20, 0.2);
+  clip-path: polygon(0 10%, 8% 0, 16% 8%, 84% 4%, 92% 0, 100% 12%, 100% 88%, 92% 100%, 84% 94%, 16% 98%, 8% 100%, 0 90%); }
+.home-header-sub .home-header-inner { position: relative; }
+.home-header-sub .home-tally { position: relative; z-index: 1; }
+@media (min-width: 900px) { .home-header-sub .home-header-inner { padding: 0.9rem 1.5rem 1.25rem; } .home-header-sub .home-header-inner::after { right: 30%; } }

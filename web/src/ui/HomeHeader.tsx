@@ -1,7 +1,7 @@
 import type { SandwichView, Shop } from '../domain/types';
 
 /** Which color scheme the header wears; each is a `home-header-<look>` block in styles.css. */
-export const HEADER_LOOK = 'wrap';
+export const HEADER_LOOK = 'sub';
 
 /** The home page's title band: the log's name, a one-line tally, and a stripe in the app's sandwich colors. */
 export function HomeHeader({ views, shops }: { views: SandwichView[]; shops: Shop[] }) {
