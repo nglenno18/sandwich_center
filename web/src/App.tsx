@@ -18,7 +18,7 @@ import { Detail } from './ui/Detail';
 import { DrillPage } from './ui/Drill';
 import { FilterBar } from './ui/Filters';
 import { MapView } from './ui/MapView';
-import { href, useRoute } from './ui/route';
+import { href, useRestoreListScroll, useRoute } from './ui/route';
 import { AccountMenu } from './ui/AccountMenu';
 import { Review } from './ui/Review';
 import { SandwichForm } from './ui/SandwichForm';
@@ -391,6 +391,8 @@ export function App() {
     reload();
     location.hash = href({ name: 'sandwich', id: r.sandwich_id });
   }, [reload]);
+
+  useRestoreListScroll(!!data && route.name === 'home');
 
   const tab = route.name === 'wishlist' || route.name === 'review' || route.name === 'stats' ? route.name : route.name === 'drill' ? 'stats' : route.name === 'home' || route.name === 'sandwich' || route.name === 'shop' ? 'home' : '';
   const needsOwner = route.name === 'add' || route.name === 'edit' || route.name === 'editSandwich' || route.name === 'review';

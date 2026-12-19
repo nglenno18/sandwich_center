@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { DRILL_KINDS, type DrillKind } from '../domain/drill';
 
 export type Route =
@@ -56,6 +56,7 @@ export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseHash(location.hash));
   useEffect(() => {
     const on = () => {
+      rememberListScroll();
       setRoute(parseHash(location.hash));
       window.scrollTo(0, 0);
     };
@@ -63,4 +64,28 @@ export function useRoute(): Route {
     return () => window.removeEventListener('hashchange', on);
   }, []);
   return route;
+}
+
+/**
+ * Where the home list was scrolled to when he left it (to a sandwich, a shop, an edit form…), so coming back
+ * puts him at the same spot. Phones scroll the whole page; wide screens scroll the list pane beside the map.
+ */
+let listScroll: { page: number; pane: number } | null = null;
+
+/** Called as the hash changes, while the page being left is still on screen. Only the home list is remembered. */
+function rememberListScroll() {
+  const pane = document.querySelector<HTMLElement>('.home-list');
+  if (pane) listScroll = { page: window.scrollY, pane: pane.scrollTop };
+}
+
+/** Puts the home list back where he left it, once it has rendered (`ready`). */
+export function useRestoreListScroll(ready: boolean) {
+  useLayoutEffect(() => {
+    if (!ready || !listScroll) return;
+    const { page, pane } = listScroll;
+    listScroll = null;
+    const el = document.querySelector<HTMLElement>('.home-list');
+    if (el) el.scrollTop = pane;
+    window.scrollTo(0, page);
+  }, [ready]);
 }

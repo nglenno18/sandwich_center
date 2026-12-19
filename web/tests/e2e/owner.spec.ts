@@ -417,3 +417,36 @@ test("someone else's chain flag hides the shop for them and waits for the owner"
   expect(flags).toMatchObject([{ idToken: FRIEND, action: 'flagChain', data: { name: 'Bari Foods' } }]);
   await expect(page.getByTestId('chain-review')).toHaveCount(0); // reviewing is the owner's
 });
+
+for (const [label, size] of [['phone', { width: 390, height: 844 }], ['wide screen', { width: 1280, height: 800 }]] as const) {
+  test(`on a ${label}, going back after editing a sandwich returns to the same spot in the list`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await signedIn(page, (body) => body.action === 'saveVisit'
+      ? { ok: true, shop_id: 'jp', sandwich_id: 'jp-club', visit_id: 'jp-club-1' }
+      : { ok: true, email: 'owner@example.com' });
+    await page.goto('/');
+    await expect(page.getByTestId('card').first()).toBeVisible();
+    // The fixture list is short: pad it so there is somewhere to scroll to.
+    await page.addStyleTag({ content: '.home-list { padding-bottom: 3000px; }' });
+    const scroller = label === 'phone' ? 'page' : 'pane';
+    const scrollTo = (y: number) => page.evaluate(([where, top]) => {
+      if (where === 'page') window.scrollTo(0, top as number);
+      else document.querySelector('.home-list')!.scrollTop = top as number;
+    }, [scroller, y] as const);
+    const scrolled = () => page.evaluate((where) => where === 'page' ? window.scrollY : document.querySelector('.home-list')!.scrollTop, scroller);
+    await scrollTo(400);
+    const before = await scrolled();
+    expect(before).toBeGreaterThan(300);
+
+    // Open it the way a tap on its card does, without Playwright scrolling the card into view first.
+    await page.getByTestId('card').filter({ hasText: 'Club' }).first().dispatchEvent('click');
+    await expect(page).toHaveURL(/#\/s\/jp-club$/);
+    await page.getByRole('link', { name: 'Edit sandwich or add a photo' }).click();
+    await page.getByLabel('Sandwich name').fill('Turkey Club');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page).toHaveURL(/#\/s\/jp-club$/);
+    await page.locator('.detail .back').click();
+    await expect(page.getByTestId('card').first()).toBeVisible();
+    await expect.poll(scrolled).toBe(before);
+  });
+}
