@@ -9,6 +9,7 @@ import { ShopFields } from './ShopFields';
 import { SaveCancelled, whileSaving } from '../data/saveLock';
 import { VisitTimeline } from './VisitTimeline';
 import { looksGeneric } from '../domain/sandwichKind';
+import { rankingVisit } from '../domain/logic';
 
 export interface Writer {
   saveVisit: (d: SaveVisitInput) => Promise<SaveVisitResult>;
@@ -59,6 +60,21 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
   /** Sandwiches at this place of the kind picked: menu items, or his own builds. */
   const shopSandwiches = data.sandwiches.filter((s) => (shopMode === 'homemade' ? s.homemade : s.shop_id === shopId && !s.homemade)
     && !!s.custom === custom);
+
+  /** Which score ranks this sandwich: the latest visit's. Says so when it helps him pick a score. */
+  const scoreNote = (() => {
+    if (!sandwichId) return '';
+    const all = data.visits.filter((x) => x.sandwich_id === sandwichId);
+    const when = (x: { date?: string | null }) => (x.date ? ` on ${formatDate(x.date)}` : '');
+    if (editing) {
+      const ranks = rankingVisit(all);
+      return ranks && ranks.visit_id !== editing.visit_id
+        ? `Your ranking uses your latest visit (${ranks.overall}${when(ranks)}), so this score won't move it.`
+        : '';
+    }
+    const last = rankingVisit(all);
+    return last ? `Last time you gave it ${last.overall}${when(last)}. Your newest visit's score is the one that ranks it.` : '';
+  })();
 
   /** Set when typing a name linked it to a sandwich already logged at this place (so he can undo that). */
   const [autoMatched, setAutoMatched] = useState(false);
@@ -276,6 +292,7 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
       <section class="form-card">
         <h2 class="form-card-title">Scores</h2>
         <ScorePicker label="Overall (1–10)" name="overall" max={10} halves value={visit.overall ?? null} onChange={setV('overall')} />
+        {scoreNote && <p class="score-last" data-testid="score-last">{scoreNote}</p>}
         <div class="score-rows">
           <ScorePicker label="Bread" groupLabel="Bread score" name="bread" max={5} value={visit.bread_score ?? null} onChange={setV('bread_score')} />
           <ScorePicker label="Fillings" groupLabel="Fillings score" name="fillings" max={5} value={visit.fillings_score ?? null} onChange={setV('fillings_score')} />

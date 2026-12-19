@@ -158,3 +158,18 @@ test('a named menu item gets no "Built my own" suggestion', () => {
   expect(screen.queryByTestId('generic-hint')).toBeNull();
   expect(screen.getByRole('radio', { name: 'From the menu' }).getAttribute('aria-checked')).toBe('true');
 });
+
+test('logging another visit shows the score that ranks the sandwich now', () => {
+  const writer: Writer = { saveVisit: vi.fn(), uploadPhoto: vi.fn(), geocode: vi.fn() };
+  render(<VisitForm data={fixture} writer={writer} onSaved={() => {}} shopId="jp" sandwichId="jp-club" />);
+  expect(screen.getByTestId('score-last').textContent).toMatch(/^Last time you gave it 8 on .+\. Your newest visit's score is the one that ranks it\.$/);
+});
+
+test('editing an older visit says its score won\'t move the ranking', () => {
+  const writer: Writer = { saveVisit: vi.fn(), uploadPhoto: vi.fn(), geocode: vi.fn() };
+  render(<VisitForm data={fixture} writer={writer} onSaved={() => {}} visitId="jp-club-1" />);
+  expect(screen.getByTestId('score-last').textContent).toMatch(/latest visit \(8 on .+\), so this score won't move it/);
+  cleanup();
+  render(<VisitForm data={fixture} writer={writer} onSaved={() => {}} visitId="jp-club-2" />);
+  expect(screen.queryByTestId('score-last')).toBeNull();
+});

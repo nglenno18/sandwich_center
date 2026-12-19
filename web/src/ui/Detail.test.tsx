@@ -65,3 +65,15 @@ test('a build-your-own shows a "Built my own" tag', () => {
   render(<Detail v={plain.find((x) => x.sandwich.sandwich_id === 'rs-turkey')!} all={plain} canEdit={false} />);
   expect(screen.queryByTestId('custom-tag')).toBeNull();
 });
+
+test('a sandwich had more than once shows its average beside the latest score', () => {
+  const { views, v } = withRepeats();
+  render(<Detail v={v} all={views} canEdit={false} />);
+  expect(screen.getByTestId('score-average').textContent).toBe('Avg 4.8 over 4 visits');
+});
+
+test('a sandwich had once shows no average', () => {
+  const views = buildViews(fixture);
+  render(<Detail v={views.find((x) => x.sandwich.sandwich_id === 'rs-turkey')!} all={views} canEdit={false} />);
+  expect(screen.queryByTestId('score-average')).toBeNull();
+});

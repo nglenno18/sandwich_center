@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { groupRepeats } from '../domain/repeats';
+import { averageScore } from '../domain/logic';
 import { whileSaving } from '../data/saveLock';
 import { VisitTimeline } from './VisitTimeline';
 import { todayLocal } from './VisitForm';
@@ -158,6 +159,7 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
   ranks?: Map<string, number>;
 }) {
   const s = v.sandwich;
+  const avg = averageScore(v.visits);
   const photos = v.visits.filter((x) => x.photo_id);
   const compares = s.compare_to.map((id) => all.find((x) => x.sandwich.sandwich_id === id)).filter(Boolean) as SandwichView[];
   const tags = ([['Bread', s.bread], ['Meat', s.meat], ['Shape', s.shape], ['Prep', s.prep]] as [string, string][]).filter(([, val]) => val);
@@ -208,6 +210,12 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
         </div>
         <div class="detail-score">
           <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
+          {avg && (
+            <span class="detail-avg" data-testid="score-average"
+              title={`Your ranking uses your latest visit's score. This is the average of all ${avg.n} scored visits.`}>
+              Avg {avg.avg}<small> over {avg.n} visits</small>
+            </span>
+          )}
           {ranks?.has(s.sandwich_id) && (
             <span class="shop-item-rank" data-testid="detail-rank" title={`#${ranks.get(s.sandwich_id)} of ${ranks.size} in your ranking`}>
               #{ranks.get(s.sandwich_id)}<small>of {ranks.size}</small>
