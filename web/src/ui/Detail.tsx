@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks';
 import { groupRepeats } from '../domain/repeats';
+import { VisitTimeline } from './VisitTimeline';
+import { todayLocal } from './VisitForm';
 import type { Auth } from '../data/auth';
 import type { LatLng, SandwichView } from '../domain/types';
 import { SignInToEdit } from './SignIn';
@@ -43,14 +45,17 @@ function ShopOnPhoto({ shop, others }: { shop: Shop; others: SandwichView[] }) {
 /** One visit: date, price and score, sub-scores, then the changes asked for (as chips) and notes. */
 function VisitItem({ group, n, canEdit, onHadAgain }: {
   /** One visit, or a run of repeats of the same experience (newest first) shown as one card. */
-  group: Visit[]; n: string; canEdit: boolean; onHadAgain?: (v: Visit) => Promise<void>;
+  group: Visit[]; n: string; canEdit: boolean; onHadAgain?: (v: Visit, date: string) => Promise<void>;
 }) {
   const x = group[0];
   const [saving, setSaving] = useState(false);
-  const again = async () => {
-    if (!onHadAgain) return;
+  /** "+1" opens a date (today to start); Save logs the repeat on that date. */
+  const [againDate, setAgainDate] = useState<string | null>(null);
+  const again = async (e: Event) => {
+    e.preventDefault();
+    if (!onHadAgain || !againDate) return;
     setSaving(true);
-    try { await onHadAgain(x); } finally { setSaving(false); }
+    try { await onHadAgain(x, againDate); setAgainDate(null); } finally { setSaving(false); }
   };
   const mods = toLines(x.mods);
   const notes = toLines(x.notes);
@@ -97,17 +102,30 @@ function VisitItem({ group, n, canEdit, onHadAgain }: {
           </ul>
         </details>
       )}
-      {canEdit && (
+      {canEdit && (<>
+        {againDate != null && onHadAgain && (
+          <form class="again-form" onSubmit={again} data-testid="again-form">
+            <label>
+              <span>Had it again, the same way, on</span>
+              <input type="date" value={againDate} required aria-label="Date had again" autoFocus
+                onInput={(e) => setAgainDate((e.target as HTMLInputElement).value)} />
+            </label>
+            <span class="again-actions">
+              <button type="button" class="link" onClick={() => setAgainDate(null)}>Cancel</button>
+              <button type="submit" class="button button-sm" disabled={saving || !againDate} data-testid="again-save">{saving ? 'Saving…' : 'Save'}</button>
+            </span>
+          </form>
+        )}
         <div class="visit-foot">
-          {onHadAgain && (
-            <button type="button" class="pill-link pill-again" onClick={again} disabled={saving} data-testid="had-again"
-              title="Had it again today, the same way">{saving ? 'Saving…' : '+1 today'}</button>
+          {onHadAgain && againDate == null && (
+            <button type="button" class="pill-link pill-again" onClick={() => setAgainDate(todayLocal())} data-testid="had-again"
+              title="Had it again, the same way: pick the date">+1</button>
           )}
           <a class="pill-link" href={href({ name: 'add', copyFrom: x.visit_id })} data-testid="copy-visit"
             title="Start a new visit with these scores, changes and notes"><span aria-hidden="true">⧉</span> Copy</a>
           <a class="pill-link" href={href({ name: 'edit', visitId: x.visit_id })}><span aria-hidden="true">✎</span> Edit visit</a>
         </div>
-      )}
+      </>)}
     </li>
   );
 }
@@ -133,8 +151,8 @@ function ListSteps({ id }: { id: string }) {
 
 export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
   v: SandwichView; all: SandwichView[]; canEdit: boolean; auth?: Auth; me?: LatLng | null;
-  /** "+1 today" on a visit: had it again today, the same way (saved as a new dated visit). */
-  onHadAgain?: (v: Visit) => Promise<void>;
+  /** "+1" on a visit: had it again on a picked date, the same way (saved as a new dated visit). */
+  onHadAgain?: (v: Visit, date: string) => Promise<void>;
   /** Each scored sandwich's place in his overall ranking (1 = best). */
   ranks?: Map<string, number>;
 }) {
@@ -215,6 +233,8 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
           </ol>
         </section>
       )}
+
+      {v.visits.length > 1 && <VisitTimeline visits={v.visits} canEdit={canEdit} />}
 
       {(compares.length > 0 || s.compare_text) && (
         <section>

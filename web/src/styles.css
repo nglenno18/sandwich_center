@@ -686,3 +686,25 @@ a.place-name:hover { text-decoration-style: solid; }
 .pill-link { background: var(--surface); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
 .pill-again { margin-right: auto; }
 .pill-link:disabled { opacity: 0.6; cursor: default; }
+/* Every visit: one row per time he had it */
+.timeline h2 { display: flex; align-items: baseline; gap: 0.3rem; }
+.timeline-count { font-size: 0.9rem; font-weight: 500; }
+.timeline-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.timeline-list li + li { border-top: 1px solid var(--line); }
+.timeline-row { display: grid; grid-template-columns: 0.6rem 6.6rem 1fr auto; align-items: center; gap: 0.6rem; padding: 0.5rem 0.75rem; color: inherit; text-decoration: none; font-size: 0.9rem; }
+a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-soft); }
+.timeline-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); opacity: 0.5; }
+.timeline-date { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.timeline-note { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.timeline-row .score { min-width: 1.75rem; height: 1.75rem; font-size: 0.85rem; border-radius: 6px; }
+.timeline-current .timeline-row { background: var(--accent-soft); }
+.timeline-current .timeline-dot { opacity: 1; }
+.timeline-current .timeline-note { color: var(--ink); }
+.form-card-timeline { padding: 0.6rem 0.6rem 0.7rem; }
+.form-card-timeline .timeline h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0.2rem 0.3rem 0.5rem; }
+.form-card-timeline .timeline-count { text-transform: none; letter-spacing: 0; font-size: 0.8rem; }
+/* +1: pick the date */
+.again-form { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.5rem 0.75rem; margin-top: 0.7rem; padding: 0.6rem 0.7rem; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+.again-form label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); }
+.again-form input { font: inherit; font-size: 16px; padding: 0.45rem 0.55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.again-actions { display: flex; align-items: center; gap: 0.5rem; }

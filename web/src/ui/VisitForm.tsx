@@ -6,6 +6,7 @@ import { formatDate, photoUrl } from './format';
 import { ScoreBadge } from './ScoreBadge';
 import { href } from './route';
 import { ShopFields } from './ShopFields';
+import { VisitTimeline } from './VisitTimeline';
 
 export interface Writer {
   saveVisit: (d: SaveVisitInput) => Promise<SaveVisitResult>;
@@ -215,6 +216,15 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
         <PhotoPicker current={editing?.photo_id ? photoUrl(editing.photo_id, 300) : undefined} file={photo} onPick={setPhoto}
           alt={photo ? 'New photo' : 'Current photo'} />
       </section>
+
+      {source && (() => {
+        const all = data.visits.filter((x) => x.sandwich_id === source.sandwich_id);
+        return all.length > 1 && (
+          <div class="form-card form-card-timeline">
+            <VisitTimeline visits={all} canEdit currentId={editing?.visit_id}/>
+          </div>
+        );
+      })()}
 
       {known && sandwichSection}
 

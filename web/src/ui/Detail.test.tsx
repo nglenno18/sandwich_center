@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { fixture, visit } from '../domain/fixtures';
 import { buildViews } from '../domain/logic';
 import { Detail } from './Detail';
+import { todayLocal } from './VisitForm';
 
 afterEach(cleanup);
 
@@ -30,10 +31,25 @@ test('back-to-back repeats show as one card with every date', () => {
   expect(screen.queryByTestId('had-again')).toBeNull();
 });
 
-test('+1 today repeats the newest visit of the card', async () => {
+test('+1 asks for the date (today to start) and repeats the newest visit of the card on it', async () => {
   const { views, v } = withRepeats();
   const onHadAgain = vi.fn().mockResolvedValue(undefined);
   render(<Detail v={v} all={views} canEdit onHadAgain={onHadAgain} />);
   fireEvent.click(screen.getAllByTestId('had-again')[0]);
-  await vi.waitFor(() => expect(onHadAgain).toHaveBeenCalledWith(expect.objectContaining({ visit_id: 'pb-4' })));
+  const date = screen.getByLabelText('Date had again') as HTMLInputElement;
+  expect(date.value).toBe(todayLocal());
+  fireEvent.input(date, { target: { value: '2024-12-01' } });
+  fireEvent.submit(screen.getByTestId('again-form'));
+  await vi.waitFor(() => expect(onHadAgain).toHaveBeenCalledWith(expect.objectContaining({ visit_id: 'pb-4' }), '2024-12-01'));
+  await vi.waitFor(() => expect(screen.queryByTestId('again-form')).toBeNull());
+});
+
+test('every visit is listed, newest first, even when they differ', () => {
+  const { views, v } = withRepeats();
+  render(<Detail v={v} all={views} canEdit />);
+  const rows = screen.getByTestId('visit-timeline').querySelectorAll('li');
+  expect(rows).toHaveLength(4);
+  expect(rows[0].textContent).toContain('Apr 1, 2024');
+  expect(rows[3].textContent).toContain('First try');
+  expect(rows[3].querySelector('a')?.getAttribute('href')).toBe('#/edit/pb-1');
 });
