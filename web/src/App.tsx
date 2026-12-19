@@ -305,6 +305,8 @@ export function App() {
   const detour = useDetour(mode === 'detour', me, data?.data.shops ?? []);
   const detourStops = mode === 'detour' ? detour.stops : null;
   const detourRoute = useMemo(() => (detour.route ? { line: detour.route.line, from: detour.route.line[0], to: detour.route.line[detour.route.line.length - 1] } : null), [detour.route]);
+  // A new trip starts with the whole route, not a stretch picked on the last one.
+  useEffect(() => { setViewBox(null); }, [detour.route]);
   const selectedStop = mode === 'detour' && selectedShop ? stopById(detour, selectedShop) : undefined;
   const detourNew = useMemo<NewPlace[]>(() => (detourStops ?? []).flatMap((st) => (st.place ? [st.place] : [])), [detourStops]);
   const area = mode === 'area' ? (areas.find((a) => a.name === pickedArea) ?? areas[0])?.name ?? null : null;
@@ -483,13 +485,18 @@ export function App() {
               onLocate={locateOnMap} locating={locating}
               discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={area ? `area:${area}` : mode} outline={area ? areaLook.boundary : null}
               onSaveNew={canSave ? saveNewPlace : undefined}
-              onUserMove={discoverOn || area ? setViewBox : undefined} goTo={goTo?.box ?? null} route={mode === 'detour' ? detourRoute : null} views={views}
+              onUserMove={discoverOn || area || (mode === 'detour' && detour.route) ? setViewBox : undefined} goTo={goTo?.box ?? null} route={mode === 'detour' ? detourRoute : null} views={views}
               placeInfo={mode === 'detour' ? (id) => { const st = stopById(detour, id); return st ? detourPopupInfo(detour, st) : null; } : undefined} />
             {areasPage
               ? <a class="areas-back" href={href({ name: 'stats' })} data-testid="areas-back"><span aria-hidden="true">←</span> Stats · Areas</a>
               : <MapModes mode={mapMode} onChange={changeMode} />}
             {mode === 'detour' && <DetourForm d={detour} me={me} locating={locating} onLocate={locateOnMap} />}
             {mode === 'detour' && <DetourMapStatus d={detour} />}
+            {mode === 'detour' && detour.state === 'done' && viewBox && viewBox !== detour.area && (
+              <button type="button" class="search-here detour-only-here" data-testid="detour-only-here" onClick={() => { clearShop(); setFocusPlace(null); detour.setArea(viewBox); }}>
+                Only this stretch
+              </button>
+            )}
             {(discoverOn || area) && viewBox && viewBox !== searchBox && (
               <button type="button" class="search-here" data-testid="search-here" onClick={() => { setFocusPlace(null); setGoTo(null); setSearchBox(viewBox); }}>
                 <span aria-hidden="true">⟳</span> Search this area
@@ -527,7 +534,8 @@ export function App() {
             )}
             {/* The sandwich list steps aside while a toggle's own list is showing. */}
             {mode === 'detour' && (
-              <DetourList d={detour} views={views} selectedShop={selectedShop} focusPlace={focusPlace} onShop={onSelect} onPlace={setFocusPlace} />
+              <DetourList d={detour} views={views} selectedShop={selectedShop} focusPlace={focusPlace} onShop={(id) => { setFocusPlace(null); onSelect(id); }}
+                onPlace={(id) => { clearShop(); setFocusPlace(id); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
             )}
             {mode === 'area' && (
               <>

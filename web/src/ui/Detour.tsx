@@ -11,6 +11,7 @@ import { boxGeometry, type NewPlace } from '../domain/nearby';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
 import { fetchRoute, fetchStopTimes, findPoint, type DriveRoute, type FoundPoint } from '../data/route';
 import { fetchSandwichPlacesAlong } from '../data/osm';
+import type { PlaceInfo } from './MapView';
 import { ScoreBadge } from './ScoreBadge';
 
 /** New places are looked for this close to the route (km); his own shops use the wider corridor. */
@@ -102,6 +103,8 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
   const [newsLoading, setNewsLoading] = useState(false);
   const [newsFailed, setNewsFailed] = useState(false);
   const [tries, setTries] = useState(0);
+  /** "Only this stretch": the map view he picked; the list and pins keep only stops inside it. */
+  const [area, setArea] = useState<Bbox | null>(null);
   const shopsRef = useRef(shops);
   shopsRef.current = shops;
   useEffect(() => { sessionStorage.setItem(SAVED, JSON.stringify({ from, to })); }, [from, to]);
@@ -114,6 +117,7 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
   const tripKey = on && start && to ? `${startKey}|${to.lat},${to.lng}|${tries}` : '';
 
   useEffect(() => {
+    setArea(null);
     if (!tripKey || !to) { setRoute(null); setAll([]); setState('idle'); return; }
     const a = startRef.current!;
     let live = true;
@@ -189,12 +193,13 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
   // Open or closed when he'd get there; closed ones go after the open ones (and unknowns) in either order.
   const stops = useMemo(() => {
     const now = Date.now();
-    const shown = sortStops(all.filter((s) => s.minutes <= limit), sort)
+    const inArea = (s: Stop) => !area || (s.lat >= area.south && s.lat <= area.north && s.lng >= area.west && s.lng <= area.east);
+    const shown = sortStops(all.filter((s) => s.minutes <= limit && inArea(s)), sort)
       .map((s) => ({ ...s, openState: openAt(s.hours, new Date(now + s.arriveMin * 60000)) }));
     return [...shown.filter((s) => s.openState?.open !== false), ...shown.filter((s) => s.openState?.open === false)];
-  }, [all, limit, sort]);
+  }, [all, limit, sort, area]);
   return {
-    from, to, start, limit, setLimit, sort, setSort, state, error, route, stops, newsLoading, newsFailed, place, swap,
+    from, to, start, limit, setLimit, sort, setSort, state, error, route, stops, newsLoading, newsFailed, place, swap, area, setArea,
     clearTo: () => setTo(null), retry: () => setTries((n) => n + 1),
   };
 }
@@ -237,8 +242,8 @@ export function DetourCardInfo({ d, stop }: { d: Detour; stop: ShownStop }) {
   );
 }
 
-/** The same, as plain HTML for a new place's map popup. */
-export function detourPopupInfo(d: Detour, stop: ShownStop): HTMLElement {
+/** The same, for a new place's map popup: the lines as plain HTML, and the Add stop link for its bottom tabs. */
+export function detourPopupInfo(d: Detour, stop: ShownStop): PlaceInfo {
   const box = document.createElement('div');
   box.className = 'detour-card-info';
   box.dataset.testid = 'detour-popup-info';
@@ -252,16 +257,7 @@ export function detourPopupInfo(d: Detour, stop: ShownStop): HTMLElement {
     o.textContent = t.text;
     box.append(o);
   }
-  if (d.start && d.to) {
-    const a = document.createElement('a');
-    a.className = 'detour-add';
-    a.href = directionsWithStop(d.start, d.to, stop);
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    a.textContent = 'Add stop';
-    box.append(a);
-  }
-  return box;
+  return { el: box, addStop: d.start && d.to ? directionsWithStop(d.start, d.to, stop) : undefined };
 }
 
 /** "47–68 min", or "47 min – 1 h 8 min" once the top end passes an hour. */
@@ -372,18 +368,24 @@ export function DetourList({ d, views, selectedShop, focusPlace, onShop, onPlace
   return (
     <section class="detour-list" data-testid="detour-list">
       <div class="detour-head">
-        <h2>{d.state === 'done' ? `${d.stops.length} stop${d.stops.length === 1 ? '' : 's'} on the way` : 'Stops on the way'}</h2>
+        <h2>{d.state === 'done' ? `${d.stops.length} stop${d.stops.length === 1 ? '' : 's'} ${d.area ? 'in this stretch' : 'on the way'}` : 'Stops on the way'}</h2>
         <div class="segmented" role="group" aria-label="Order stops">
           <button type="button" class={d.sort === 'detour' ? 'on' : undefined} aria-pressed={d.sort === 'detour'} onClick={() => d.setSort('detour')}>Shortest</button>
           <button type="button" class={d.sort === 'route' ? 'on' : undefined} aria-pressed={d.sort === 'route'} onClick={() => d.setSort('route')}>Along route</button>
         </div>
       </div>
+      {d.area && (
+        <p class="detour-stretch small" data-testid="detour-stretch">
+          Only stops in the map view you picked, up to {d.limit} min off the route.{' '}
+          <button type="button" class="link" onClick={() => d.setArea(null)} data-testid="detour-stretch-clear">Show the whole route</button>
+        </p>
+      )}
       {!start && <p class="muted small">Turn on location, or type a start above.</p>}
       {d.state === 'routing' && <p class="muted small" role="status"><span class="spinner" aria-hidden="true" /> Finding the route…</p>}
       {d.state === 'timing' && <p class="muted small" role="status"><span class="spinner" aria-hidden="true" /> Timing the shops near the route…</p>}
       {d.state === 'error' && <p class="small" role="alert">Couldn't plan the trip: {d.error} <button type="button" class="link" onClick={d.retry}>Retry</button></p>}
       {d.state === 'done' && d.newsLoading && <p class="muted small" role="status" data-testid="detour-news-loading"><span class="spinner" aria-hidden="true" /> Finding new spots along the way…</p>}
-      {d.state === 'done' && !d.newsLoading && !d.stops.length && <p class="muted small">Nothing within {d.limit} minutes of the route. Try a longer detour.</p>}
+      {d.state === 'done' && !d.newsLoading && !d.stops.length && <p class="muted small">Nothing within {d.limit} minutes of the route{d.area ? ' in this stretch' : ''}. Try a longer detour{d.area ? ' or a bigger map view' : ''}.</p>}
       {d.state === 'done' && !d.newsLoading && d.newsFailed && (
         <div class="detour-warn" role="alert" data-testid="detour-news-failed">
           <strong>New spots didn't load.</strong>{' '}

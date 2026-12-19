@@ -801,12 +801,15 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
   await page.locator('.new-pin').click();
   const popInfo = page.locator('.leaflet-popup').getByTestId('detour-popup-info');
   await expect(popInfo).toContainText(/\+\d+ min detour/);
-  await expect(popInfo.getByRole('link', { name: 'Add stop' })).toHaveAttribute('href', /waypoints=/);
+  await expect(page.locator('.leaflet-popup').getByTestId('popup-add-stop')).toHaveAttribute('href', /waypoints=/);
   await stops.filter({ hasText: 'Red Star' }).locator('.detour-pick').click();
   const cardInfo = page.getByTestId('shop-card').getByTestId('detour-card-info');
   await expect(cardInfo).toContainText(/\+\d+ min detour/);
   await expect(cardInfo.getByRole('link', { name: 'Add stop' })).toHaveAttribute('href', /waypoints=/);
-  await page.getByTestId('shop-card').getByRole('button', { name: 'Close' }).click();
+  // Then tapping a new spot in the list swaps the shop's card for that spot's popup.
+  await stops.filter({ hasText: 'Bari Foods' }).locator('.detour-pick').click();
+  await expect(page.getByTestId('shop-card')).toHaveCount(0);
+  await expect(page.locator('.leaflet-popup')).toContainText('Bari Foods');
   expect(osrm).toEqual(['route', 'table', 'table']); // his shops first, then the new spots
   // A tighter limit filters without asking again.
   await page.getByTestId('detour-form').getByRole('button', { name: '10 min' }).click();
@@ -817,6 +820,23 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
   await expect(page.locator('.detour-end').last()).toContainText('End · Wish Deli');
   await expect(stops.first().locator('.detour-add')).toHaveAttribute('href', /waypoints=/);
   expect(osrm).toHaveLength(3);
+  // Only this stretch: zoom the map in on part of the drive and keep just the stops there, same limit.
+  await page.locator('.leaflet-popup-close-button').click();
+  await expect(page.getByTestId('detour-only-here')).toHaveCount(0);
+  const map = page.getByTestId('map');
+  await page.getByRole('button', { name: 'Shortest' }).click();
+  const box = (await map.boundingBox())!;
+  // Drag the map so only the end of the route (Wish Deli, to the northwest) stays in view.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 150, box.y + box.height + 160, { steps: 8 });
+  await page.mouse.up();
+  await page.getByTestId('detour-only-here').click();
+  await expect(page.getByTestId('detour-stretch')).toContainText('up to 10 min');
+  const inStretch = await stops.count();
+  expect(inStretch).toBeLessThan(2);
+  await page.getByTestId('detour-stretch-clear').click();
+  await expect(stops).toHaveCount(2);
 });
 
 test('Detour: a failed new-spot search says so plainly, and Retry brings them in', async ({ page, context }) => {
