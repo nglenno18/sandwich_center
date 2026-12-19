@@ -82,14 +82,28 @@ export function corridorCandidates<T extends Candidate>(items: T[], line: LatLng
 }
 
 /**
- * Extra minutes for each stop from a duration table: A→stop + stop→B − A→B. Router seconds in, whole minutes out
- * (never below 0). Null where the router found no road.
+ * The router knows speed limits, not traffic, so its times run short in real driving (a 48 min route took 69 on a
+ * Saturday afternoon). Times are scaled by a typical-traffic factor: heavier in weekday rush hours.
  */
-export function detourMinutes(direct: number, fromStart: (number | null)[], toEnd: (number | null)[]): (number | null)[] {
+export function trafficFactor(at: Date): number {
+  const day = at.getDay();
+  const h = at.getHours() + at.getMinutes() / 60;
+  const weekday = day >= 1 && day <= 5;
+  return weekday && ((h >= 6.5 && h < 9.5) || (h >= 15.5 && h < 19)) ? 1.7 : 1.45;
+}
+
+/** Pulling off, parking and getting back on the road: what a stop costs beyond the extra driving. */
+export const STOP_MINUTES = 4;
+
+/**
+ * Extra minutes for each stop from a duration table: (A→stop + stop→B − A→B) in typical traffic, plus the time
+ * the stop itself takes. Router seconds in, whole minutes out. Null where the router found no road.
+ */
+export function detourMinutes(direct: number, fromStart: (number | null)[], toEnd: (number | null)[], factor = 1, stopMin = 0): (number | null)[] {
   return fromStart.map((a, i) => {
     const b = toEnd[i];
     if (a == null || b == null) return null;
-    return Math.max(0, Math.round((a + b - direct) / 60));
+    return Math.max(0, Math.round((Math.max(0, a + b - direct) * factor) / 60)) + stopMin;
   });
 }
 

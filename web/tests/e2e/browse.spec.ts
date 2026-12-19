@@ -775,17 +775,19 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
   await expect(page.getByTestId('detour-list')).toContainText("Type where you're headed");
   await page.getByTestId('detour-to').fill('Wish Deli'); // one of his shops: no map search needed
   await page.getByTestId('detour-go').click();
-  await expect(page.getByTestId('detour-total')).toHaveText('15 min · 6 mi');
+  // 15 router minutes with no traffic, up to typical traffic (more at rush hour).
+  await expect(page.getByTestId('detour-total')).toHaveText(/^15–2[2-6] min · 6 mi$/);
+  await page.getByTestId('detour-form').getByRole('button', { name: '20 min' }).click();
   const stops = page.getByTestId('detour-stop');
   await expect(stops).toHaveCount(3); // Red Star, Potbelly and the new Bari Foods; not the end itself, far-off J.P. Graham's or the chain
-  await expect(stops.first()).toContainText('+0');
+  await expect(stops.first()).toContainText('+4'); // no extra driving, just the stop itself
   await expect(page.getByTestId('detour-list')).toContainText('Bari Foods');
   await expect(page.locator('path.detour-route')).toHaveCount(1);
   await expect(page.locator('.new-pin')).toHaveCount(1);
   expect(osrm).toEqual(['route', 'table']);
   // A tighter limit filters without asking again.
   await page.getByTestId('detour-form').getByRole('button', { name: '5 min' }).click();
-  await expect(stops).toHaveCount(2);
+  await expect(stops).toHaveCount(1);
   // Along the route: start and end bracket the stops, each with its extra minutes.
   await page.getByRole('button', { name: 'Along route' }).click();
   await expect(page.locator('.detour-end').first()).toContainText('Start · My location');
@@ -807,9 +809,29 @@ test('Detour: a failed new-spot search says so plainly, and Retry brings them in
   await expect(page.getByTestId('detour-map-status')).toContainText("New spots didn't load");
   await expect(page.getByTestId('detour-stop')).toHaveCount(2); // only his own shops
   down = false;
+  await page.getByTestId('detour-form').getByRole('button', { name: '20 min' }).click();
   await page.getByTestId('detour-news-failed').getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByTestId('detour-news-failed')).toHaveCount(0);
   await expect(page.getByTestId('detour-stop')).toHaveCount(3);
+});
+
+test('Detour: a shop that will be closed when you get there says so and goes last', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
+  await mockOsrm(page);
+  await page.route(/\/api\/interpreter$/, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ elements: [
+    { type: 'node', id: 1, lat: 41.9, lon: -87.66, tags: { name: 'Bari Foods', shop: 'deli', opening_hours: 'Mo-Su 03:00-03:01' } },
+    { type: 'node', id: 2, lat: 41.896, lon: -87.672, tags: { name: 'Red Star', shop: 'deli', opening_hours: '24/7' } },
+  ] }) }));
+  await page.getByTestId('mode-detour').click();
+  await page.getByTestId('detour-to').fill('Wish Deli');
+  await page.getByTestId('detour-go').click();
+  await page.getByTestId('detour-form').getByRole('button', { name: '20 min' }).click();
+  const stops = page.getByTestId('detour-stop');
+  await expect(stops).toHaveCount(3);
+  await expect(stops.last()).toContainText('Bari Foods');
+  await expect(stops.last().getByTestId('detour-closed')).toContainText("Closed when you'd get there");
+  await expect(page.getByTestId('detour-closed')).toHaveCount(1); // Red Star is open (its hours come from its OpenStreetMap listing)
 });
 
 test('Detour: Search this area adds new spots from the map view', async ({ page, context }) => {

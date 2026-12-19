@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { otherShopsInArea } from '../domain/area';
+import { normalizeName, otherShopsInArea, sameName, type OtherShop } from '../domain/area';
+import { openAt, type OpenState } from '../domain/hours';
 import {
-  corridorCandidates, DETOUR_LIMITS, detourMinutes, directionsWithStop, MAX_DETOUR_MIN, nearestOnLine, routeBoxes, sortStops,
+  corridorCandidates, DETOUR_LIMITS, detourMinutes, directionsWithStop, MAX_DETOUR_MIN, nearestOnLine, routeBoxes, sortStops, STOP_MINUTES, trafficFactor,
   type DetourLimit, type DetourSort,
 } from '../domain/detour';
 import type { Bbox } from '../domain/area';
@@ -22,6 +23,10 @@ export interface Stop extends LatLng {
   kind: 'visited' | 'wish' | 'new';
   minutes: number;
   alongKm: number;
+  /** Minutes from the start until he'd get there, to check its hours then. */
+  arriveMin: number;
+  /** OpenStreetMap opening_hours, when known. */
+  hours?: string;
   /** Found with "Search this area": shown whatever the minute limit, since he asked for that spot. */
   fromArea?: boolean;
   shop?: Shop;
@@ -39,6 +44,17 @@ function matchShop(q: string, shops: Shop[]): FoundPoint | null {
   return s ? { name: s.name, lat: s.lat!, lng: s.lng! } : null;
 }
 
+/** His own shop's hours, from the OpenStreetMap listing at its spot (same name, or right on its pin). */
+function hoursFor(shop: Shop, found: OtherShop[]): string | undefined {
+  if (shop.lat == null || shop.lng == null) return undefined;
+  const at = { lat: shop.lat, lng: shop.lng };
+  const key = normalizeName(shop.name);
+  return found.find((o) => o.hours && distanceKm(at, o) < 0.2 && (sameName(key, normalizeName(o.name)) || distanceKm(at, o) < 0.03))?.hours;
+}
+
+/** Driving minutes from the start to each stop, in typical traffic: when he'd get there. */
+const arrival = (fromStart: (number | null)[], factor: number) => fromStart.map((s) => (s == null ? null : Math.round((s * factor) / 60)));
+
 /** One entry per place: OpenStreetMap and Google can both list the same shop in two neighboring boxes. */
 function dedupe<T extends { id: string }>(xs: T[]): T[] {
   const seen = new Set<string>();
@@ -51,14 +67,16 @@ function lineBox(line: LatLng[], pad: number): Bbox {
 }
 
 /** Timed candidates as list entries, dropping any with no road or more than `max` extra minutes. */
-function toStops(cands: (LatLng & { id: string; alongKm: number; shop?: Shop; name?: string })[], mins: (number | null)[], max: number): Stop[] {
+function toStops(cands: (LatLng & { id: string; alongKm: number; shop?: Shop; name?: string; hours?: string })[], mins: (number | null)[], max: number,
+  arrive: (number | null)[], found: OtherShop[]): Stop[] {
   const stops: Stop[] = [];
   cands.forEach((c, i) => {
     const m = mins[i];
     if (m == null || m > max) return;
     const shop = c.shop;
     stops.push({
-      id: c.id, lat: c.lat, lng: c.lng, minutes: m, alongKm: c.alongKm,
+      id: c.id, lat: c.lat, lng: c.lng, minutes: m, alongKm: c.alongKm, arriveMin: arrive[i] ?? 0,
+      hours: shop ? hoursFor(shop, found) : c.hours,
       name: shop ? shop.name : c.name ?? '',
       kind: shop ? (shop.status === 'wishlist' ? 'wish' : 'visited') : 'new',
       ...(shop ? { shop } : { place: c as unknown as NewPlace }),
@@ -130,8 +148,9 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
         const cands = [...mine, ...news].filter((c) => distanceKm(c, a) > 0.15 && distanceKm(c, to) > 0.15);
         const times = await fetchStopTimes(a, to, cands);
         if (!live) return;
-        const mins = detourMinutes(r.duration, times.fromStart, times.toEnd);
-        setAll(toStops(cands, mins, MAX_DETOUR_MIN));
+        const factor = trafficFactor(new Date());
+        const mins = detourMinutes(r.duration, times.fromStart, times.toEnd, factor, STOP_MINUTES);
+        setAll(toStops(cands, mins, MAX_DETOUR_MIN, arrival(times.fromStart, factor), found.places));
         setState('done');
       } catch (e) {
         if (!live) return;
@@ -157,7 +176,9 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
         .sort((x, y) => x.offKm - y.offKm)
         .slice(0, 80);
       const times = await fetchStopTimes(a, to, locals);
-      const added = toStops(locals, detourMinutes(r.duration, times.fromStart, times.toEnd), Infinity).map((x) => ({ ...x, fromArea: true }));
+      const factor = trafficFactor(new Date());
+      const added = toStops(locals, detourMinutes(r.duration, times.fromStart, times.toEnd, factor, STOP_MINUTES), Infinity,
+        arrival(times.fromStart, factor), found.places).map((x) => ({ ...x, fromArea: true }));
       setAll((prev) => [...prev, ...added]);
       setArea({ state: 'done', found: added.length });
     } catch (e) {
@@ -182,7 +203,13 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
     setFrom(to);
     setTo(a);
   };
-  const stops = useMemo(() => sortStops(all.filter((s) => s.minutes <= limit || s.fromArea), sort), [all, limit, sort]);
+  // Open or closed when he'd get there; closed ones go after the open ones (and unknowns) in either order.
+  const stops = useMemo(() => {
+    const now = Date.now();
+    const shown = sortStops(all.filter((s) => s.minutes <= limit || s.fromArea), sort)
+      .map((s) => ({ ...s, openState: openAt(s.hours, new Date(now + s.arriveMin * 60000)) }));
+    return [...shown.filter((s) => s.openState?.open !== false), ...shown.filter((s) => s.openState?.open === false)];
+  }, [all, limit, sort]);
   return {
     from, to, start, limit, setLimit, sort, setSort, state, error, route, stops, newsFailed, area, searchArea, place, swap,
     clearTo: () => setTo(null), retry: () => setTries((n) => n + 1),
@@ -190,6 +217,23 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
 }
 
 export type Detour = ReturnType<typeof useDetour>;
+
+/** "Closed when you'd get there" / "Closes 20 min after you'd get there", or nothing when open a while or unknown. */
+function OpenTag({ o }: { o: OpenState | null }) {
+  if (!o) return null;
+  if (!o.open) {
+    const opens = o.minutes != null && o.minutes < 180 ? ` · opens in ${o.minutes < 60 ? `${o.minutes} min` : `${Math.round(o.minutes / 6) / 10} h`}` : '';
+    return <span class="detour-open detour-closed" data-testid="detour-closed">Closed when you'd get there{opens}</span>;
+  }
+  if (o.minutes != null && o.minutes <= 45) return <span class="detour-open detour-closing">Closes {o.minutes} min after you'd arrive</span>;
+  return null;
+}
+
+/** "47–68 min", or "47 min – 1 h 8 min" once the top end passes an hour. */
+const fmtRange = (lo: number, hi: number) => {
+  const a = Math.round(lo / 60), b = Math.round(hi / 60);
+  return b < 60 ? `${a}–${b} min` : `${fmtMin(lo)} – ${fmtMin(hi)}`;
+};
 
 const fmtMin = (s: number) => {
   const m = Math.round(s / 60);
@@ -220,7 +264,8 @@ export function DetourForm({ d, me, locating, onLocate }: { d: Detour; me: LatLn
     setMsg(problems.filter(Boolean).join(' '));
     setBusy(false);
   };
-  const total = d.route ? `${fmtMin(d.route.duration)} · ${Math.round(d.route.distance / 1609.344)} mi` : '';
+  // No traffic to typical traffic, e.g. "47–68 min".
+  const total = d.route ? `${fmtRange(d.route.duration, d.route.duration * trafficFactor(new Date()))} · ${Math.round(d.route.distance / 1609.344)} mi` : '';
   return (
     <form class="detour-form" onSubmit={submit} data-testid="detour-form">
       <label class="detour-row">
@@ -317,7 +362,7 @@ export function DetourList({ d, views, selectedShop, focusPlace, onShop, onPlace
             const score = s.kind === 'visited' && s.shop ? best.get(s.shop.shop_id) ?? null : null;
             const where = s.shop ? [s.shop.geography, s.shop.chain === 'chain' ? 'chain' : ''].filter(Boolean).join(' · ') : s.place?.kind ?? '';
             return (
-              <li key={s.id} class={`detour-stop${on ? ' detour-stop-on' : ''}`} data-testid="detour-stop">
+              <li key={s.id} class={`detour-stop${on ? ' detour-stop-on' : ''}${s.openState?.open === false ? ' detour-stop-closed' : ''}`} data-testid="detour-stop">
                 {d.sort === 'route' && <span class={`detour-dot detour-dot-${s.kind}`} aria-hidden="true" />}
                 <button type="button" class="detour-pick" onClick={() => (s.shop ? onShop(s.shop.shop_id) : onPlace(s.id))}>
                   {d.sort === 'detour'
@@ -329,6 +374,7 @@ export function DetourList({ d, views, selectedShop, focusPlace, onShop, onPlace
                       <span class={`detour-tag detour-tag-${s.kind}`}>{s.kind === 'visited' ? 'Visited' : s.kind === 'wish' ? 'Want to try' : '✦ New'}</span>
                       {where}
                     </span>
+                    <OpenTag o={s.openState} />
                   </span>
                 </button>
                 {d.sort === 'route' && <span class="detour-badge">+{s.minutes} min</span>}
@@ -340,7 +386,7 @@ export function DetourList({ d, views, selectedShop, focusPlace, onShop, onPlace
           {d.sort === 'route' && <li class="detour-end"><span class="detour-key detour-key-b" aria-hidden="true" />End · {end.name}</li>}
         </ol>
       )}
-      <p class="muted small detour-credit">Driving times from <a href="https://project-osrm.org/" target="_blank" rel="noopener noreferrer">OSRM</a> and OpenStreetMap, without traffic.</p>
+      <p class="muted small detour-credit">Driving times from <a href="https://project-osrm.org/" target="_blank" rel="noopener noreferrer">OSRM</a> and OpenStreetMap, scaled for typical traffic (not live) and with {STOP_MINUTES} min added per stop for pulling off and getting back on.</p>
     </section>
   );
 }

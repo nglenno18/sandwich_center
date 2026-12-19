@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { corridorCandidates, detourMinutes, directionsWithStop, lineKm, nearestOnLine, routeBoxes, sortStops, thinLine } from './detour';
+import { corridorCandidates, detourMinutes, directionsWithStop, lineKm, nearestOnLine, routeBoxes, sortStops, thinLine, trafficFactor } from './detour';
 
 // A straight drive north along a longitude, about 11 km.
 const line = [{ lat: 41.8, lng: -87.65 }, { lat: 41.85, lng: -87.65 }, { lat: 41.9, lng: -87.65 }];
@@ -28,6 +28,13 @@ it('corridorCandidates keeps shops near the route, nearest first, up to a cap', 
 
 it('detourMinutes is the extra time over the direct drive, never negative', () => {
   expect(detourMinutes(1200, [300, 600, null, 1000], [1080, 900, 100, 100])).toEqual([3, 5, null, 0]);
+  // In traffic, with the stop itself: 1 extra router minute becomes 1.45 + 4 ≈ 5.
+  expect(detourMinutes(1200, [600], [660], 1.45, 4)).toEqual([5]);
+});
+
+it('trafficFactor is heavier in weekday rush hours', () => {
+  expect(trafficFactor(new Date(2026, 11, 21, 17, 30))).toBeGreaterThan(trafficFactor(new Date(2026, 11, 19, 14, 0))); // Mon 5:30 PM vs Sat 2 PM
+  expect(trafficFactor(new Date(2026, 11, 19, 14, 0)) * 48).toBeGreaterThan(65); // his 48 min Saturday drive took 69
 });
 
 it('thinLine keeps both ends and at most max points', () => {
