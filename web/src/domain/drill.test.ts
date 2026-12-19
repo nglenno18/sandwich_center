@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { drillTitle, drillViews } from './drill';
 import { fixture } from './fixtures';
 import { buildViews } from './logic';
-import { computeStats } from './stats';
+import { computeStats, viewsInPeriod, visitsPerMonth } from './stats';
 
 const views = buildViews(fixture);
 const ids = (kind: Parameters<typeof drillViews>[1]['kind'], value = '') =>
@@ -30,7 +30,30 @@ describe('drillViews', () => {
     expect(ids('all')).toContain('home-blt');
     expect(ids('shops')).not.toContain('home-blt');
   });
+  it('a period-scoped tile or bar opens only that period\'s sandwiches', () => {
+    const today = new Date(2024, 11, 1);
+    const inPeriod = (kind: Parameters<typeof drillViews>[1]['kind'], value = '') =>
+      drillViews(views, { kind, value, period: '2024' }, today).map((v) => v.sandwich.sandwich_id).sort();
+    expect(inPeriod('all')).toEqual(['jp-club', 'pb-wreck']);
+    expect(inPeriod('all')).not.toContain('rs-italian');
+    const s = computeStats(viewsInPeriod(views, '2024', today));
+    expect(inPeriod('all').length).toBe(s.totals.sandwiches);
+    expect(drillViews(views, { kind: 'visits', value: '', period: '2024' }, today).flatMap((v) => v.visits).length).toBe(s.totals.visits);
+    for (const r of s.byBread) {
+      const scored = drillViews(views, { kind: 'bread', value: r.label, period: '2024' }, today).filter((v) => v.score != null);
+      expect(scored.length, `bread=${r.label}`).toBe(r.count);
+    }
+  });
+  it('a month bar opens the visits in that month', () => {
+    for (const m of visitsPerMonth(views, 'all', new Date(2024, 11, 1))) {
+      const got = drillViews(views, { kind: 'month', value: m.month }).flatMap((v) => v.visits);
+      expect(got.length, m.month).toBe(m.count);
+    }
+    expect(ids('month', '2024-02')).toEqual(['pb-wreck']);
+  });
   it('titles read naturally', () => {
+    expect(drillTitle({ kind: 'all', value: '', period: '2026' })).toBe('All sandwiches · 2026');
+    expect(drillTitle({ kind: 'month', value: '2024-03' })).toBe('Visits in March 2024');
     expect(drillTitle({ kind: 'bread', value: 'Baguette' })).toBe('On baguette');
     expect(drillTitle({ kind: 'year', value: 'Undated' })).toBe('Undated visits');
     expect(drillTitle({ kind: 'area', value: 'Logan Square' })).toBe('Logan Square');

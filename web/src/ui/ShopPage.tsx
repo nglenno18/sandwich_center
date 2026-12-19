@@ -9,8 +9,9 @@ import { shopSummary } from '../domain/edit';
 import { mapPins, sortViews } from '../domain/logic';
 import type { LatLng, PlacePhoto, Shop, SandwichView } from '../domain/types';
 import { CardList } from './CardList';
-import { awayFrom, directionsTo, directionsUrl, photoUrl, scoreColor } from './format';
+import { formatDate, awayFrom, directionsTo, directionsUrl, photoUrl, scoreColor } from './format';
 import { MapView } from './MapView';
+import { ScoreBadge } from './ScoreBadge';
 import { href } from './route';
 import { ShopFields } from './ShopFields';
 
@@ -75,8 +76,36 @@ function usePlacePhotos(shop: Shop): PlacePhoto[] | null {
 /** Your own sandwich photos from this shop, newest first, each with the sandwich it shows. */
 function shopPhotos(views: SandwichView[]) {
   return views
-    .flatMap((v) => v.visits.filter((x) => x.photo_id).map((x) => ({ photo: x.photo_id, date: x.date ?? '', order: x.source_order ?? 0, v })))
+    .flatMap((v) => {
+      const byOld = [...v.visits].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || (a.source_order ?? 0) - (b.source_order ?? 0));
+      return v.visits.filter((x) => x.photo_id).map((x) => ({ photo: x.photo_id, date: x.date ?? '', order: x.source_order ?? 0, v, x, nth: byOld.indexOf(x) + 1, of: v.visits.length }));
+    })
     .sort((a, b) => b.date.localeCompare(a.date) || b.order - a.order);
+}
+
+type MyPhoto = ReturnType<typeof shopPhotos>[number];
+const ORD = ['', '1st', '2nd', '3rd'];
+const ordinal = (n: number) => ORD[n] ?? `${n}th`;
+/** A photo opens its sandwich at the visit it was taken on. */
+const visitHref = (p: MyPhoto) => href({ name: 'sandwich', id: p.v.sandwich.sandwich_id, visit: p.x.visit_id });
+/** The date the photo was taken, stamped on its corner like a film print. */
+const Stamp = ({ p }: { p: MyPhoto }) => <span class="photo-stamp" data-testid="photo-stamp">{p.date ? formatDate(p.date) : 'Undated'}</span>;
+
+/** Your sandwich photos under Google's storefront ones: each stamped with its visit's date and score, and "2nd visit" on a repeat. */
+function MyPhotos({ mine }: { mine: MyPhoto[] }) {
+  return (
+    <div class="my-photos" data-testid="my-photos" aria-label="Your sandwich photos">
+      {mine.map((p) => (
+        <a key={p.photo} href={visitHref(p)} class="my-photo">
+          <img src={photoUrl(p.photo, 300)} alt={p.v.sandwich.name} loading="lazy" />
+          <Stamp p={p} />
+          {p.of > 1 && <span class="photo-nth" data-testid="photo-nth">{ordinal(p.nth)} visit</span>}
+          <ScoreBadge score={p.x.overall} draft={p.x.score_status === 'draft'} />
+          <span class="my-photo-name">{p.v.sandwich.name}</span>
+        </a>
+      ))}
+    </div>
+  );
 }
 
 function Action({ href: to, icon, label, external, onClick, testid }: { href?: string; icon: string; label: string; external?: boolean; onClick?: () => void; testid?: string }) {
@@ -137,22 +166,14 @@ export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode, me, r
               <span key={p.by}>{i > 0 && ', '}{p.by_uri ? <a href={p.by_uri} target="_blank" rel="noopener noreferrer">{p.by}</a> : p.by}</span>
             ))}
           </p>
-          {mine.length > 0 && (
-            <div class="my-photos" data-testid="my-photos" aria-label="Your sandwich photos">
-              {mine.map((p) => (
-                <a key={p.photo} href={href({ name: 'sandwich', id: p.v.sandwich.sandwich_id })} class="my-photo">
-                  <img src={photoUrl(p.photo, 300)} alt={p.v.sandwich.name} loading="lazy" />
-                  <span>{p.v.sandwich.name}</span>
-                </a>
-              ))}
-            </div>
-          )}
+          {mine.length > 0 && <MyPhotos mine={mine} />}
         </>
       ) : photos.length > 0 && (
         <div class={`shop-photos shop-photos-${Math.min(photos.length, 3)}`} data-testid="shop-photos">
           {photos.slice(0, 3).map((p, i) => (
-            <a key={p.photo} href={href({ name: 'sandwich', id: p.v.sandwich.sandwich_id })} class={i === 0 ? 'shop-photo-main' : 'shop-photo'}>
+            <a key={p.photo} href={visitHref(p)} class={i === 0 ? 'shop-photo-main' : 'shop-photo'}>
               <img src={photoUrl(p.photo, i === 0 ? 900 : 400)} alt={p.v.sandwich.name} />
+              <Stamp p={p} />
               {i === 0 && <span class="shop-photo-caption">{p.v.sandwich.name}</span>}
               {i === 2 && photos.length > 3 && <span class="shop-photo-more">+{photos.length - 3}</span>}
             </a>
