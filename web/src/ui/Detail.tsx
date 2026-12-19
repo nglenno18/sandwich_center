@@ -63,7 +63,7 @@ function VisitItem({ group, n, canEdit, onHadAgain }: {
   const notes = toLines(x.notes);
   const hasSubs = x.bread_score != null || x.fillings_score != null || x.value_score != null;
   return (
-    <li class="visit" data-testid="visit">
+    <li class="visit" id={`visit-${x.visit_id}`} data-testid="visit">
       <div class="visit-head">
         <div class="visit-when">
           <strong>{n}{formatDate(x.date)}</strong>

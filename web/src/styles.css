@@ -742,3 +742,20 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .saving-cancel { margin-left: auto; flex: none; border: 1px solid rgba(255, 255, 255, 0.5); background: transparent; color: #fff; border-radius: 999px;
   padding: 0.4rem 0.9rem; font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
 .saving-cancel:hover, .saving-cancel:focus-visible { background: rgba(255, 255, 255, 0.15); }
+
+/* Which visit each of your shop photos is from */
+.my-photo { position: relative; }
+.my-photo .my-photo-when { color: var(--muted, #6b6b6b); font-size: 0.7rem; margin-top: 0; }
+.shop-photo-caption em { font-style: normal; opacity: 0.85; }
+.shop-photo .shop-photo-caption { font-size: 0.7rem; left: 0.35rem; bottom: 0.35rem; }
+.photo-stamp, .my-photo .photo-stamp { display: inline-block; margin: 0; position: absolute; top: 6px; left: 6px; background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 0.68rem; font-weight: 600; padding: 0.1rem 0.4rem; border-radius: 6px; white-space: nowrap; }
+.shop-photos .photo-stamp { top: 0.5rem; left: 0.5rem; font-size: 0.75rem; }
+.my-photo .score { display: inline-grid; margin: 0; position: absolute; top: 74px; right: 6px; transform: scale(0.85); transform-origin: bottom right; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.my-photos-b .my-photo .photo-nth { display: inline-block; position: absolute; top: 88px; left: 6px; margin: 0; background: #fff; color: #1a1a1a; font-size: 0.65rem; font-weight: 600; padding: 0.05rem 0.35rem; border-radius: 6px; }
+.my-photos-days { gap: 1rem; }
+.photo-day { flex: none; scroll-snap-align: start; }
+.photo-day + .photo-day { border-left: 1px solid rgba(0,0,0,.12); padding-left: 1rem; }
+.photo-day-head { font-size: 0.75rem; margin-bottom: 0.3rem; white-space: nowrap; }
+.photo-day-head span { color: var(--muted, #6b6b6b); }
+.photo-day-row { display: flex; gap: 0.5rem; }
+.visit:target { outline: 3px solid #f2c14e; outline-offset: 2px; border-radius: 10px; }
