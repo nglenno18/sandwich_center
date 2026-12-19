@@ -817,3 +817,23 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
   background-image: linear-gradient(90deg, rgba(201, 58, 28, 0.16) 50%, transparent 50%), linear-gradient(rgba(201, 58, 28, 0.16) 50%, transparent 50%);
   background-size: 22px 22px; }
 .home-header-gingham .home-title { display: inline-block; background: #fff; padding: 0.1rem 0.5rem; border-radius: 8px; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08); }
+
+/* Sandwich paper looks. A faint fiber grain from an SVG noise filter, laid over a paper color. */
+.home-header { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.25 0 0 0 0 0.15 0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+/* Kraft butcher paper: brown, grainy, title in dark brown ink with a red "Log". */
+.home-header-kraft { --hh-ink: #3b2614; --hh-accent: #a8321a; --hh-chip-bg: rgba(255, 248, 235, 0.55); --hh-chip-ink: #4a2f17; --hh-chip-line: rgba(59, 38, 20, 0.3);
+  background: var(--grain), linear-gradient(180deg, #d2ae82, #c49a6c); }
+/* Wax deli paper: off-white, slightly translucent sheen, with a soft diagonal fold. */
+.home-header-wax { --hh-ink: #2d2a24; --hh-accent: #c93a1c; --hh-chip-bg: rgba(255, 255, 255, 0.7); --hh-chip-ink: #5a4a2a; --hh-chip-line: rgba(0, 0, 0, 0.12);
+  background: linear-gradient(115deg, transparent 58%, rgba(0, 0, 0, 0.05) 58.4%, rgba(255, 255, 255, 0.6) 59%, transparent 64%), var(--grain),
+    linear-gradient(180deg, #fbf8f0, #f1ece0); }
+/* Classic deli paper: white with thin red pinstripes, like the sheets sandwiches come wrapped in. */
+.home-header-deli { --hh-ink: #1f1a16; --hh-accent: #c93a1c; --hh-chip-bg: #fff; --hh-chip-ink: #8a2a14; --hh-chip-line: #e9b3a6;
+  background: repeating-linear-gradient(90deg, transparent 0 18px, rgba(201, 58, 28, 0.22) 18px 20px, transparent 20px 24px, rgba(201, 58, 28, 0.22) 24px 25px, transparent 25px 46px), #fffdf8; }
+.home-header-deli .home-title { display: inline-block; background: #fffdf8; padding: 0 0.4rem; margin-left: -0.4rem; }
+/* Wrapped sandwich: kraft paper with the name on a round red sticker, like a deli's label sealing the wrap. */
+.home-header-wrap { --hh-ink: #fff; --hh-accent: #ffd66b; --hh-chip-bg: rgba(255, 248, 235, 0.6); --hh-chip-ink: #4a2f17; --hh-chip-line: rgba(59, 38, 20, 0.3);
+  background: var(--grain), linear-gradient(180deg, #d9b98f, #cba679); }
+.home-header-wrap .home-title { background: #b8321a; padding: 0.25rem 0.9rem 0.3rem; border-radius: 999px; transform: rotate(-2deg);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15), inset 0 0 0 2px rgba(255, 255, 255, 0.35); font-size: 1.25rem; }
+@media (min-width: 900px) { .home-header-wrap .home-title { font-size: 1.45rem; } }
