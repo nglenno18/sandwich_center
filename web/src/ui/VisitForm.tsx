@@ -134,7 +134,7 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
       <h2 class="form-card-title">{known ? 'Sandwich details' : 'Sandwich'}</h2>
       {known && <p class="form-card-hint">Changes here apply to every visit of this sandwich.</p>}
       {!editing && shopSandwiches.length > 0 && (
-        <label class="field"><span>Had it before?</span>
+        <label class="field"><span>Already listed here?</span>
           <select value={sandwichId} onChange={(e) => pickSandwich((e.target as HTMLSelectElement).value)} aria-label="Sandwich">
             <option value="">New sandwich</option>
             {shopSandwiches.map((s) => <option key={s.sandwich_id} value={s.sandwich_id}>{s.name}</option>)}
@@ -144,7 +144,7 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
         <input required value={sandwich.name ?? ''} onInput={(e) => typeName((e.target as HTMLInputElement).value)} aria-label="Sandwich name" /></label>
       {autoMatched && (
         <p class="note match-note" data-testid="name-match">
-          You've had this here before, so its menu description and tags are filled in.{' '}
+          This sandwich is already listed at this shop, so its menu description and tags are filled in.{' '}
           <button type="button" class="link" onClick={unlinkMatch}>It's a different sandwich</button>
         </p>
       )}
