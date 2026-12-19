@@ -147,8 +147,7 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
           <label class="field"><span>Date</span>
             <input type="date" value={visit.date ?? ''} required={!editing} aria-label="Date" onInput={(e) => setV('date')((e.target as HTMLInputElement).value || null)} /></label>
           <label class="field"><span>Price ($)</span>
-            <input type="number" inputMode="decimal" min="0" step="0.01" value={visit.price ?? ''} aria-label="Price"
-              onInput={(e) => { const v = (e.target as HTMLInputElement).value; setV('price')(v === '' ? null : Number(v)); }} /></label>
+            <PriceInput value={visit.price ?? null} onChange={setV('price')} /></label>
         </div>
         <label class="field"><span>Changes you asked for</span>
           <textarea rows={2} value={visit.mods ?? ''} onInput={(e) => setV('mods')((e.target as HTMLTextAreaElement).value)} /></label>
@@ -164,5 +163,30 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
         <button type="submit" class="button" disabled={!!saving}>{saving || (editing ? 'Save changes' : 'Save sandwich')}</button>
       </div>
     </form>
+  );
+}
+
+/** Parses typed price text ("13", "13.", "13.5", "$13,50") into dollars, or null when blank or unreadable. */
+export function parsePrice(text: string): number | null {
+  const t = text.replace(/[$\s]/g, '').replace(',', '.');
+  if (t === '' || t === '.') return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/**
+ * A text field with the decimal keypad, holding exactly what was typed. A number input
+ * re-rendered from the parsed value drops a trailing "." on Android, so "13." became "13".
+ */
+function PriceInput({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+  const [text, setText] = useState(value == null ? '' : String(value));
+  return (
+    <input type="text" inputMode="decimal" autoComplete="off" value={text} aria-label="Price" placeholder="0.00"
+      onInput={(e) => {
+        const raw = (e.target as HTMLInputElement).value.replace(/[^0-9.,$]/g, '');
+        setText(raw);
+        onChange(parsePrice(raw));
+      }}
+      onBlur={() => { const n = parsePrice(text); setText(n == null ? '' : String(n)); }} />
   );
 }
