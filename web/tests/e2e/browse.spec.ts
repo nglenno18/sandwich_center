@@ -771,10 +771,17 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
   await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
   const osrm: string[] = [];
   await mockOsrm(page, osrm);
+  // Hold the shop search so the loading box can be seen.
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  await page.route(/\/api\/interpreter$/, async (route) => { await gate; await route.fallback(); });
   await page.getByTestId('mode-detour').click();
   await expect(page.getByTestId('detour-list')).toContainText("Type where you're headed");
   await page.getByTestId('detour-to').fill('Wish Deli'); // one of his shops: no map search needed
   await page.getByTestId('detour-go').click();
+  await expect(page.getByTestId('detour-busy')).toContainText('Finding shops along the way');
+  release();
+  await expect(page.getByTestId('detour-busy')).toHaveCount(0);
   // 15 router minutes with no traffic, up to typical traffic (more at rush hour).
   await expect(page.getByTestId('detour-total')).toHaveText(/^15–2[2-6] min · 6 mi$/);
   await page.getByTestId('detour-form').getByRole('button', { name: '20 min' }).click();

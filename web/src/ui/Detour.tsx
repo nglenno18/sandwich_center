@@ -303,7 +303,20 @@ export function DetourMapStatus({ d }: { d: Detour }) {
   else if (d.state === 'done' && d.newsFailed) body = <>⚠ New spots didn't load{d.newsFailed.failed < d.newsFailed.of ? ' for part of the route' : ''}. <button type="button" class="link" onClick={d.retry}>Retry</button></>;
   else if (d.area?.state === 'loading') body = <><span class="spinner" aria-hidden="true" />Searching this area…</>;
   else return null;
-  return <div class={`map-status${d.state === 'error' || (d.state === 'done' && d.newsFailed) ? ' map-status-warn' : ''}`} role="status" aria-live="polite" data-testid="detour-map-status">{body}</div>;
+  // The big box in the middle of the map, like New mode's, while the route or its shops are loading.
+  const busy = d.state === 'routing' ? 'Finding the route…' : d.state === 'timing' ? 'Finding shops along the way…'
+    : d.area?.state === 'loading' ? 'Searching this area…' : '';
+  return (
+    <>
+      {busy && (
+        <div class="map-busy" data-testid="detour-busy" aria-hidden="true">
+          <span class="spinner spinner-lg" />
+          <span>{busy}</span>
+        </div>
+      )}
+      <div class={`map-status${d.state === 'error' || (d.state === 'done' && d.newsFailed) ? ' map-status-warn' : ''}`} role="status" aria-live="polite" data-testid="detour-map-status">{body}</div>
+    </>
+  );
 }
 
 /** The shops along the way, with the extra minutes each one adds. */
