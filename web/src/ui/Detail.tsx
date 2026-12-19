@@ -10,7 +10,7 @@ import type { LatLng, SandwichView } from '../domain/types';
 import { SignInToEdit } from './SignIn';
 import { readNavContext, stepsFor } from '../data/navContext';
 import type { Visit } from '../domain/types';
-import { awayFrom, formatDate, photoUrl, scoreColor } from './format';
+import { awayFrom, formatDate, photoUrl } from './format';
 import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
 import { toLines } from './fields';
@@ -19,7 +19,7 @@ import type { Shop } from '../domain/types';
 function SubScore({ label, value }: { label: string; value: number | null }) {
   if (value == null) return null;
   return (
-    <div class={`subscore subscore-${label.toLowerCase()}`}>
+    <div class="subscore">
       <span>{label}</span>
       <span class="bar" aria-hidden="true"><span style={{ width: `${(value / 5) * 100}%` }} /></span>
       <span>{value}/5</span>
@@ -63,7 +63,7 @@ function VisitItem({ group, n, canEdit, onHadAgain }: {
   const notes = toLines(x.notes);
   const hasSubs = x.bread_score != null || x.fillings_score != null || x.value_score != null;
   return (
-    <li class="visit" data-testid="visit" style={{ '--visit-tone': x.overall != null ? scoreColor(x.overall) : 'var(--line)' }}>
+    <li class="visit" data-testid="visit">
       <div class="visit-head">
         <div class="visit-when">
           <strong>{n}{formatDate(x.date)}</strong>
@@ -209,7 +209,7 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
           {(tags.length > 0 || (s.custom && !s.homemade)) && (
             <div class="tags detail-tags" data-testid="sandwich-tags">
               {s.custom && !s.homemade && <span class="tag tag-custom" title="A build-your-own, not a menu item" data-testid="custom-tag">Built my own</span>}
-              {tags.map(([k, val]) => <span class={`tag tag-${k.toLowerCase()}`} key={k} title={k}>{val}</span>)}
+              {tags.map(([k, val]) => <span class="tag" key={k} title={k}>{val}</span>)}
             </div>
           )}
         </div>
