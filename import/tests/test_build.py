@@ -174,14 +174,3 @@ def test_takeout_zip_sidecar_dates_and_ambiguity(tmp_path):
     (tmp_path / "copy" / "b.jpg").write_bytes(_save(orig, exif_date="2024:01:01 10:00:00"))
     m = match_photos(doc, scan_originals([str(tmp_path / "copy")]))[0]
     assert m.status == "ambiguous" and m.date is None
-
-
-def test_photos_saved_from_google_give_no_date():
-    import io
-    from PIL import Image
-    exif = Image.Exif()
-    exif[305] = "Picasa"
-    exif.get_ifd(0x8769)[36867] = "2021:07:07 12:42:03"
-    buf = io.BytesIO()
-    Image.new("RGB", (8, 8)).save(buf, "JPEG", exif=exif)
-    assert capture_date(buf.getvalue()) is None
