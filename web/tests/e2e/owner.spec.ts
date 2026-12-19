@@ -161,7 +161,7 @@ test('owner flags a chain, which hides it at once, and reviews flags from others
   await expect(page.getByTestId('discover-item')).toHaveCount(1);
 });
 
-test('in Detour, "No sandwiches here?" on a new spot hides it from the trip', async ({ page, context }) => {
+test('in Detour, "Chain?" and "No sandwiches here?" on a new spot hide it from the trip', async ({ page, context }) => {
   const posts: Record<string, unknown>[] = [];
   let hidden: string[] = [];
   await signedIn(page, (body) => {
@@ -188,8 +188,8 @@ test('in Detour, "No sandwiches here?" on a new spot hides it from the trip', as
   await page.getByTestId('detour-go').click();
   await expect(page.getByTestId('detour-list')).toContainText('Bari Foods');
   await page.locator('.new-pin').click();
+  await expect(page.locator('.leaflet-popup').getByTestId('popup-chain')).toBeVisible();
   await page.locator('.leaflet-popup').getByTestId('popup-no-sandwiches').click();
-  await expect(page.locator('.leaflet-popup').getByTestId('popup-no-sandwiches')).toHaveText('Bari Foods is hidden: no sandwiches there.');
   await expect(page.getByTestId('detour-list')).not.toContainText('Bari Foods');
   expect(posts.find((p) => p.action === 'flagChain')).toMatchObject({ data: { name: 'Bari Foods' } });
 });

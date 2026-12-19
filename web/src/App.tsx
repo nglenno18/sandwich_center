@@ -491,7 +491,10 @@ export function App() {
               placeInfo={mode === 'detour' ? (id) => {
                 const st = stopById(detour, id);
                 const flag = chainProps.onFlagChain;
-                return st ? detourPopupInfo(detour, st, flag ? async () => chainNote(st.name, await flag(st.name), 'noSandwiches') : undefined) : null;
+                return st ? detourPopupInfo(detour, st, flag ? [
+                  { label: 'Chain?', testid: 'popup-chain', run: async () => chainNote(st.name, await flag(st.name), 'chain') },
+                  { label: 'No sandwiches here?', testid: 'popup-no-sandwiches', run: async () => chainNote(st.name, await flag(st.name), 'noSandwiches') },
+                ] : undefined) : null;
               } : undefined} />
             {areasPage
               ? <a class="areas-back" href={href({ name: 'stats' })} data-testid="areas-back"><span aria-hidden="true">←</span> Stats · Areas</a>
