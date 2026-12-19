@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { otherShopsInArea } from '../domain/area';
 import {
-  corridorCandidates, DETOUR_LIMITS, detourMinutes, directionsWithStop, MAX_DETOUR_MIN, nearestOnLine, routeBoxes, sortStops,
+  corridorCandidates, DETOUR_LIMITS, detourMinutes, directionsWithStop, MAX_DETOUR_MIN, nearestOnLine, routeBoxes, sortStops, STOP_MINUTES, trafficFactor,
   type DetourLimit, type DetourSort,
 } from '../domain/detour';
 import type { Bbox } from '../domain/area';
@@ -130,7 +130,7 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
         const cands = [...mine, ...news].filter((c) => distanceKm(c, a) > 0.15 && distanceKm(c, to) > 0.15);
         const times = await fetchStopTimes(a, to, cands);
         if (!live) return;
-        const mins = detourMinutes(r.duration, times.fromStart, times.toEnd);
+        const mins = detourMinutes(r.duration, times.fromStart, times.toEnd, trafficFactor(new Date()), STOP_MINUTES);
         setAll(toStops(cands, mins, MAX_DETOUR_MIN));
         setState('done');
       } catch (e) {
@@ -157,7 +157,7 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
         .sort((x, y) => x.offKm - y.offKm)
         .slice(0, 80);
       const times = await fetchStopTimes(a, to, locals);
-      const added = toStops(locals, detourMinutes(r.duration, times.fromStart, times.toEnd), Infinity).map((x) => ({ ...x, fromArea: true }));
+      const added = toStops(locals, detourMinutes(r.duration, times.fromStart, times.toEnd, trafficFactor(new Date()), STOP_MINUTES), Infinity).map((x) => ({ ...x, fromArea: true }));
       setAll((prev) => [...prev, ...added]);
       setArea({ state: 'done', found: added.length });
     } catch (e) {
@@ -220,7 +220,7 @@ export function DetourForm({ d, me, locating, onLocate }: { d: Detour; me: LatLn
     setMsg(problems.filter(Boolean).join(' '));
     setBusy(false);
   };
-  const total = d.route ? `${fmtMin(d.route.duration)} · ${Math.round(d.route.distance / 1609.344)} mi` : '';
+  const total = d.route ? `≈${fmtMin(d.route.duration * trafficFactor(new Date()))} · ${Math.round(d.route.distance / 1609.344)} mi` : '';
   return (
     <form class="detour-form" onSubmit={submit} data-testid="detour-form">
       <label class="detour-row">
@@ -340,7 +340,7 @@ export function DetourList({ d, views, selectedShop, focusPlace, onShop, onPlace
           {d.sort === 'route' && <li class="detour-end"><span class="detour-key detour-key-b" aria-hidden="true" />End · {end.name}</li>}
         </ol>
       )}
-      <p class="muted small detour-credit">Driving times from <a href="https://project-osrm.org/" target="_blank" rel="noopener noreferrer">OSRM</a> and OpenStreetMap, without traffic.</p>
+      <p class="muted small detour-credit">Driving times from <a href="https://project-osrm.org/" target="_blank" rel="noopener noreferrer">OSRM</a> and OpenStreetMap, scaled for typical traffic (not live) and with {STOP_MINUTES} min added per stop for pulling off and getting back on.</p>
     </section>
   );
 }
