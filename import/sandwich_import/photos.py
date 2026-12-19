@@ -11,6 +11,7 @@ MAX_SIDE = 1600
 EXIF_DATETIME_ORIGINAL = 36867
 EXIF_DATETIME = 306
 EXIF_IFD = 0x8769
+EXIF_SOFTWARE = 305
 
 
 def photo_name(data: bytes) -> str:
@@ -31,6 +32,9 @@ def capture_date(data: bytes) -> date | None:
     try:
         exif = Image.open(io.BytesIO(data)).getexif()
     except Exception:
+        return None
+    # Photos saved from Google Maps / Google search carry "Picasa" and the date someone else took them.
+    if str(exif.get(EXIF_SOFTWARE, "")).strip().lower() == "picasa":
         return None
     raw = exif.get_ifd(EXIF_IFD).get(EXIF_DATETIME_ORIGINAL) or exif.get(EXIF_DATETIME)
     if not raw:
