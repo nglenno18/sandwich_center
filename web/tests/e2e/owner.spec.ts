@@ -43,7 +43,7 @@ test('owner logs a new sandwich with a photo (R28)', async ({ page }) => {
   await expect(page.getByTestId('overall-8')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('bread-5').click();
   await page.getByLabel('Price').fill('13.5');
-  await page.getByLabel('Notes').fill('Crusty as ever');
+  await page.getByLabel('Add a note').fill('Crusty as ever');
   await page.getByLabel('Photo').setInputFiles({ name: 'p.png', mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
   await page.getByRole('button', { name: 'Save sandwich' }).click();

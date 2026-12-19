@@ -24,3 +24,21 @@ test('the price field keeps a typed decimal point', () => {
   fireEvent.input(price, { target: { value: '13.5' } });
   expect(price.value).toBe('13.5');
 });
+
+test('changes and notes are edited one line at a time and saved as lines', async () => {
+  const saveVisit = vi.fn().mockResolvedValue({ ok: true, shop_id: 'jp', sandwich_id: 'jp-club', visit_id: 'jp-club-2' });
+  const writer: Writer = { saveVisit, uploadPhoto: vi.fn(), geocode: vi.fn() };
+  const data = structuredClone(fixture);
+  Object.assign(data.visits.find((v) => v.visit_id === 'jp-club-2')!, { mods: 'No mayo\nAdd giardiniera', notes: 'Crusty' });
+  render(<VisitForm data={data} writer={writer} onSaved={() => {}} visitId="jp-club-2" />);
+  expect((screen.getByLabelText('Change 1') as HTMLInputElement).value).toBe('No mayo');
+  fireEvent.click(screen.getByLabelText('Remove change 1'));
+  const addNote = screen.getByLabelText('Add a note') as HTMLInputElement;
+  fireEvent.input(addNote, { target: { value: 'Toasty' } });
+  fireEvent.keyDown(addNote, { key: 'Enter' });
+  expect((screen.getByLabelText('Note 2') as HTMLInputElement).value).toBe('Toasty');
+  fireEvent.input(addNote, { target: { value: 'Typed but not added' } });
+  fireEvent.submit(screen.getByTestId('visit-form'));
+  await vi.waitFor(() => expect(saveVisit).toHaveBeenCalled());
+  expect(saveVisit.mock.calls[0][0].visit).toMatchObject({ mods: 'Add giardiniera', notes: 'Crusty\nToasty\nTyped but not added' });
+});

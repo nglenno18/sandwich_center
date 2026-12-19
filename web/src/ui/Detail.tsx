@@ -7,6 +7,7 @@ import { awayFrom, formatDate, photoUrl } from './format';
 import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
 import { ScoreTrend } from './ScoreTrend';
+import { toLines } from './fields';
 import type { Shop } from '../domain/types';
 
 function SubScore({ label, value }: { label: string; value: number | null }) {
@@ -37,21 +38,44 @@ function ShopOnPhoto({ shop, others }: { shop: Shop; others: SandwichView[] }) {
   );
 }
 
-/** One visit: date and score, sub-scores, price, changes and notes. */
+/** One visit: date, price and score, sub-scores, then the changes asked for (as chips) and notes. */
 function VisitItem({ x, n, canEdit }: { x: Visit; n: string; canEdit: boolean }) {
+  const mods = toLines(x.mods);
+  const notes = toLines(x.notes);
+  const hasSubs = x.bread_score != null || x.fillings_score != null || x.value_score != null;
   return (
     <li class="visit" data-testid="visit">
       <div class="visit-head">
-        <strong>{n}{formatDate(x.date)}</strong>
+        <div class="visit-when">
+          <strong>{n}{formatDate(x.date)}</strong>
+          {x.price != null && <span class="visit-price" data-testid="visit-price">Paid ${x.price.toFixed(2)}</span>}
+        </div>
         <ScoreBadge score={x.overall} draft={x.score_status === 'draft'} />
       </div>
-      <SubScore label="Bread" value={x.bread_score} />
-      <SubScore label="Fillings" value={x.fillings_score} />
-      <SubScore label="Value" value={x.value_score} />
-      {x.price != null && <p>Paid ${x.price.toFixed(2)}</p>}
-      {x.mods && <><h3>Changes</h3><ul>{x.mods.split('\n').map((m) => <li key={m}>{m}</li>)}</ul></>}
-      {x.notes && <><h3>Notes</h3><ul>{x.notes.split('\n').map((m) => <li key={m}>{m}</li>)}</ul></>}
-      {canEdit && <a class="link" href={href({ name: 'edit', visitId: x.visit_id })}>Edit visit</a>}
+      {hasSubs && (
+        <div class="visit-subs">
+          <SubScore label="Bread" value={x.bread_score} />
+          <SubScore label="Fillings" value={x.fillings_score} />
+          <SubScore label="Value" value={x.value_score} />
+        </div>
+      )}
+      {mods.length > 0 && (
+        <div class="visit-block" data-testid="visit-changes">
+          <h3 class="visit-label">Changes</h3>
+          <ul class="mod-chips">{mods.map((m, i) => <li class="mod-chip" key={i}><span aria-hidden="true">✎</span>{m}</li>)}</ul>
+        </div>
+      )}
+      {notes.length > 0 && (
+        <div class="visit-block" data-testid="visit-notes">
+          <h3 class="visit-label">Notes</h3>
+          <ul class="visit-notes">{notes.map((m, i) => <li key={i}>{m}</li>)}</ul>
+        </div>
+      )}
+      {canEdit && (
+        <div class="visit-foot">
+          <a class="pill-link" href={href({ name: 'edit', visitId: x.visit_id })}><span aria-hidden="true">✎</span> Edit visit</a>
+        </div>
+      )}
     </li>
   );
 }
