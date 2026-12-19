@@ -82,3 +82,13 @@ test('copying a visit saves a new visit for the same sandwich, with today\'s dat
   expect(sent.visit.photo_id).toBeUndefined();
   expect(sent.visit).toMatchObject({ date: '2025-03-02', overall: 8, bread_score: 5, price: 13.5, mods: 'No mayo', notes: 'Crusty' });
 });
+
+test('Edit visit lists every time the sandwich was had, marking the one being edited', () => {
+  const writer: Writer = { saveVisit: vi.fn(), uploadPhoto: vi.fn(), geocode: vi.fn() };
+  render(<VisitForm data={fixture} writer={writer} onSaved={() => {}} visitId="jp-club-1" />);
+  const rows = screen.getByTestId('visit-timeline').querySelectorAll('li');
+  expect(rows).toHaveLength(2);
+  expect(rows[1].className).toContain('timeline-current');
+  expect(rows[1].textContent).toContain('Editing now');
+  expect(rows[0].querySelector('a')?.getAttribute('href')).toBe('#/edit/jp-club-2');
+});

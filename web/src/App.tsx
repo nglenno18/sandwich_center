@@ -32,7 +32,7 @@ import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
 import { MapModes, type MapMode } from './ui/MapModes';
 import { Stats } from './ui/Stats';
-import { todayLocal, VisitForm, type Writer } from './ui/VisitForm';
+import { VisitForm, type Writer } from './ui/VisitForm';
 import { AddShop } from './ui/Wishlist';
 import { WishShopList } from './ui/ShopList';
 import { AreaContents, AreaPills } from './ui/AreaPanel';
@@ -176,9 +176,9 @@ export function App() {
     location.hash = href({ name: 'sandwich', id: r.sandwich_id });
   }, [reload]);
 
-  /** "+1 today" on a visit: a new visit dated today, repeating it exactly. */
-  const hadAgain = useCallback(async (v: Visit) => {
-    await write({ action: 'saveVisit', data: repeatPayload(v, todayLocal()) });
+  /** "+1" on a visit: a new visit on the picked date, repeating it exactly. */
+  const hadAgain = useCallback(async (v: Visit, date: string) => {
+    await write({ action: 'saveVisit', data: repeatPayload(v, date) });
     reload();
   }, [write, reload]);
 
