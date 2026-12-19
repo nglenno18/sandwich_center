@@ -123,23 +123,32 @@ interface Props {
   chainReview?: { load: () => Promise<ChainFlag[]>; review: (f: ChainFlag, approve: boolean) => Promise<void> };
 }
 
-/** What happened after a chain flag, for the note under the list. */
-export function chainNote(name: string, status: ChainFlag['status']): string {
-  if (status === 'approved') return `${name} is hidden as a chain.`;
+export type FlagKind = 'chain' | 'noSandwiches';
+
+/** What happened after a flag, for the note under the list. */
+export function chainNote(name: string, status: ChainFlag['status'], kind: FlagKind = 'chain'): string {
+  if (status === 'approved') return kind === 'chain' ? `${name} is hidden as a chain.` : `${name} is hidden: no sandwiches there.`;
   if (status === 'pending') return `${name} is hidden for you. The app's owner will review your flag.`;
-  return `The app's owner kept ${name} as a local shop.`;
+  return kind === 'chain' ? `The app's owner kept ${name} as a local shop.` : `The app's owner kept ${name} on the map.`;
 }
 
-/** "Chain?" on a new spot: hides it as a chain, or asks the owner to. */
-export function FlagChainButton({ name, onFlag, onNote }: { name: string; onFlag: (name: string) => Promise<ChainFlag['status']>; onNote: (note: string) => void }) {
+/**
+ * "Chain?" or "No sandwiches?" on a new spot: hides it, or asks the owner to. Both use the same hide list in the
+ * owner's Sheet (the Chains tab), which leaves out every place with that name.
+ */
+export function FlagChainButton({ name, onFlag, onNote, kind = 'chain' }: {
+  name: string; onFlag: (name: string) => Promise<ChainFlag['status']>; onNote: (note: string) => void; kind?: FlagKind;
+}) {
   const [busy, setBusy] = useState(false);
+  const label = kind === 'chain' ? 'Chain?' : 'No sandwiches?';
   return (
-    <button type="button" class="link small" disabled={busy} data-testid="flag-chain" title="Flag as a chain, so it's left out"
+    <button type="button" class="link small" disabled={busy} data-testid={kind === 'chain' ? 'flag-chain' : 'flag-no-sandwiches'}
+      title={kind === 'chain' ? "Flag as a chain, so it's left out" : "Flag as having no sandwiches, so it's left out"}
       onClick={async () => {
         setBusy(true);
-        try { onNote(chainNote(name, await onFlag(name))); } catch (e) { onNote(`Couldn't flag ${name}: ${(e as Error).message}`); setBusy(false); }
+        try { onNote(chainNote(name, await onFlag(name), kind)); } catch (e) { onNote(`Couldn't flag ${name}: ${(e as Error).message}`); setBusy(false); }
       }}>
-      {busy ? 'Flagging…' : 'Chain?'}
+      {busy ? 'Flagging…' : label}
     </button>
   );
 }
@@ -256,7 +265,8 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
           {o.source === 'google'
             ? <span class="muted small">Found on Google</span>
             : <a class="small" href={`https://www.openstreetmap.org/${o.id}`} target="_blank" rel="noopener noreferrer">Fix details on OpenStreetMap</a>}
-          {onFlagChain && <> · <FlagChainButton name={o.name} onFlag={onFlagChain} onNote={setChainMsg} /></>}
+          {onFlagChain && <> · <FlagChainButton name={o.name} onFlag={onFlagChain} onNote={setChainMsg} />
+            {' · '}<FlagChainButton kind="noSandwiches" name={o.name} onFlag={onFlagChain} onNote={setChainMsg} /></>}
         </div>
       </div>
     );

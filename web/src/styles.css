@@ -841,3 +841,4 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .leaflet-popup .detour-card-info { margin-top: 0.5rem; }
 .detour-stretch { background: var(--accent-soft); border-radius: 10px; padding: 0.5rem 0.7rem; margin: 0 0 0.6rem; }
 .detour-only-here { top: auto; bottom: 68px; }
+.popup-flag { display: block; margin-top: 0.35rem; color: var(--muted, #666); }

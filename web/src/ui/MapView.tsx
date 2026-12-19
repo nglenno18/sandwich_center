@@ -343,7 +343,12 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
 }
 
 /** Extra popup content for a new place: lines under its details, and an "Add stop" link for the bottom tabs. */
-export interface PlaceInfo { el: HTMLElement; addStop?: string }
+export interface PlaceInfo {
+  el: HTMLElement;
+  addStop?: string;
+  /** Flags the place as having no sandwiches; gives back the note to show. */
+  flagNoSandwiches?: () => Promise<string>;
+}
 
 /**
  * A new place's popup: its details, then tab buttons along its bottom edge, side by side: "Add stop" (in Detour)
@@ -353,6 +358,21 @@ function newPlacePopup(o: NewPlace, save?: (o: NewPlace) => Promise<void>, info:
   const box = document.createElement('div');
   box.innerHTML = otherPopup(o);
   if (info) box.append(info.el);
+  if (info?.flagNoSandwiches) {
+    const flag = info.flagNoSandwiches;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'link small popup-flag';
+    b.dataset.testid = 'popup-no-sandwiches';
+    b.textContent = 'No sandwiches here?';
+    b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      b.disabled = true;
+      b.textContent = 'Flagging…';
+      try { b.textContent = await flag(); } catch (ex) { b.disabled = false; b.textContent = `Couldn't flag: ${(ex as Error).message}`; }
+    });
+    box.append(b);
+  }
   const err = document.createElement('div');
   err.className = 'small popup-error';
   const tabs = document.createElement('div');

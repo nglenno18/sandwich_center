@@ -833,6 +833,40 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
   await expect(stops).toHaveCount(2);
 });
 
+test('Detour: moving along the drive keeps the trip and its stretch; Go plans it again from here', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
+  const osrm: string[] = [];
+  await mockOsrm(page, osrm);
+  await page.getByTestId('mode-detour').click();
+  await page.getByTestId('detour-to').fill('Wish Deli');
+  await page.getByTestId('detour-go').click();
+  await expect(page.getByTestId('detour-stop')).toHaveCount(2);
+  await page.waitForTimeout(800);
+  await page.locator('.leaflet-control-zoom-in').click();
+  await page.getByTestId('detour-only-here').click();
+  await expect(page.getByTestId('detour-stretch')).toBeVisible();
+  const asked = osrm.length;
+  // A few hundred meters down the road: no new route, and the stretch stays.
+  await context.setGeolocation({ latitude: 41.883, longitude: -87.634 });
+  await page.getByRole('button', { name: /locate|my location/i }).first().click().catch(() => {});
+  await page.waitForTimeout(1000);
+  expect(osrm).toHaveLength(asked);
+  await expect(page.getByTestId('detour-stretch')).toBeVisible();
+  // Go with nothing changed plans it again.
+  await page.getByTestId('detour-go').click();
+  await expect.poll(() => osrm.length).toBeGreaterThan(asked);
+  // A phone browser reloading the page (after a visit to a shop's website) comes back to the same trip and stretch,
+  // and a new stretch can be picked.
+  await page.reload();
+  await expect(page.getByTestId('mode-detour')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('detour-stretch')).toBeVisible();
+  await expect(page.locator('path.detour-route')).toHaveCount(1);
+  await page.waitForTimeout(800);
+  await page.locator('.leaflet-control-zoom-out').click();
+  await expect(page.getByTestId('detour-only-here')).toBeVisible();
+});
+
 test('Detour: a failed new-spot search says so plainly, and Retry brings them in', async ({ page, context }) => {
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
