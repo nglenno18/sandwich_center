@@ -54,6 +54,15 @@ test('every visit is listed, newest first, even when they differ', () => {
   expect(rows[3].querySelector('a')?.getAttribute('href')).toBe('#/edit/pb-1');
 });
 
+test('no "every time" list when each visit already has its own card', () => {
+  const data = structuredClone(fixture);
+  data.visits.push({ ...data.visits.find((x) => x.visit_id === 'jp-club-2')!, visit_id: 'jp-club-3', date: '2024-06-01', overall: 9, notes: 'Better bacon' });
+  const views = buildViews(data);
+  render(<Detail v={views.find((x) => x.sandwich.sandwich_id === 'jp-club')!} all={views} canEdit />);
+  expect(screen.getAllByTestId('visit')).toHaveLength(3);
+  expect(screen.queryByTestId('visit-timeline')).toBeNull();
+});
+
 test('a build-your-own shows a "Built my own" tag', () => {
   const data = structuredClone(fixture);
   data.sandwiches.find((s) => s.sandwich_id === 'rs-turkey')!.custom = true;
