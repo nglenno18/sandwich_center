@@ -828,3 +828,8 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .detour-closed { color: #a3261a; }
 .detour-closing { color: #8a5a00; }
 .detour-stop-closed .detour-name b, .detour-stop-closed .detour-plus { opacity: 0.55; }
+
+/* Detour: the minutes a shop adds, on its card or popup, with Add stop. */
+.detour-card-info { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; margin: 0.4rem 0 0.2rem; font-size: 0.9rem; }
+.detour-card-info .detour-add { margin-left: auto; }
+.leaflet-popup .detour-card-info { margin-top: 0.5rem; }

@@ -56,11 +56,13 @@ interface Props {
   onUserMove?: (b: Bbox) => void;
   /** Detour mode: the drive from start to end, drawn as a line with its two ends marked. */
   route?: { line: LatLng[]; from: LatLng; to: LatLng } | null;
+  /** Extra lines for a new place's popup (e.g. its detour), or null for none. */
+  placeInfo?: (id: string) => HTMLElement | null;
   /** His sandwiches: when given, labels of shops he hasn't scored show Claude's projected rating. */
   views?: SandwichView[];
 }
 
-export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove, goTo = null, route = null, views }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove, goTo = null, route = null, views, placeInfo }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -73,6 +75,10 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
   const placeRef = useRef(onPlace);
   placeRef.current = onPlace;
   const saveNewRef = useRef(onSaveNew);
+  const placeInfoRef = useRef(placeInfo);
+  placeInfoRef.current = placeInfo;
+  const routeRef = useRef(route);
+  routeRef.current = route;
   saveNewRef.current = onSaveNew;
   const canSaveNew = !!onSaveNew;
   const discoverRef = useRef(discover);
@@ -307,7 +313,9 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
         title: o.name, keyboard: true,
       })
         .bindTooltip(labelHtml(o.name, guess != null ? { score: guess, projected: true } : null), { permanent: true, direction: 'right', offset: [17, 0], className: 'pin-label pin-label-new' })
-        .bindPopup(() => newPlacePopup(o, canSaveNew ? (p) => saveNewRef.current!(p) : undefined))
+        .bindPopup(() => newPlacePopup(o, canSaveNew ? (p) => saveNewRef.current!(p) : undefined, placeInfoRef.current?.(o.id) ?? null),
+          // Detour's start/end card covers the top of the map: open the popup below it.
+          { autoPanPaddingTopLeft: L.point(10, routeRef.current ? 210 : 70) })
         .on('click', (e) => { L.DomEvent.stopPropagation(e); placeRef.current?.(o.id); })
         .addTo(g);
       newMarkers.current.set(o.id, marker);
@@ -335,9 +343,10 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
 }
 
 /** A new place's popup: its details, plus a "Want to try" button when he can save it. */
-function newPlacePopup(o: NewPlace, save?: (o: NewPlace) => Promise<void>): HTMLElement {
+function newPlacePopup(o: NewPlace, save?: (o: NewPlace) => Promise<void>, info: HTMLElement | null = null): HTMLElement {
   const box = document.createElement('div');
   box.innerHTML = otherPopup(o);
+  if (info) box.append(info);
   if (!save) return box;
   const btn = document.createElement('button');
   btn.type = 'button';

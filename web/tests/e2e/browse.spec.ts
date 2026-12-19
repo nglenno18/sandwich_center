@@ -797,6 +797,16 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
   await expect(page.getByTestId('detour-list')).toContainText('Bari Foods');
   await expect(page.locator('path.detour-route')).toHaveCount(1);
   await expect(page.locator('.new-pin')).toHaveCount(1);
+  // Tapping a dot shows its detour, with Add stop: a new place's popup, and his own shop's card.
+  await page.locator('.new-pin').click();
+  const popInfo = page.locator('.leaflet-popup').getByTestId('detour-popup-info');
+  await expect(popInfo).toContainText(/\+\d+ min detour/);
+  await expect(popInfo.getByRole('link', { name: 'Add stop' })).toHaveAttribute('href', /waypoints=/);
+  await stops.filter({ hasText: 'Red Star' }).locator('.detour-pick').click();
+  const cardInfo = page.getByTestId('shop-card').getByTestId('detour-card-info');
+  await expect(cardInfo).toContainText(/\+\d+ min detour/);
+  await expect(cardInfo.getByRole('link', { name: 'Add stop' })).toHaveAttribute('href', /waypoints=/);
+  await page.getByTestId('shop-card').getByRole('button', { name: 'Close' }).click();
   expect(osrm).toEqual(['route', 'table', 'table']); // his shops first, then the new spots
   // A tighter limit filters without asking again.
   await page.getByTestId('detour-form').getByRole('button', { name: '10 min' }).click();

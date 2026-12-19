@@ -74,12 +74,33 @@ export interface Candidate extends LatLng { id: string }
  */
 export function corridorCandidates<T extends Candidate>(items: T[], line: LatLng[], max = 80, corridorKm = CORRIDOR_KM):
   (T & { offKm: number; alongKm: number })[] {
-  return items
+  const near = items
     .map((it) => ({ ...it, ...nearestOnLine(it, line) }))
     .filter((it) => it.offKm <= corridorKm)
-    .sort((a, b) => a.offKm - b.offKm)
-    .slice(0, max);
+    .sort((a, b) => a.offKm - b.offKm);
+  if (near.length <= max) return near;
+  // Spread the picks along the whole drive: a busy downtown start shouldn't use up every slot and leave the
+  // middle of the route empty. Take the closest one from each stretch in turn, then the next closest, and so on.
+  const stretches = new Map<number, typeof near>();
+  for (const it of near) {
+    const k = Math.floor(it.alongKm / SPREAD_KM);
+    if (!stretches.has(k)) stretches.set(k, []);
+    stretches.get(k)!.push(it);
+  }
+  const lists = [...stretches.values()];
+  const picked: typeof near = [];
+  for (let round = 0; picked.length < max; round++) {
+    let any = false;
+    for (const l of lists) {
+      if (round < l.length && picked.length < max) { picked.push(l[round]); any = true; }
+    }
+    if (!any) break;
+  }
+  return picked.sort((a, b) => a.offKm - b.offKm);
 }
+
+/** Length of route stretch (km) that shares the candidate slots evenly. */
+const SPREAD_KM = 2;
 
 /**
  * The router knows speed limits, not traffic, so its times run short in real driving (a 48 min route took 69 on a

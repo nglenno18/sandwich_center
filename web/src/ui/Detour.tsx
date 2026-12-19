@@ -201,15 +201,67 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
 
 export type Detour = ReturnType<typeof useDetour>;
 
-/** "Closed when you'd get there" / "Closes 20 min after you'd get there", or nothing when open a while or unknown. */
-function OpenTag({ o }: { o: OpenState | null }) {
+/** "Closed when you'd get there · opens in 20 min" / "Closes 20 min after you'd arrive", or nothing when open a while or unknown. */
+function openText(o: OpenState | null | undefined): { text: string; closed: boolean } | null {
   if (!o) return null;
   if (!o.open) {
     const opens = o.minutes != null && o.minutes < 180 ? ` · opens in ${o.minutes < 60 ? `${o.minutes} min` : `${Math.round(o.minutes / 6) / 10} h`}` : '';
-    return <span class="detour-open detour-closed" data-testid="detour-closed">Closed when you'd get there{opens}</span>;
+    return { text: `Closed when you'd get there${opens}`, closed: true };
   }
-  if (o.minutes != null && o.minutes <= 45) return <span class="detour-open detour-closing">Closes {o.minutes} min after you'd arrive</span>;
+  if (o.minutes != null && o.minutes <= 45) return { text: `Closes ${o.minutes} min after you'd arrive`, closed: false };
   return null;
+}
+
+function OpenTag({ o }: { o: OpenState | null }) {
+  const t = openText(o);
+  if (!t) return null;
+  return t.closed
+    ? <span class="detour-open detour-closed" data-testid="detour-closed">{t.text}</span>
+    : <span class="detour-open detour-closing">{t.text}</span>;
+}
+
+type ShownStop = Detour['stops'][number];
+
+/** The stop shown for a shop or new place, when it's on this trip's list. */
+export const stopById = (d: Detour, id: string): ShownStop | undefined => d.stops.find((s) => s.id === id);
+
+/** On a shop's card: the minutes it adds, whether it'll be open, and Add stop. */
+export function DetourCardInfo({ d, stop }: { d: Detour; stop: ShownStop }) {
+  const t = openText(stop.openState);
+  return (
+    <div class="detour-card-info" data-testid="detour-card-info">
+      <span><b>+{stop.minutes} min</b> detour</span>
+      {t && <span class={`detour-open ${t.closed ? 'detour-closed' : 'detour-closing'}`}>{t.text}</span>}
+      {d.start && d.to && <a class="detour-add" href={directionsWithStop(d.start, d.to, stop)} target="_blank" rel="noopener noreferrer">Add stop</a>}
+    </div>
+  );
+}
+
+/** The same, as plain HTML for a new place's map popup. */
+export function detourPopupInfo(d: Detour, stop: ShownStop): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'detour-card-info';
+  box.dataset.testid = 'detour-popup-info';
+  const mins = document.createElement('span');
+  mins.innerHTML = `<b>+${stop.minutes} min</b> detour`;
+  box.append(mins);
+  const t = openText(stop.openState);
+  if (t) {
+    const o = document.createElement('span');
+    o.className = `detour-open ${t.closed ? 'detour-closed' : 'detour-closing'}`;
+    o.textContent = t.text;
+    box.append(o);
+  }
+  if (d.start && d.to) {
+    const a = document.createElement('a');
+    a.className = 'detour-add';
+    a.href = directionsWithStop(d.start, d.to, stop);
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = 'Add stop';
+    box.append(a);
+  }
+  return box;
 }
 
 /** "47–68 min", or "47 min – 1 h 8 min" once the top end passes an hour. */

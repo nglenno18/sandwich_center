@@ -33,7 +33,7 @@ import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
 import { MapModes, type MapMode } from './ui/MapModes';
 import { Stats } from './ui/Stats';
-import { DetourForm, DetourList, DetourMapStatus, useDetour } from './ui/Detour';
+import { DetourCardInfo, DetourForm, DetourList, DetourMapStatus, detourPopupInfo, stopById, useDetour } from './ui/Detour';
 import { VisitForm, type Writer } from './ui/VisitForm';
 import { AddShop } from './ui/Wishlist';
 import { WishShopList } from './ui/ShopList';
@@ -305,6 +305,7 @@ export function App() {
   const detour = useDetour(mode === 'detour', me, data?.data.shops ?? []);
   const detourStops = mode === 'detour' ? detour.stops : null;
   const detourRoute = useMemo(() => (detour.route ? { line: detour.route.line, from: detour.route.line[0], to: detour.route.line[detour.route.line.length - 1] } : null), [detour.route]);
+  const selectedStop = mode === 'detour' && selectedShop ? stopById(detour, selectedShop) : undefined;
   const detourNew = useMemo<NewPlace[]>(() => (detourStops ?? []).flatMap((st) => (st.place ? [st.place] : [])), [detourStops]);
   const area = mode === 'area' ? (areas.find((a) => a.name === pickedArea) ?? areas[0])?.name ?? null : null;
   const areaLook = useArea(area ?? '', data?.data.shops ?? []);
@@ -482,7 +483,8 @@ export function App() {
               onLocate={locateOnMap} locating={locating}
               discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={area ? `area:${area}` : mode} outline={area ? areaLook.boundary : null}
               onSaveNew={canSave ? saveNewPlace : undefined}
-              onUserMove={discoverOn || area ? setViewBox : undefined} goTo={goTo?.box ?? null} route={mode === 'detour' ? detourRoute : null} views={views} />
+              onUserMove={discoverOn || area ? setViewBox : undefined} goTo={goTo?.box ?? null} route={mode === 'detour' ? detourRoute : null} views={views}
+              placeInfo={mode === 'detour' ? (id) => { const st = stopById(detour, id); return st ? detourPopupInfo(detour, st) : null; } : undefined} />
             {areasPage
               ? <a class="areas-back" href={href({ name: 'stats' })} data-testid="areas-back"><span aria-hidden="true">←</span> Stats · Areas</a>
               : <MapModes mode={mapMode} onChange={changeMode} />}
@@ -506,7 +508,8 @@ export function App() {
           </div>
           <div class="home-list">
             {/* Phones: the card sits at the top of the list, so the list scrolls up under it. Wide screens: it floats over the map. */}
-            {selected && <ShopCard shop={selected.shop} views={selected.views} all={views} onClose={clearShop} class="shop-card-home" ranks={overallRank} />}
+            {selected && <ShopCard shop={selected.shop} views={selected.views} all={views} onClose={clearShop} class="shop-card-home" ranks={overallRank}
+              extra={selectedStop ? <DetourCardInfo d={detour} stop={selectedStop} /> : undefined} />}
             {discoverOn && (
               <DiscoverPanel me={me} locating={locating} onLocate={locateOnMap} miles={miles} inView={!!searchBox}
                 inViewLabel={goTo && searchBox === goTo.box ? goTo.name : 'this map view'} onGoTo={goToPlace}
