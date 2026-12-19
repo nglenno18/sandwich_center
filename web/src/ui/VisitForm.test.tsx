@@ -42,3 +42,11 @@ test('changes and notes are edited one line at a time and saved as lines', async
   await vi.waitFor(() => expect(saveVisit).toHaveBeenCalled());
   expect(saveVisit.mock.calls[0][0].visit).toMatchObject({ mods: 'Add giardiniera', notes: 'Crusty\nToasty\nTyped but not added' });
 });
+
+test('editing a visit shows its shop name, read-only, at the top', () => {
+  const writer: Writer = { saveVisit: vi.fn(), uploadPhoto: vi.fn(), geocode: vi.fn() };
+  render(<VisitForm data={fixture} writer={writer} onSaved={() => {}} visitId="jp-club-2" />);
+  const shop = screen.getByTestId('edit-shop');
+  expect(shop.textContent).toContain("J.P. Graham's");
+  expect(shop.querySelector('input, select')).toBeNull();
+});
