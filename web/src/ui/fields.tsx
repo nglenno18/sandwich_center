@@ -81,7 +81,7 @@ export function LineListEditor({ label, itemLabel, addLabel, placeholder, value,
         {items.map((t, i) => (
           <li class="line-item" key={i}>
             <span class="line-icon" aria-hidden="true">{icon}</span>
-            <input value={t} aria-label={`${itemLabel} ${i + 1}`}
+            <input value={t} aria-label={`${itemLabel} ${i + 1}`} enterkeyhint="done" 
               onInput={(e) => setItem(i, (e.target as HTMLInputElement).value)}
               onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
               onBlur={() => { if (!t.trim()) remove(i); }} />
@@ -91,9 +91,12 @@ export function LineListEditor({ label, itemLabel, addLabel, placeholder, value,
       </ul>
       <div class="line-add">
         <span class="line-icon line-icon-add" aria-hidden="true">+</span>
-        <input value={draft} placeholder={placeholder} aria-label={addLabel}
+        {/* enterkeyhint: Android keyboards otherwise show a "next field" key (→|) that skips past this box
+            instead of adding; this makes it an Enter key that adds the line. Leaving the box with text in it adds it too. */}
+        <input value={draft} placeholder={placeholder} aria-label={addLabel} enterkeyhint="enter" autoComplete="off"
           onInput={(e) => { const d = (e.target as HTMLInputElement).value; setDraft(d); emit(items, d); }}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.keyCode === 13) { e.preventDefault(); add(); } }}
+          onBlur={add} />
         <button type="button" class="line-add-btn" disabled={!draft.trim()} onClick={add}>Add</button>
       </div>
     </div>

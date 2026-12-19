@@ -663,3 +663,11 @@ a.place-name:hover { text-decoration-style: solid; }
 .form-card > .score-picker:first-of-type legend { color: var(--ink); font-weight: 500; }
 .visit-form .grid2 { align-items: start; }
 .visit-form .field input, .visit-form .field select { min-height: 2.75rem; }
+/* Edit visit header: the shop on top (read-only), then the sandwich and when */
+.form-context { align-items: flex-start; padding: 0.65rem 0.75rem; }
+.form-context-photo { width: 64px; height: 64px; }
+.form-context-shop { display: flex; align-items: center; gap: 0.35rem; font-size: 1.05rem; font-weight: 700; line-height: 1.25; }
+.form-context-shop span { font-size: 0.95rem; }
+.form-context-body strong.form-context-sandwich { font-size: 0.95rem; font-weight: 500; margin-top: 0.1rem; }
+.form-context-body .muted { margin-top: 0.05rem; }
+.form-context .score { align-self: center; }

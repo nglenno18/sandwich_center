@@ -126,8 +126,12 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
             {editing.photo_id ? <img src={photoUrl(editing.photo_id, 200)} alt="" /> : <span aria-hidden="true">🥪</span>}
           </span>
           <span class="form-context-body">
-            <strong>{startSandwich.name}</strong>
-            <span class="muted">{startSandwich.homemade ? 'Homemade' : editShop?.name ?? ''}{editing.date ? ` · ${formatDate(editing.date)}` : ''}</span>
+            <span class="form-context-shop" data-testid="edit-shop">
+              <span aria-hidden="true">{startSandwich.homemade ? '🏠' : '🏪'}</span>
+              {startSandwich.homemade ? 'Homemade' : editShop?.name ?? 'Unknown shop'}
+            </span>
+            <strong class="form-context-sandwich">{startSandwich.name}</strong>
+            <span class="muted">{[editing.date ? formatDate(editing.date) : 'Undated', startSandwich.homemade ? '' : editShop?.geography].filter(Boolean).join(' · ')}</span>
           </span>
           {visit.overall != null && <ScoreBadge score={visit.overall} />}
         </div>
