@@ -48,3 +48,8 @@ export function moveTo(order: string[], id: string, target: { beforeId?: string;
   return out;
 }
 
+
+/** Whether a place in the ranking is worth showing: the top 25, or the top 50 once there are over 100 ranked. */
+export function rankWorthShowing(rank: number, total: number): boolean {
+  return rank <= (total > 100 ? 50 : 25);
+}

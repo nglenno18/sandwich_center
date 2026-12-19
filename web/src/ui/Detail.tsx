@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { groupRepeats } from '../domain/repeats';
 import { averageScore } from '../domain/logic';
+import { rankWorthShowing } from '../domain/rank';
 import { whileSaving } from '../data/saveLock';
 import { VisitTimeline } from './VisitTimeline';
 import { todayLocal } from './VisitForm';
@@ -159,6 +160,9 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
 }) {
   const s = v.sandwich;
   const avg = averageScore(v.visits);
+  const placed = ranks?.get(s.sandwich_id);
+  /** His place in the ranking, only when it's near the top. */
+  const rank = placed != null && rankWorthShowing(placed, ranks!.size) ? placed : null;
   const photos = v.visits.filter((x) => x.photo_id);
   const compares = s.compare_to.map((id) => all.find((x) => x.sandwich.sandwich_id === id)).filter(Boolean) as SandwichView[];
   const tags = ([['Bread', s.bread], ['Meat', s.meat], ['Shape', s.shape], ['Prep', s.prep]] as [string, string][]).filter(([, val]) => val);
@@ -209,14 +213,19 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
         </div>
         <div class="detail-score">
           <div class="detail-score-row">
-            {ranks?.has(s.sandwich_id) && (
-              <span class="detail-rank" data-testid="detail-rank" title={`#${ranks.get(s.sandwich_id)} of ${ranks.size} in your ranking`}>
-                #{ranks.get(s.sandwich_id)} <small>of {ranks.size}</small>
+            {rank != null ? (
+              <span class="detail-side detail-rank" data-testid="detail-rank" title={`#${rank} of ${ranks!.size} in your ranking`}>
+                <strong>#{rank}</strong><small>of {ranks!.size}</small>
+              </span>
+            ) : avg && (
+              <span class="detail-side" data-testid="score-average"
+                title={`Your ranking uses your latest visit's score. This is the average of all ${avg.n} scored visits.`}>
+                <strong>{avg.avg}</strong><small>avg of {avg.n}</small>
               </span>
             )}
             <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
           </div>
-          {avg && (
+          {rank != null && avg && (
             <span class="detail-avg" data-testid="score-average"
               title={`Your ranking uses your latest visit's score. This is the average of all ${avg.n} scored visits.`}>
               Avg {avg.avg}<small> over {avg.n} visits</small>
