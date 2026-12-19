@@ -56,7 +56,7 @@ export function useDiscover(on: boolean, me: LatLng | null, miles: RadiusMi, sho
 }
 
 /** A new place as a shop row, so Claude's rating can score it like his own shops (local, at its spot). */
-export function placeAsShop(o: NewPlace): Shop {
+export function placeAsShop(o: OtherShop): Shop {
   return {
     shop_id: o.id, name: o.name, status: 'wishlist', address: o.address, lat: o.lat, lng: o.lng, geography: '', area_type: '',
     chain: 'local', chain_override: false, location_confirmed: false, wishlist_note: '',
