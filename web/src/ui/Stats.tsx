@@ -1,7 +1,8 @@
 import type { DrillKind } from '../domain/drill';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { computeStats, datedYears, viewsInPeriod, visitsPerMonth, type AvgRow, type Period } from '../domain/stats';
-import type { SandwichView } from '../domain/types';
+import type { SandwichView, Shop } from '../domain/types';
+import { areaList } from '../domain/areaList';
 import { href } from './route';
 
 const drillHref = (kind: DrillKind, value = '') => href({ name: 'drill', kind, value });
@@ -79,7 +80,27 @@ function MonthBars({ months }: { months: { month: string; count: number }[] }) {
   );
 }
 
-export function Stats({ views: allViews }: { views: SandwichView[] }) {
+/** Areas: open the area map (formerly a map mode), jump to one area, and the average score by area. */
+function AreasCard({ shops, rows }: { shops: Shop[]; rows: AvgRow[] }) {
+  const areas = areaList(shops, 'az');
+  if (!areas.length) return null;
+  return (
+    <section class="chart areas-card" data-testid="areas-card">
+      <h2 class="areas-card-head">Areas <a class="button areas-open" href={href({ name: 'areas' })} data-testid="open-area-map">Open area map →</a></h2>
+      <p class="muted small">{areas.length} area{areas.length === 1 ? '' : 's'}. Each opens on the map with your visits, want-to-trys and new spots there.</p>
+      <div class="chips areas-chips">
+        {areas.map((a) => (
+          <a key={a.name} class="chip" href={href({ name: 'areas', area: a.name })}>
+            {a.name}
+          </a>
+        ))}
+      </div>
+      <AvgBars title="By area" rows={rows} kind="area" max={40} hint="tap for its sandwiches" />
+    </section>
+  );
+}
+
+export function Stats({ views: allViews, shops = [] }: { views: SandwichView[]; shops?: Shop[] }) {
   const years = datedYears(allViews);
   const [period, setPeriodState] = useState<Period>(() => {
     const saved = sessionStorage.getItem(PERIOD_KEY);
@@ -120,7 +141,7 @@ export function Stats({ views: allViews }: { views: SandwichView[] }) {
       <AvgBars title="Chain vs local" rows={s.chainVsLocal} kind="chain" />
       <AvgBars title="By bread" rows={s.byBread} kind="bread" />
       <AvgBars title="By meat" rows={s.byMeat} kind="meat" />
-      <AvgBars title="By area" rows={s.byGeography} kind="area" max={40} hint="tap for a map" />
+      <AreasCard shops={shops} rows={s.byGeography} />
       {period === 'all' && <section class="chart" data-testid="chart-years">
         <h2>Visits per year</h2>
         <div class="vbars">

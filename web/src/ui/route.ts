@@ -9,6 +9,7 @@ export type Route =
   | { name: 'editSandwich'; id: string }
   | { name: 'wishlist' }
   | { name: 'stats' }
+  | { name: 'areas'; area?: string }
   | { name: 'drill'; kind: DrillKind; value: string }
   | { name: 'add'; shopId?: string; sandwichId?: string; copyFrom?: string }
   | { name: 'edit'; visitId: string }
@@ -30,6 +31,7 @@ export function parseHash(hash: string): Route {
     case 'add': return { name: 'add', shopId: q.get('shop') ?? undefined, sandwichId: q.get('sandwich') ?? undefined, copyFrom: q.get('copy') ?? undefined };
     case 'edit': return parts[1] ? { name: 'edit', visitId: parts[1] } : { name: 'home' };
     case 'review': return { name: 'review' };
+    case 'areas': return parts[1] ? { name: 'areas', area: parts[1] } : { name: 'areas' };
     default: return { name: 'home' };
   }
 }
@@ -49,6 +51,7 @@ export function href(r: Route): string {
     }
     case 'edit': return `#/edit/${encodeURIComponent(r.visitId)}`;
     case 'drill': return `#/stats/${r.kind}${r.value ? `/${encodeURIComponent(r.value)}` : ''}`;
+    case 'areas': return `#/areas${r.area ? `/${encodeURIComponent(r.area)}` : ''}`;
     case 'home': return '#/';
     default: return `#/${r.name}`;
   }

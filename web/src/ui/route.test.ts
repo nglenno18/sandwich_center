@@ -6,6 +6,7 @@ describe('routes', () => {
     for (const r of [
       { name: 'home' }, { name: 'sandwich', id: 'a b' }, { name: 'shop', id: 'red star' }, { name: 'editSandwich', id: 'rs/1' }, { name: 'wishlist' }, { name: 'stats' },
       { name: 'add', shopId: 'rs' }, { name: 'edit', visitId: 'v-1' }, { name: 'review' },
+      { name: 'areas' }, { name: 'areas', area: 'Logan Square' },
     ] as const) {
       expect(parseHash(href(r))).toEqual(r.name === 'add' ? { name: 'add', shopId: 'rs', sandwichId: undefined } : r);
     }
