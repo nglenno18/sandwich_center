@@ -349,6 +349,8 @@ test('on a phone the shop card shrinks back to fit when a dot with fewer sandwic
     for (const pin of await page.locator('path.pin:not(.pin-wishlist)').all()) {
       // Opening a card moves the map; Leaflet hides its dots while it zooms, so wait for that to finish.
       await expect(page.locator('.leaflet-zoom-anim')).toHaveCount(0);
+      // Leaflet empties the path of a dot panned outside the map's drawn area; that one can't be the shop we want to tap.
+      if (!(await pin.isVisible())) continue;
       await pin.click({ force: true });
       if (await card.getByRole('heading', { name }).isVisible()) return;
     }

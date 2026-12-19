@@ -831,34 +831,23 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .home-header-deli { --hh-ink: #1f1a16; --hh-accent: #c93a1c; --hh-chip-bg: #fff; --hh-chip-ink: #8a2a14; --hh-chip-line: #e9b3a6;
   background: repeating-linear-gradient(90deg, transparent 0 18px, rgba(201, 58, 28, 0.22) 18px 20px, transparent 20px 24px, rgba(201, 58, 28, 0.22) 24px 25px, transparent 25px 46px), #fffdf8; }
 .home-header-deli .home-title { display: inline-block; background: #fffdf8; padding: 0 0.4rem; margin-left: -0.4rem; }
-/* Wrapped sandwich: kraft paper with the name on a round red sticker, like a deli's label sealing the wrap. */
-.home-header-wrap { --hh-ink: #fff; --hh-accent: #ffd66b; --hh-chip-bg: rgba(255, 248, 235, 0.6); --hh-chip-ink: #4a2f17; --hh-chip-line: rgba(59, 38, 20, 0.3);
-  background: var(--grain), linear-gradient(180deg, #d9b98f, #cba679); }
-.home-header-wrap .home-title { background: #b8321a; padding: 0.25rem 0.9rem 0.3rem; border-radius: 999px; transform: rotate(-2deg);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15), inset 0 0 0 2px rgba(255, 255, 255, 0.35); font-size: 1.25rem; }
-@media (min-width: 900px) { .home-header-wrap .home-title { font-size: 1.45rem; } }
 
-/* Wrapper, crumpled: lit paper wrinkles, two fold creases, a folded-back corner, and a serrated bottom edge like deli paper torn off the roll. */
+
+/* Wax paper effects: lit paper wrinkles, two fold creases, a folded-back corner, and a serrated bottom edge like deli paper torn off the roll. */
 .home-header-wax { --crumple: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='600'%20height='240'%3E%3Cfilter%20id='c'%20x='0'%20y='0'%20width='100%25'%20height='100%25'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.008%200.022'%20numOctaves='5'%20seed='11'/%3E%3CfeDiffuseLighting%20lighting-color='%23fff'%20surfaceScale='4'%3E%3CfeDistantLight%20azimuth='235'%20elevation='50'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20filter='url%28%23c%29'/%3E%3C/svg%3E"); }
-.home-header-wrap { --crumple: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='600'%20height='240'%3E%3Cfilter%20id='c'%20x='0'%20y='0'%20width='100%25'%20height='100%25'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.008%200.022'%20numOctaves='5'%20seed='11'/%3E%3CfeDiffuseLighting%20lighting-color='%23fff'%20surfaceScale='4'%3E%3CfeDistantLight%20azimuth='235'%20elevation='50'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20filter='url%28%23c%29'/%3E%3C/svg%3E"); overflow: hidden;
-  background:
-    linear-gradient(100deg, transparent 31%, rgba(255, 255, 255, 0.28) 31.3%, rgba(70, 40, 10, 0.16) 31.8%, transparent 34%),
-    linear-gradient(77deg, transparent 67%, rgba(70, 40, 10, 0.14) 67.2%, rgba(255, 255, 255, 0.22) 67.8%, transparent 70%),
-    var(--crumple) 0 0 / 520px 208px, var(--grain), linear-gradient(180deg, #dcbc92, #c9a477);
-  background-blend-mode: normal, normal, multiply, normal, normal; }
-.home-header-wrap .home-header-inner, .home-header-wax .home-header-inner { padding-bottom: 1rem; }
-.home-header-wrap .home-stripe, .home-header-wax .home-stripe { display: none; }
+.home-header-wax .home-header-inner { padding-bottom: 1rem; }
+.home-header-wax .home-stripe { display: none; }
 /* Folded-back top right corner: the paper's underside showing, with a shadow where it lifts. */
-.home-header-wrap::before, .home-header-wax::before { content: ''; position: absolute; top: 0; right: 0; width: 46px; height: 46px; z-index: 1;
+.home-header-wax::before { content: ''; position: absolute; top: 0; right: 0; width: 46px; height: 46px; z-index: 1;
   background: linear-gradient(225deg, var(--surface) 50%, #ecd6b4 50%, #d9bb8f 100%);
   box-shadow: -3px 3px 6px rgba(60, 35, 10, 0.25); border-bottom-left-radius: 4px; }
 /* Serrated bottom edge: small white teeth, the top bar's color, cut into the paper. */
-.home-header-wrap::after, .home-header-wax::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9px;
+.home-header-wax::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9px;
   background: linear-gradient(135deg, transparent 50%, var(--surface) 50%) 0 0 / 12px 9px repeat-x,
     linear-gradient(225deg, transparent 50%, var(--surface) 50%) 0 0 / 12px 9px repeat-x;
   filter: drop-shadow(0 -1px 0 rgba(90, 55, 20, 0.25)); }
-.home-header-wrap .home-tally, .home-header-wax .home-tally { position: relative; z-index: 2; }
-@media (min-width: 900px) { .home-header-wrap::before, .home-header-wax::before { width: 56px; height: 56px; } .home-header-wrap .home-tally { margin-right: 48px; } }
+.home-header-wax .home-tally { position: relative; z-index: 2; }
+@media (min-width: 900px) { .home-header-wax::before { width: 56px; height: 56px; } .home-header-wax .home-tally { margin-right: 48px; } }
 
 /* Wax paper, crumpled: the light sheet with soft wrinkles, creases with a waxy sheen, a folded corner and a torn edge. */
 .home-header-wax { overflow: hidden;
@@ -899,3 +888,46 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .home-header-sub .home-header-inner { position: relative; }
 .home-header-sub .home-tally { position: relative; z-index: 1; }
 @media (min-width: 900px) { .home-header-sub .home-header-inner { padding: 0.9rem 1.5rem 1.25rem; } .home-header-sub .home-header-inner::after { right: 30%; } }
+
+/* The name in Sharpie: Permanent Marker (Apache 2.0), served from the app itself. */
+@font-face { font-family: 'Permanent Marker'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url('/fonts/permanent-marker-latin.woff2') format('woff2'); }
+.home-tape { display: none; }
+.home-header-torn .home-title, .home-header-foil .home-title { font-family: 'Permanent Marker', 'Marker Felt', 'Comic Sans MS', cursive; font-weight: 400;
+  letter-spacing: 0.01em; transform: rotate(-1.5deg); color: #16130f; }
+.home-header-torn .home-title span:not(.home-title-icon), .home-header-foil .home-title span:not(.home-title-icon) { color: inherit; }
+.home-header-torn .home-stripe, .home-header-foil .home-stripe { display: none; }
+
+/* Torn wrapper: a sheet of white sub paper torn unevenly across the top of the page, crumpled a little,
+   with a strip of masking tape across the tear holding it to the page below. */
+.home-header-torn { --hh-chip-bg: rgba(255, 255, 255, 0.85); --hh-chip-ink: #4a4136; --hh-chip-line: rgba(0, 0, 0, 0.12);
+  background: var(--surface); padding-bottom: 20px; z-index: 3; }
+.home-header-torn .home-paper { filter: drop-shadow(0 2px 2px rgba(40, 30, 15, 0.22)); }
+.home-header-torn .home-header-inner { padding: 0.75rem 1rem 1.6rem;
+  background: linear-gradient(100deg, transparent 38%, rgba(255, 255, 255, 0.9) 38.4%, rgba(90, 80, 60, 0.07) 39%, transparent 41%),
+    linear-gradient(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.55)), var(--crumple-src) 0 0 / 520px 208px, #fbfaf6;
+  background-blend-mode: normal, normal, multiply, normal;
+  clip-path: polygon(0 0, 100% 0, 100% 84%, 96% 90%, 92% 86%, 87% 95%, 81% 89%, 76% 93%, 70% 86%, 64% 96%, 58% 90%, 53% 99%, 47% 91%, 41% 95%, 36% 87%,
+    30% 94%, 24% 88%, 19% 97%, 13% 90%, 8% 95%, 4% 88%, 0 93%); }
+.home-header-torn .home-tape { display: block; position: absolute; left: 62%; bottom: 6px; width: 74px; height: 26px; transform: rotate(-7deg);
+  background: linear-gradient(180deg, rgba(240, 226, 182, 0.9), rgba(228, 210, 160, 0.9)); box-shadow: 0 1px 2px rgba(60, 45, 20, 0.25);
+  clip-path: polygon(0 10%, 6% 0, 12% 9%, 88% 3%, 94% 0, 100% 12%, 98% 50%, 100% 88%, 94% 100%, 88% 93%, 12% 98%, 6% 100%, 0 90%, 2% 50%); z-index: 2; }
+@media (min-width: 900px) { .home-header-torn .home-header-inner { padding: 0.85rem 1.5rem 1.7rem; } .home-header-torn .home-tape { left: 22%; } }
+
+/* Foil: the inside of a foil sub wrapper, crinkled silver, with the top right corner creased inward. */
+.home-header-foil { --hh-chip-bg: rgba(255, 255, 255, 0.7); --hh-chip-ink: #2f3337; --hh-chip-line: rgba(0, 0, 0, 0.15); overflow: hidden;
+  background:
+    linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.75) 30.4%, rgba(40, 45, 50, 0.18) 31%, transparent 33%),
+    linear-gradient(75deg, transparent 70%, rgba(40, 45, 50, 0.16) 70.3%, rgba(255, 255, 255, 0.7) 71%, transparent 73%),
+    linear-gradient(115deg, rgba(255, 255, 255, 0) 20%, rgba(255, 255, 255, 0.55) 45%, rgba(255, 255, 255, 0) 60%),
+    var(--crumple-src) 0 0 / 360px 144px, linear-gradient(180deg, #e9ebed, #c9cdd1);
+  background-blend-mode: normal, normal, screen, multiply, normal; }
+.home-header-foil .home-header-inner { position: relative; padding-bottom: 0.8rem; }
+/* The creased corner: foil folded in on itself, a darker underside and a bright ridge along the fold. */
+.home-header-foil::before { content: ''; position: absolute; top: 0; right: 0; width: 70px; height: 70px; z-index: 1;
+  background: linear-gradient(225deg, #f4f5f6 0 46%, #fff 47%, #8f959b 49%, #b9bec3 70%, #d5d9dc 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%); box-shadow: -2px 2px 5px rgba(0, 0, 0, 0.3); }
+.home-header-foil::after { content: ''; position: absolute; top: 0; right: 0; width: 70px; height: 70px; z-index: 0;
+  background: linear-gradient(225deg, transparent 49%, rgba(0, 0, 0, 0.25) 50%, transparent 60%); }
+.home-header-foil .home-tally { position: relative; z-index: 2; }
+@media (min-width: 900px) { .home-header-foil .home-tally { margin-right: 76px; } }
