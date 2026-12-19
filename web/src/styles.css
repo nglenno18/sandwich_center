@@ -825,3 +825,7 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .detour-warn { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; margin: 0.25rem 0 0.5rem; padding: 0.6rem 0.75rem;
   background: #fff4e0; border: 1px solid #e0a030; border-radius: 10px; color: #6b3d00; font-size: 0.85rem; }
 .detour-retry { padding: 0.3rem 0.9rem; font-size: 0.8rem; margin-left: auto; }
+.detour-open { font-size: 0.75rem; font-weight: 600; }
+.detour-closed { color: #a3261a; }
+.detour-closing { color: #8a5a00; }
+.detour-stop-closed .detour-name b, .detour-stop-closed .detour-plus { opacity: 0.55; }
