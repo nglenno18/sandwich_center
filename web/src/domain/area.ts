@@ -126,13 +126,19 @@ export function overpassQuery(b: Bbox): string {
   return sandwichQuery(`(${b.south.toFixed(5)},${b.west.toFixed(5)},${b.north.toFixed(5)},${b.east.toFixed(5)})`);
 }
 
-function sandwichQuery(box: string): string {
-  return `[out:json][timeout:25];
-(
+/** The same sandwich places in several boxes at once (a route's pieces), in one request. */
+export function overpassQueryBoxes(boxes: Bbox[]): string {
+  return sandwichQuery(...boxes.map((b) => `(${b.south.toFixed(4)},${b.west.toFixed(4)},${b.north.toFixed(4)},${b.east.toFixed(4)})`));
+}
+
+function sandwichQuery(...boxes: string[]): string {
+  const clauses = boxes.map((box) => `
   nwr["cuisine"~"sandwich|sub|deli|panini|hoagie|banh_mi|cheesesteak",i]${box};
   nwr["shop"="deli"]${box};
   nwr["amenity"~"^(fast_food|cafe|restaurant)$"]["name"~"${SANDWICH_WORDS}",i]${box};
-  nwr["shop"~"^(butcher|convenience|supermarket|greengrocer|food|bakery)$"]["name"~"deli|salumeria|italian market|italian foods|sandwich|subs",i]${box};
+  nwr["shop"~"^(butcher|convenience|supermarket|greengrocer|food|bakery)$"]["name"~"deli|salumeria|italian market|italian foods|sandwich|subs",i]${box};`).join('');
+  return `[out:json][timeout:25];
+(${clauses}
 );
 out center tags;`;
 }

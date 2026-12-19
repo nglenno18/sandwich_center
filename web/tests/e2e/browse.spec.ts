@@ -752,6 +752,7 @@ test('on a phone, a chip on the map points to the list below and scrolls to it',
 
 /** A fake OSRM: a route from the Loop to Logan Square, and each timed stop adding 3 minutes more than the last. */
 async function mockOsrm(page: import('@playwright/test').Page, osrm: string[] = []) {
+  let timed = 0;
   await page.route('https://router.project-osrm.org/**', (route) => {
     const url = new URL(route.request().url());
     osrm.push(url.pathname.split('/')[1]);
@@ -759,9 +760,11 @@ async function mockOsrm(page: import('@playwright/test').Page, osrm: string[] = 
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ code: 'Ok', routes: [{ duration: 900, distance: 9000,
         geometry: { coordinates: [[-87.63, 41.88], [-87.67, 41.9], [-87.708, 41.923]] } }] }) });
     }
-    // Each stop adds 3 minutes more than the one before it: 0, 3, 6...
+    // Each stop timed adds 3 minutes more than the one before it, across calls: 0, 3, 6...
     const n = url.searchParams.get('sources')!.split(';').length - 1;
-    const durations = [[900, ...Array(n).fill(300)], ...Array.from({ length: n }, (_, i) => [600 + 180 * i, ...Array(n).fill(0)])];
+    const first = timed;
+    timed += n;
+    const durations = [[900, ...Array(n).fill(300)], ...Array.from({ length: n }, (_, i) => [600 + 180 * (first + i), ...Array(n).fill(0)])];
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ code: 'Ok', durations }) });
   });
 }
@@ -771,7 +774,7 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
   await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
   const osrm: string[] = [];
   await mockOsrm(page, osrm);
-  // Hold the shop search so the loading box can be seen.
+  // Hold the new-spot search: his own shops show first, while new spots are still loading.
   let release!: () => void;
   const gate = new Promise<void>((r) => { release = r; });
   await page.route(/\/api\/interpreter$/, async (route) => { await gate; await route.fallback(); });
@@ -779,9 +782,12 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
   await expect(page.getByTestId('detour-list')).toContainText("Type where you're headed");
   await page.getByTestId('detour-to').fill('Wish Deli'); // one of his shops: no map search needed
   await page.getByTestId('detour-go').click();
-  await expect(page.getByTestId('detour-busy')).toContainText('Finding shops along the way');
-  release();
+  await expect(page.getByTestId('detour-news-loading')).toContainText('Finding new spots along the way');
+  await expect(page.getByTestId('detour-map-status')).toContainText('Finding new spots along the way');
+  await expect(page.getByTestId('detour-stop')).toHaveCount(2); // his own shops, already timed
   await expect(page.getByTestId('detour-busy')).toHaveCount(0);
+  release();
+  await expect(page.getByTestId('detour-news-loading')).toHaveCount(0);
   // 15 router minutes with no traffic, up to typical traffic (more at rush hour).
   await expect(page.getByTestId('detour-total')).toHaveText(/^15–2[2-6] min · 6 mi$/);
   await page.getByTestId('detour-form').getByRole('button', { name: '30 min' }).click();
@@ -791,7 +797,7 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
   await expect(page.getByTestId('detour-list')).toContainText('Bari Foods');
   await expect(page.locator('path.detour-route')).toHaveCount(1);
   await expect(page.locator('.new-pin')).toHaveCount(1);
-  expect(osrm).toEqual(['route', 'table']);
+  expect(osrm).toEqual(['route', 'table', 'table']); // his shops first, then the new spots
   // A tighter limit filters without asking again.
   await page.getByTestId('detour-form').getByRole('button', { name: '10 min' }).click();
   await expect(stops).toHaveCount(2);
@@ -800,7 +806,7 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
   await expect(page.locator('.detour-end').first()).toContainText('Start · My location');
   await expect(page.locator('.detour-end').last()).toContainText('End · Wish Deli');
   await expect(stops.first().locator('.detour-add')).toHaveAttribute('href', /waypoints=/);
-  expect(osrm).toHaveLength(2);
+  expect(osrm).toHaveLength(3);
 });
 
 test('Detour: a failed new-spot search says so plainly, and Retry brings them in', async ({ page, context }) => {

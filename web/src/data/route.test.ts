@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fetchPlacesInBoxes, fetchRoute, fetchStopTimes, findPoint, OSRM_URL } from './route';
+import { fetchSandwichPlacesAlong } from './osm';
+import { fetchRoute, fetchStopTimes, findPoint, OSRM_URL } from './route';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -41,15 +42,28 @@ it('findPoint returns the first match as a point with a short name', async () =>
   expect(await findPoint('nowhere', async () => json([]))).toBeNull();
 });
 
-it('fetchPlacesInBoxes searches each box and skips the ones that fail', async () => {
+describe('fetchSandwichPlacesAlong', () => {
   const box = (n: number) => ({ south: n, west: -88, north: n + 0.1, east: -87.9 });
-  let calls = 0;
-  const r = await fetchPlacesInBoxes([box(41), box(41.1), box(41.2)], async () => {
-    calls++;
-    if (calls === 2) throw new Error('busy');
-    return [{ id: `node/${calls}`, name: `Deli ${calls}`, lat: 41, lng: -88, kind: 'Deli', address: '', city: '', website: '' }];
+  const deli = (id: number, lat: number) => ({ type: 'node', id, lat, lon: -87.95, tags: { name: `Deli ${id}`, cuisine: 'sandwich' } });
+
+  it('asks OpenStreetMap once for every box, and Google for each box at the same time', async () => {
+    let osm = 0, google = 0, body = '';
+    const r = await fetchSandwichPlacesAlong([box(41), box(41.1), box(41.2)], async (_u, init) => {
+      osm++;
+      body = decodeURIComponent(String(init?.body));
+      return json({ elements: [deli(1, 41.05), deli(2, 41.25)] });
+    }, undefined, async () => { google++; return []; });
+    expect(osm).toBe(1);
+    expect(google).toBe(3);
+    expect(body).toContain('(41.0000,-88.0000,41.1000,-87.9000)');
+    expect(body).toContain('(41.2000,-88.0000,41.3000,-87.9000)');
+    expect(r.failed).toBe(false);
+    expect(r.places.map((p) => p.name).sort()).toEqual(['Deli 1', 'Deli 2']);
   });
-  expect(calls).toBe(3);
-  expect(r.failed).toBe(1);
-  expect(r.places.map((p) => p.name)).toEqual(['Deli 1', 'Deli 3']);
+
+  it('gives up on a server that hangs, and says it failed', async () => {
+    const never = () => new Promise<never>(() => {});
+    const r = await fetchSandwichPlacesAlong([box(41)], never, undefined, never, 50);
+    expect(r).toEqual({ places: [], failed: true });
+  });
 });
