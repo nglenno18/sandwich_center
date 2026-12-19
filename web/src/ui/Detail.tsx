@@ -73,6 +73,8 @@ function VisitItem({ x, n, canEdit }: { x: Visit; n: string; canEdit: boolean })
       )}
       {canEdit && (
         <div class="visit-foot">
+          <a class="pill-link" href={href({ name: 'add', copyFrom: x.visit_id })} data-testid="copy-visit"
+            title="Start a new visit with these scores, changes and notes"><span aria-hidden="true">⧉</span> Copy</a>
           <a class="pill-link" href={href({ name: 'edit', visitId: x.visit_id })}><span aria-hidden="true">✎</span> Edit visit</a>
         </div>
       )}

@@ -671,3 +671,8 @@ a.place-name:hover { text-decoration-style: solid; }
 .form-context-body strong.form-context-sandwich { font-size: 0.95rem; font-weight: 500; margin-top: 0.1rem; }
 .form-context-body .muted { margin-top: 0.05rem; }
 .form-context .score { align-self: center; }
+/* Visit form title with "Copy as new visit" beside it */
+.form-title-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.form-title-row h1 { margin: 0.25rem 0; }
+.form-copy-note { margin: -0.25rem 0 0.75rem; }
+.visit-foot { gap: 0.4rem; }

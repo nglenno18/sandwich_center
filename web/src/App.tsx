@@ -437,7 +437,7 @@ export function App() {
         <div class="empty">{auth.status === 'checking' ? 'Checking sign-in…' : <><p>Sign in with Google to log your own sandwiches.</p>{auth.status === 'signed-out' && <GoogleButton auth={auth} />}</>}</div>
       )}
       {data && canEdit && route.name === 'add' && (
-        <VisitForm key={`add-${route.shopId}-${route.sandwichId}`} data={data.data} writer={writer} onSaved={afterSave} shopId={route.shopId} sandwichId={route.sandwichId} />
+        <VisitForm key={`add-${route.shopId}-${route.sandwichId}-${route.copyFrom}`} data={data.data} writer={writer} onSaved={afterSave} shopId={route.shopId} sandwichId={route.sandwichId} copyFrom={route.copyFrom} />
       )}
       {data && canEdit && route.name === 'edit' && (
         <VisitForm key={`edit-${route.visitId}`} data={data.data} writer={writer} onSaved={afterSave} visitId={route.visitId} />

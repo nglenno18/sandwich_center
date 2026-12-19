@@ -9,7 +9,7 @@ export type Route =
   | { name: 'wishlist' }
   | { name: 'stats' }
   | { name: 'drill'; kind: DrillKind; value: string }
-  | { name: 'add'; shopId?: string; sandwichId?: string }
+  | { name: 'add'; shopId?: string; sandwichId?: string; copyFrom?: string }
   | { name: 'edit'; visitId: string }
   | { name: 'review' };
 
@@ -26,7 +26,7 @@ export function parseHash(hash: string): Route {
       const kind = parts[1] as DrillKind;
       return DRILL_KINDS.includes(kind) ? { name: 'drill', kind, value: parts[2] ?? '' } : { name: 'stats' };
     }
-    case 'add': return { name: 'add', shopId: q.get('shop') ?? undefined, sandwichId: q.get('sandwich') ?? undefined };
+    case 'add': return { name: 'add', shopId: q.get('shop') ?? undefined, sandwichId: q.get('sandwich') ?? undefined, copyFrom: q.get('copy') ?? undefined };
     case 'edit': return parts[1] ? { name: 'edit', visitId: parts[1] } : { name: 'home' };
     case 'review': return { name: 'review' };
     default: return { name: 'home' };
@@ -42,6 +42,7 @@ export function href(r: Route): string {
       const q = new URLSearchParams();
       if (r.shopId) q.set('shop', r.shopId);
       if (r.sandwichId) q.set('sandwich', r.sandwichId);
+      if (r.copyFrom) q.set('copy', r.copyFrom);
       const s = q.toString();
       return `#/add${s ? `?${s}` : ''}`;
     }

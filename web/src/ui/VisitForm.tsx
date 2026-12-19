@@ -20,11 +20,16 @@ export function todayLocal(d = new Date()): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwichId: initialSandwich, visitId }: {
+export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwichId: initialSandwich, visitId, copyFrom }: {
   data: Dataset; writer: Writer; onSaved: (r: SaveVisitResult) => void; shopId?: string; sandwichId?: string; visitId?: string;
+  /** Start a new visit as a copy of this one: same sandwich, scores, price, changes and notes, with today's date. */
+  copyFrom?: string;
 }) {
   const editing = visitId ? data.visits.find((v) => v.visit_id === visitId) : undefined;
-  const startSandwich = data.sandwiches.find((s) => s.sandwich_id === (editing?.sandwich_id ?? initialSandwich));
+  const copying = !editing && copyFrom ? data.visits.find((v) => v.visit_id === copyFrom) : undefined;
+  /** The visit the form starts from: the one being edited, or the one being copied. */
+  const source = editing ?? copying;
+  const startSandwich = data.sandwiches.find((s) => s.sandwich_id === (source?.sandwich_id ?? initialSandwich));
   const startShopId = startSandwich?.shop_id || initialShop || '';
 
   const [shopMode, setShopMode] = useState<ShopMode>(startSandwich?.homemade ? 'homemade' : 'existing');
@@ -35,9 +40,9 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
     name: startSandwich.name, description: startSandwich.description, shape: startSandwich.shape, prep: startSandwich.prep,
     bread: startSandwich.bread, meat: startSandwich.meat,
   } : { name: '', shape: '', prep: '', bread: '', meat: '' }));
-  const [visit, setVisit] = useState<VisitInput>(() => (editing ? {
-    date: editing.date, overall: editing.overall, bread_score: editing.bread_score, fillings_score: editing.fillings_score,
-    value_score: editing.value_score, price: editing.price, mods: editing.mods, notes: editing.notes,
+  const [visit, setVisit] = useState<VisitInput>(() => (source ? {
+    date: editing ? source.date : todayLocal(), overall: source.overall, bread_score: source.bread_score, fillings_score: source.fillings_score,
+    value_score: source.value_score, price: source.price, mods: source.mods, notes: source.notes,
   } : { date: todayLocal(), overall: null, bread_score: null, fillings_score: null, value_score: null, price: null, mods: '', notes: '' }));
   const [photo, setPhoto] = useState<File | null>(null);
   const [saving, setSaving] = useState('');
@@ -83,12 +88,14 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
   const setV = (k: keyof VisitInput) => (val: unknown) => setVisit({ ...visit, [k]: val });
 
   const editShop = startSandwich?.shop_id ? data.shops.find((x) => x.shop_id === startSandwich.shop_id) : undefined;
-  const cancelHref = editing ? href({ name: 'sandwich', id: editing.sandwich_id }) : href({ name: 'home' });
+  const cancelHref = source ? href({ name: 'sandwich', id: source.sandwich_id }) : href({ name: 'home' });
+  /** Editing or copying: the shop and sandwich are already known, so the form leads with the visit. */
+  const known = !!source && !!startSandwich;
 
   const sandwichSection = (
     <section class="form-card">
-      <h2 class="form-card-title">{editing ? 'Sandwich details' : 'Sandwich'}</h2>
-      {editing && <p class="form-card-hint">Changes here apply to every visit of this sandwich.</p>}
+      <h2 class="form-card-title">{known ? 'Sandwich details' : 'Sandwich'}</h2>
+      {known && <p class="form-card-hint">Changes here apply to every visit of this sandwich.</p>}
       {!editing && shopSandwiches.length > 0 && (
         <label class="field"><span>Had it before?</span>
           <select value={sandwichId} onChange={(e) => pickSandwich((e.target as HTMLSelectElement).value)} aria-label="Sandwich">
@@ -118,12 +125,18 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
   return (
     <form class="page form visit-form" onSubmit={submit} data-testid="visit-form">
       <a class="back" href={cancelHref}>← Cancel</a>
-      <h1>{editing ? 'Edit visit' : 'Log a sandwich'}</h1>
+      <div class="form-title-row">
+        <h1>{editing ? 'Edit visit' : copying ? 'Copy visit' : 'Log a sandwich'}</h1>
+        {editing && (
+          <a class="pill-link" href={href({ name: 'add', copyFrom: editing.visit_id })} data-testid="copy-visit"
+            title="Start a new visit with these scores, changes and notes"><span aria-hidden="true">⧉</span> Copy as new visit</a>
+        )}
+      </div>
 
-      {editing && startSandwich && (
+      {source && startSandwich && (
         <div class="form-context" data-testid="edit-context">
           <span class="form-context-photo">
-            {editing.photo_id ? <img src={photoUrl(editing.photo_id, 200)} alt="" /> : <span aria-hidden="true">🥪</span>}
+            {source.photo_id ? <img src={photoUrl(source.photo_id, 200)} alt="" /> : <span aria-hidden="true">🥪</span>}
           </span>
           <span class="form-context-body">
             <span class="form-context-shop" data-testid="edit-shop">
@@ -131,13 +144,15 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
               {startSandwich.homemade ? 'Homemade' : editShop?.name ?? 'Unknown shop'}
             </span>
             <strong class="form-context-sandwich">{startSandwich.name}</strong>
-            <span class="muted">{[editing.date ? formatDate(editing.date) : 'Undated', startSandwich.homemade ? '' : editShop?.geography].filter(Boolean).join(' · ')}</span>
+            <span class="muted">{[copying ? `Copied from ${source.date ? formatDate(source.date) : 'an undated visit'}` : source.date ? formatDate(source.date) : 'Undated', startSandwich.homemade ? '' : editShop?.geography].filter(Boolean).join(' · ')}</span>
           </span>
           {visit.overall != null && <ScoreBadge score={visit.overall} />}
         </div>
       )}
 
-      {!editing && (
+      {copying && <p class="note form-copy-note" data-testid="copy-note">A new visit with the same scores, price, changes and notes. Set its date, change anything that was different, and save.</p>}
+
+      {!known && (
         <section class="form-card">
           <h2 class="form-card-title">Where</h2>
           <div class="segmented" role="radiogroup" aria-label="Kind of place">
@@ -159,7 +174,7 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
         </section>
       )}
 
-      {!editing && sandwichSection}
+      {!known && sandwichSection}
 
       <section class="form-card">
         <h2 class="form-card-title">Scores</h2>
@@ -175,7 +190,7 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
         <h2 class="form-card-title">When and how much</h2>
         <div class="grid2">
           <label class="field"><span>Date</span>
-            <input type="date" value={visit.date ?? ''} required={!editing} aria-label="Date" onInput={(e) => setV('date')((e.target as HTMLInputElement).value || null)} /></label>
+            <input type="date" value={visit.date ?? ''} required={!editing} aria-label="Date" autoFocus={!!copying} onInput={(e) => setV('date')((e.target as HTMLInputElement).value || null)} /></label>
           <label class="field"><span>Price</span>
             <span class="money"><span class="money-sign" aria-hidden="true">$</span><PriceInput value={visit.price ?? null} onChange={setV('price')} /></span></label>
         </div>
@@ -201,12 +216,12 @@ export function VisitForm({ data, writer, onSaved, shopId: initialShop, sandwich
           alt={photo ? 'New photo' : 'Current photo'} />
       </section>
 
-      {editing && sandwichSection}
+      {known && sandwichSection}
 
       {error && <p class="error" role="alert">{error}</p>}
       <div class="form-actions">
         <a class="button button-secondary" href={cancelHref}>Cancel</a>
-        <button type="submit" class="button form-save" disabled={!!saving}>{saving || (editing ? 'Save changes' : 'Save sandwich')}</button>
+        <button type="submit" class="button form-save" disabled={!!saving}>{saving || (editing ? 'Save changes' : copying ? 'Save new visit' : 'Save sandwich')}</button>
       </div>
     </form>
   );
