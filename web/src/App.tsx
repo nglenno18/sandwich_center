@@ -468,7 +468,7 @@ export function App() {
               onLocate={locateOnMap} locating={locating}
               discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={area ? `area:${area}` : mapMode} outline={area ? areaLook.boundary : null}
               onSaveNew={canSave ? saveNewPlace : undefined}
-              onUserMove={discoverOn || area ? setViewBox : undefined} goTo={goTo?.box ?? null} />
+              onUserMove={discoverOn || area ? setViewBox : undefined} goTo={goTo?.box ?? null} views={views} />
             <MapModes mode={mapMode} onChange={changeMode} />
             {(discoverOn || area) && viewBox && viewBox !== searchBox && (
               <button type="button" class="search-here" data-testid="search-here" onClick={() => { setFocusPlace(null); setGoTo(null); setSearchBox(viewBox); }}>

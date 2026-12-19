@@ -48,8 +48,8 @@ export function useArea(area: string, shops: Shop[]) {
   return { boundary, places: marked, retry: () => setAttempt((n) => n + 1) };
 }
 
-function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
-  area: string; shops: Shop[]; views: SandwichView[]; onSelect: (id: string) => void; showWish: boolean; setShowWish: (on: boolean) => void;
+function AreaSection({ area, shops, views, all, onSelect, showWish, setShowWish }: {
+  area: string; shops: Shop[]; views: SandwichView[]; all: SandwichView[]; onSelect: (id: string) => void; showWish: boolean; setShowWish: (on: boolean) => void;
 }) {
   const { boundary, places, retry } = useArea(area, shops);
   // His shops tagged with this area, plus wishlist shops that fall inside the outline.
@@ -85,7 +85,7 @@ function AreaSection({ area, shops, views, onSelect, showWish, setShowWish }: {
   return (
     <>
       <div class="drill-map">
-        <AreaMap boundary={boundary} pins={pins} others={others} onSelect={onSelect} onUserMove={setViewBox} focusOther={focusOther} loading={!!busy} />
+        <AreaMap boundary={boundary} pins={pins} others={others} views={all} onSelect={onSelect} onUserMove={setViewBox} focusOther={focusOther} loading={!!busy} />
         {busy && (
           <div class="map-busy" data-testid="drill-busy" aria-hidden="true">
             <span class="spinner spinner-lg" />
@@ -163,8 +163,8 @@ export function DrillPage({ drill, views, shops, ranks }: { drill: Drill; views:
         {avg != null && ` · avg ${avg.toFixed(1)}`}
       </p>
       {drill.kind === 'area'
-        ? <AreaSection area={drill.value} shops={shops} views={matching} onSelect={onSelect} showWish={showWish} setShowWish={setShowWish} />
-        : pins.length > 0 && <div class="drill-map"><MapView pins={pins} selectedShop={selected} onSelect={onSelect} onClear={clear} me={null} /><WishToggle on={showWish} onChange={setShowWish} /></div>}
+        ? <AreaSection area={drill.value} shops={shops} views={matching} all={views} onSelect={onSelect} showWish={showWish} setShowWish={setShowWish} />
+        : pins.length > 0 && <div class="drill-map"><MapView pins={pins} selectedShop={selected} onSelect={onSelect} onClear={clear} me={null} views={views} /><WishToggle on={showWish} onChange={setShowWish} /></div>}
       <CardList groups={groups} me={null} selectedShop={selected} context={drillTitle(drill)} />
       {selectedShop && <ShopCard shop={selectedShop} views={shopSandwiches(views, selectedShop.shop_id)} all={views} onClose={clear} ranks={ranks} />}
     </section>
