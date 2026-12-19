@@ -708,3 +708,6 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .again-form label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); }
 .again-form input { font: inherit; font-size: 16px; padding: 0.45rem 0.55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
 .again-actions { display: flex; align-items: center; gap: 0.5rem; }
+.field-hint { color: var(--muted); font-size: 0.8rem; }
+.match-note { margin: -0.2rem 0 0.4rem; }
+.match-note .link { padding: 0; font-size: inherit; }
