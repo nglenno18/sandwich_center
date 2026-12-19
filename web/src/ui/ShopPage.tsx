@@ -84,55 +84,24 @@ function shopPhotos(views: SandwichView[]) {
 }
 
 type MyPhoto = ReturnType<typeof shopPhotos>[number];
-const MOCK = (typeof localStorage !== 'undefined' && localStorage.getItem('mock-visit-photos')) || 'a';
 const ORD = ['', '1st', '2nd', '3rd'];
 const ordinal = (n: number) => ORD[n] ?? `${n}th`;
-const shortDate = (d: string) => d ? formatDate(d) : '';
-/** "Mar 14, 2025", "2nd visit · Aug 2, 2025", or for an undated one "2nd visit" / "Undated". */
-function visitLabel(p: MyPhoto) {
-  const when = shortDate(p.date);
-  if (p.of > 1) return when ? `${when} · ${ordinal(p.nth)}` : `${ordinal(p.nth)} visit`;
-  return when || 'Undated';
-}
-const visitHref = (p: MyPhoto) => `${href({ name: 'sandwich', id: p.v.sandwich.sandwich_id })}?visit=${encodeURIComponent(p.x.visit_id)}`;
+/** A photo opens its sandwich at the visit it was taken on. */
+const visitHref = (p: MyPhoto) => href({ name: 'sandwich', id: p.v.sandwich.sandwich_id, visit: p.x.visit_id });
+/** The date the photo was taken, stamped on its corner like a film print. */
+const Stamp = ({ p }: { p: MyPhoto }) => <span class="photo-stamp" data-testid="photo-stamp">{p.date ? formatDate(p.date) : 'Undated'}</span>;
 
+/** Your sandwich photos under Google's storefront ones: each stamped with its visit's date and score, and "2nd visit" on a repeat. */
 function MyPhotos({ mine }: { mine: MyPhoto[] }) {
-  if (MOCK === 'c') {
-    const days: { date: string; items: MyPhoto[] }[] = [];
-    for (const p of mine) {
-      const last = days[days.length - 1];
-      if (last && p.date && last.date === p.date) last.items.push(p); else days.push({ date: p.date, items: [p] });
-    }
-    return (
-      <div class="my-photos my-photos-days" data-testid="my-photos" aria-label="Your sandwich photos">
-        {days.map((d) => (
-          <div class="photo-day" key={d.date + d.items[0].photo}>
-            <div class="photo-day-head"><strong>{d.date ? shortDate(d.date) : 'Undated'}</strong>{d.items.length > 1 && <span> · {d.items.length} sandwiches</span>}</div>
-            <div class="photo-day-row">
-              {d.items.map((p) => (
-                <a key={p.photo} href={visitHref(p)} class="my-photo">
-                  <img src={photoUrl(p.photo, 300)} alt={p.v.sandwich.name} loading="lazy" />
-                  <ScoreBadge score={p.x.overall} draft={p.x.score_status === 'draft'} />
-                  <span>{p.v.sandwich.name}</span>
-                  {p.of > 1 && <span class="my-photo-when">{ordinal(p.nth)} time</span>}
-                </a>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  }
   return (
-    <div class={`my-photos my-photos-${MOCK}`} data-testid="my-photos" aria-label="Your sandwich photos">
+    <div class="my-photos" data-testid="my-photos" aria-label="Your sandwich photos">
       {mine.map((p) => (
         <a key={p.photo} href={visitHref(p)} class="my-photo">
           <img src={photoUrl(p.photo, 300)} alt={p.v.sandwich.name} loading="lazy" />
-          {MOCK === 'b' && <span class="photo-stamp">{p.date ? shortDate(p.date) : 'Undated'}</span>}
-          {MOCK === 'b' && <ScoreBadge score={p.x.overall} draft={p.x.score_status === 'draft'} />}
-          {MOCK === 'b' && p.of > 1 && <span class="photo-nth">{ordinal(p.nth)} visit</span>}
-          <span>{p.v.sandwich.name}</span>
-          {MOCK === 'a' && <span class="my-photo-when">{visitLabel(p)}</span>}
+          <Stamp p={p} />
+          {p.of > 1 && <span class="photo-nth" data-testid="photo-nth">{ordinal(p.nth)} visit</span>}
+          <ScoreBadge score={p.x.overall} draft={p.x.score_status === 'draft'} />
+          <span class="my-photo-name">{p.v.sandwich.name}</span>
         </a>
       ))}
     </div>
@@ -204,9 +173,8 @@ export function ShopPage({ shop, views, all, canEdit, onSaveShop, geocode, me, r
           {photos.slice(0, 3).map((p, i) => (
             <a key={p.photo} href={visitHref(p)} class={i === 0 ? 'shop-photo-main' : 'shop-photo'}>
               <img src={photoUrl(p.photo, i === 0 ? 900 : 400)} alt={p.v.sandwich.name} />
-              {MOCK === 'b'
-                ? <><span class="photo-stamp">{p.date ? shortDate(p.date) : 'Undated'}</span>{i === 0 && <span class="shop-photo-caption">{p.v.sandwich.name}</span>}</>
-                : <span class="shop-photo-caption">{i === 0 ? <>{p.v.sandwich.name} <em>· {visitLabel(p)}</em></> : (p.date ? shortDate(p.date) : visitLabel(p))}</span>}
+              <Stamp p={p} />
+              {i === 0 && <span class="shop-photo-caption">{p.v.sandwich.name}</span>}
               {i === 2 && photos.length > 3 && <span class="shop-photo-more">+{photos.length - 3}</span>}
             </a>
           ))}

@@ -4,7 +4,7 @@ import { isSaving, nudge } from '../data/saveLock';
 
 export type Route =
   | { name: 'home' }
-  | { name: 'sandwich'; id: string }
+  | { name: 'sandwich'; id: string; /** Open at this visit (from a photo on the shop page). */ visit?: string }
   | { name: 'shop'; id: string }
   | { name: 'editSandwich'; id: string }
   | { name: 'wishlist' }
@@ -19,7 +19,7 @@ export function parseHash(hash: string): Route {
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
   const q = new URLSearchParams(query);
   switch (parts[0]) {
-    case 's': return parts[1] ? { name: 'sandwich', id: parts[1] } : { name: 'home' };
+    case 's': return parts[1] ? { name: 'sandwich', id: parts[1], ...(q.get('visit') ? { visit: q.get('visit')! } : {}) } : { name: 'home' };
     case 'shop': return parts[1] ? { name: 'shop', id: parts[1] } : { name: 'home' };
     case 'edit-sandwich': return parts[1] ? { name: 'editSandwich', id: parts[1] } : { name: 'home' };
     case 'wishlist': return { name: 'wishlist' };
@@ -36,7 +36,7 @@ export function parseHash(hash: string): Route {
 
 export function href(r: Route): string {
   switch (r.name) {
-    case 'sandwich': return `#/s/${encodeURIComponent(r.id)}`;
+    case 'sandwich': return `#/s/${encodeURIComponent(r.id)}${r.visit ? `?visit=${encodeURIComponent(r.visit)}` : ''}`;
     case 'shop': return `#/shop/${encodeURIComponent(r.id)}`;
     case 'editSandwich': return `#/edit-sandwich/${encodeURIComponent(r.id)}`;
     case 'add': {
