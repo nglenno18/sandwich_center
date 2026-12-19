@@ -411,7 +411,7 @@ export function App() {
       <SavingNotice />
       {data && route.name === 'home' && <HomeHeader views={views} shops={data.data.shops} />}
       <header class="topbar">
-        <a class="brand" href={href({ name: "home" })}>🥪 <span class="brand-text">Sandwich Log</span></a>
+        <a class="brand" href={href({ name: "home" })}>🥪 <span class="brand-text">Sandwich Center</span></a>
         <nav class="tabs" aria-label="Sections">
           <a href={href({ name: 'home' })} aria-current={tab === 'home' ? 'page' : undefined}>Sandwiches</a>
           <a href={href({ name: 'stats' })} aria-current={tab === 'stats' ? 'page' : undefined}>Stats</a>

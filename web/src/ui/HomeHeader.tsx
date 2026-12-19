@@ -16,7 +16,7 @@ export function HomeHeader({ views, shops }: { views: SandwichView[]; shops: Sho
   return (
     <header class={`home-header home-header-${HEADER_LOOK}`} data-testid="home-header">
       <div class="home-header-inner">
-        <h1 class="home-title"><span class="home-title-icon" aria-hidden="true">🥪</span> Sandwich <span>Log</span></h1>
+        <h1 class="home-title"><span class="home-title-icon" aria-hidden="true">🥪</span> Sandwich <span>Center</span></h1>
         <p class="home-tally">{tally.map((t, i) => <span key={t} class={`home-tally-${i}`}>{t}</span>)}</p>
       </div>
       <div class="home-stripe" aria-hidden="true"><span /><span /><span /><span /></div>

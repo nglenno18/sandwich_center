@@ -837,3 +837,24 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .home-header-wrap .home-title { background: #b8321a; padding: 0.25rem 0.9rem 0.3rem; border-radius: 999px; transform: rotate(-2deg);
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15), inset 0 0 0 2px rgba(255, 255, 255, 0.35); font-size: 1.25rem; }
 @media (min-width: 900px) { .home-header-wrap .home-title { font-size: 1.45rem; } }
+
+/* Wrapper, crumpled: lit paper wrinkles, two fold creases, a folded-back corner, and a serrated bottom edge like deli paper torn off the roll. */
+.home-header-wrap { --crumple: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='600'%20height='240'%3E%3Cfilter%20id='c'%20x='0'%20y='0'%20width='100%25'%20height='100%25'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.008%200.022'%20numOctaves='5'%20seed='11'/%3E%3CfeDiffuseLighting%20lighting-color='%23fff'%20surfaceScale='4'%3E%3CfeDistantLight%20azimuth='235'%20elevation='50'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20filter='url%28%23c%29'/%3E%3C/svg%3E"); overflow: hidden;
+  background:
+    linear-gradient(100deg, transparent 31%, rgba(255, 255, 255, 0.28) 31.3%, rgba(70, 40, 10, 0.16) 31.8%, transparent 34%),
+    linear-gradient(77deg, transparent 67%, rgba(70, 40, 10, 0.14) 67.2%, rgba(255, 255, 255, 0.22) 67.8%, transparent 70%),
+    var(--crumple) 0 0 / 520px 208px, var(--grain), linear-gradient(180deg, #dcbc92, #c9a477);
+  background-blend-mode: normal, normal, multiply, normal, normal; }
+.home-header-wrap .home-header-inner { padding-bottom: 1rem; }
+.home-header-wrap .home-stripe { display: none; }
+/* Folded-back top right corner: the paper's underside showing, with a shadow where it lifts. */
+.home-header-wrap::before { content: ''; position: absolute; top: 0; right: 0; width: 46px; height: 46px; z-index: 1;
+  background: linear-gradient(225deg, var(--surface) 50%, #ecd6b4 50%, #d9bb8f 100%);
+  box-shadow: -3px 3px 6px rgba(60, 35, 10, 0.25); border-bottom-left-radius: 4px; }
+/* Serrated bottom edge: small white teeth, the top bar's color, cut into the paper. */
+.home-header-wrap::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9px;
+  background: linear-gradient(135deg, transparent 50%, var(--surface) 50%) 0 0 / 12px 9px repeat-x,
+    linear-gradient(225deg, transparent 50%, var(--surface) 50%) 0 0 / 12px 9px repeat-x;
+  filter: drop-shadow(0 -1px 0 rgba(90, 55, 20, 0.25)); }
+.home-header-wrap .home-tally { position: relative; z-index: 2; }
+@media (min-width: 900px) { .home-header-wrap::before { width: 56px; height: 56px; } .home-header-wrap .home-tally { margin-right: 48px; } }
