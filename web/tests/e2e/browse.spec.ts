@@ -349,8 +349,6 @@ test('on a phone the shop card shrinks back to fit when a dot with fewer sandwic
     for (const pin of await page.locator('path.pin:not(.pin-wishlist)').all()) {
       // Opening a card moves the map; Leaflet hides its dots while it zooms, so wait for that to finish.
       await expect(page.locator('.leaflet-zoom-anim')).toHaveCount(0);
-      // Leaflet empties the path of a dot panned outside the map's drawn area; that one can't be the shop we want to tap.
-      if (!(await pin.isVisible())) continue;
       await pin.click({ force: true });
       if (await card.getByRole('heading', { name }).isVisible()) return;
     }
@@ -369,12 +367,8 @@ test('on a phone the shop card shrinks back to fit when a dot with fewer sandwic
   await expect(card.getByTestId('shop-item')).toHaveCount(1);
   expect((await card.boundingBox())!.height).toBeLessThan(tall - 30);
   expect(await snug()).toBeLessThan(30);
-  // The page scrolls back only as far as the card needs: the home header may stay scrolled away, but the map shows in full
-  // under the top bar, and the card still ends at the bottom of the screen (the map takes up the room).
-  const top = (await page.locator('.topbar').boundingBox())!;
-  const mapBox = (await page.getByTestId('map').boundingBox())!;
-  expect(mapBox.y).toBeGreaterThanOrEqual(top.y + top.height - 1);
-  expect(await page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(await page.getByTestId('home-header').evaluate((el) => el.getBoundingClientRect().height));
+  // The page is back where the map shows in full, and the card still ends at the bottom of the screen (the map takes up the room).
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   const box = (await card.boundingBox())!;
   expect(Math.abs(box.y + box.height - 844)).toBeLessThan(12);
 });
