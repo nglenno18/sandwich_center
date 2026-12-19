@@ -35,6 +35,25 @@ export function buildViews(data: Dataset): SandwichView[] {
   });
 }
 
+/**
+ * The average overall score across every scored visit, to one decimal, when a sandwich has at least two scored
+ * visits. Shown as info only: the ranking always uses the latest visit's score.
+ */
+export function averageScore(visits: Visit[]): { avg: number; n: number } | null {
+  const scores = visits.map((v) => v.overall).filter((x): x is number => x != null);
+  if (scores.length < 2) return null;
+  return { avg: Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10, n: scores.length };
+}
+
+/** The visit whose score ranks a sandwich: the latest one with a score (same rule as buildViews). */
+export function rankingVisit(visits: Visit[]): Visit | null {
+  const sorted = [...visits].sort(compareDates);
+  const dated = sorted.filter((v) => v.date);
+  const latest = dated.length ? dated[dated.length - 1] : sorted[sorted.length - 1] ?? null;
+  if (latest?.overall != null) return latest;
+  return [...sorted].reverse().find((v) => v.overall != null) ?? null;
+}
+
 export interface Filters {
   text: string;
   bread: string[];

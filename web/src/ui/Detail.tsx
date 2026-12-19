@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks';
 import { groupRepeats } from '../domain/repeats';
+import { averageScore } from '../domain/logic';
+import { rankWorthShowing } from '../domain/rank';
 import { whileSaving } from '../data/saveLock';
 import { VisitTimeline } from './VisitTimeline';
 import { todayLocal } from './VisitForm';
@@ -11,7 +13,6 @@ import type { Visit } from '../domain/types';
 import { awayFrom, formatDate, photoUrl, scoreColor } from './format';
 import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
-import { ScoreTrend } from './ScoreTrend';
 import { toLines } from './fields';
 import type { Shop } from '../domain/types';
 
@@ -150,6 +151,8 @@ function ListSteps({ id }: { id: string }) {
   );
 }
 
+const avgTitle = (n: number) => `Your ranking uses your latest visit's score. This is the average of all ${n} scored visits.`;
+
 export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
   v: SandwichView; all: SandwichView[]; canEdit: boolean; auth?: Auth; me?: LatLng | null;
   /** "+1" on a visit: had it again on a picked date, the same way (saved as a new dated visit). */
@@ -158,6 +161,10 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
   ranks?: Map<string, number>;
 }) {
   const s = v.sandwich;
+  const avg = averageScore(v.visits);
+  const placed = ranks?.get(s.sandwich_id);
+  /** His place in the ranking, only when it's near the top. */
+  const rank = placed != null && rankWorthShowing(placed, ranks!.size) ? placed : null;
   const photos = v.visits.filter((x) => x.photo_id);
   const compares = s.compare_to.map((id) => all.find((x) => x.sandwich.sandwich_id === id)).filter(Boolean) as SandwichView[];
   const tags = ([['Bread', s.bread], ['Meat', s.meat], ['Shape', s.shape], ['Prep', s.prep]] as [string, string][]).filter(([, val]) => val);
@@ -206,13 +213,24 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
             </div>
           )}
         </div>
-        <div class="detail-score">
-          <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
-          {ranks?.has(s.sandwich_id) && (
-            <span class="shop-item-rank" data-testid="detail-rank" title={`#${ranks.get(s.sandwich_id)} of ${ranks.size} in your ranking`}>
-              #{ranks.get(s.sandwich_id)}<small>of {ranks.size}</small>
+        <div class={`detail-score${rank != null ? ' detail-score-ranked' : ''}`}>
+          <div class="detail-score-row">
+            {rank != null && (
+              <span class="detail-side detail-rank" data-testid="detail-rank" title={`#${rank} of ${ranks!.size} in your ranking`}>
+                <strong>#{rank}</strong><small>of {ranks!.size}</small>
+              </span>
+            )}
+            <ScoreBadge score={v.score} draft={v.latest?.score_status === 'draft'} size="lg" />
+          </div>
+          {avg && (rank != null ? (
+            <span class="detail-avg-line" data-testid="score-average" title={avgTitle(avg.n)}>
+              Avg <strong>{avg.avg}</strong> · {avg.n} visits
             </span>
-          )}
+          ) : (
+            <span class="detail-side detail-avg" data-testid="score-average" title={avgTitle(avg.n)}>
+              <strong>{avg.avg}</strong><small>avg of {avg.n}</small>
+            </span>
+          ))}
         </div>
       </header>
       {newest.length > 0 && (
@@ -225,7 +243,6 @@ export function Detail({ v, all, canEdit, auth, me, ranks, onHadAgain }: {
       {!canEdit && auth && <SignInToEdit auth={auth} />}
 
 
-      {v.visits.filter((x) => x.overall != null).length > 1 && <ScoreTrend visits={v.visits} />}
 
       {groups.length > 1 && (
         <section>

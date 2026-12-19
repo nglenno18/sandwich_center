@@ -67,12 +67,13 @@ test('near me sorts by distance (R17)', async ({ page, context }) => {
   await expect(page.getByTestId('card').first()).toContainText('mi');
 });
 
-test('detail shows visits, trend and compare links (R18, R20, R21)', async ({ page }) => {
+test('detail shows visits, average and compare links (R18, R20, R21)', async ({ page }) => {
   await page.getByTestId('card').filter({ hasText: 'Club' }).click();
   await expect(page.getByRole('heading', { name: "J.P. Graham's", level: 1 })).toBeVisible();
   await expect(page.locator('.detail-sandwich')).toHaveText('Club');
   await expect(page.getByTestId('visit')).toHaveCount(2);
-  await expect(page.getByRole('heading', { name: 'Score over time' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Score over time' })).toHaveCount(0);
+  await expect(page.getByTestId('score-average')).toHaveText('Avg 7.5 · 2 visits');
   await page.getByRole('link', { name: /Red Star · Turkey/ }).click();
   await expect(page.getByRole('heading', { name: 'Red Star', level: 1 })).toBeVisible();
   await expect(page.locator('.detail-sandwich')).toHaveText('Turkey');

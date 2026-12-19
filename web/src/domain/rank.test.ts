@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixture } from './fixtures';
 import { buildViews, sortViews } from './logic';
-import { moveTo, rankMap, rankedOrder } from './rank';
+import { moveTo, rankMap, rankedOrder, rankWorthShowing } from './rank';
 
 const views = buildViews(fixture);
 const ids = (vs: { sandwich: { sandwich_id: string } }[]) => vs.map((v) => v.sandwich.sandwich_id);
@@ -29,5 +29,15 @@ describe('ranking the score list', () => {
     expect(moveTo(order, 'd', { beforeId: 'b' })).toEqual(['a', 'd', 'b', 'c']);
     expect(moveTo(order, 'a', { afterId: 'c' })).toEqual(['b', 'c', 'a', 'd']);
     expect(moveTo(order, 'b', {})).toEqual(['a', 'c', 'd', 'b']);
+  });
+});
+
+describe('which ranks are worth showing', () => {
+  it('is the top 25, or the top 50 past 100 sandwiches', () => {
+    expect(rankWorthShowing(25, 80)).toBe(true);
+    expect(rankWorthShowing(26, 80)).toBe(false);
+    expect(rankWorthShowing(26, 100)).toBe(false);
+    expect(rankWorthShowing(50, 101)).toBe(true);
+    expect(rankWorthShowing(51, 101)).toBe(false);
   });
 });

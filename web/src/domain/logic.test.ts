@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fixture, visit } from './fixtures';
 import {
   applyFilters, bestScoreByShop, buildViews, chainFromLocationCount, compareDates, distanceKm, emptyFilters,
-  groupViews, mapPins, sortViews, sortWishlist,
+  groupViews, mapPins, sortViews, sortWishlist, averageScore, rankingVisit,
 } from './logic';
 
 const views = buildViews(fixture);
@@ -115,5 +115,19 @@ describe('chain rule (R8)', () => {
     expect(chainFromLocationCount(1)).toBe('local');
     expect(chainFromLocationCount(2)).toBe('local');
     expect(chainFromLocationCount(3)).toBe('chain');
+  });
+});
+
+describe('repeat visits', () => {
+  it('averages every scored visit, only once there are two', () => {
+    const club = fixture.visits.filter((v) => v.sandwich_id === 'jp-club');
+    expect(averageScore(club)).toEqual({ avg: 7.5, n: 2 });
+    expect(averageScore(club.slice(0, 1))).toBeNull();
+    expect(averageScore([...club, visit({ visit_id: 'x', sandwich_id: 'jp-club', overall: null })])).toEqual({ avg: 7.5, n: 2 });
+  });
+  it('the latest scored visit ranks the sandwich', () => {
+    const club = fixture.visits.filter((v) => v.sandwich_id === 'jp-club');
+    expect(rankingVisit([...club].reverse())?.visit_id).toBe('jp-club-2');
+    expect(rankingVisit([])).toBeNull();
   });
 });
