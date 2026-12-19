@@ -409,6 +409,7 @@ export function App() {
   return (
     <div class="app">
       <SavingNotice />
+      {data && route.name === 'home' && <HomeHeader views={views} shops={data.data.shops} />}
       <header class="topbar">
         <a class="brand" href={href({ name: "home" })}>🥪 <span class="brand-text">Sandwich Log</span></a>
         <nav class="tabs" aria-label="Sections">
@@ -462,7 +463,6 @@ export function App() {
       {data && route.name === 'drill' && (
         <DrillPage key={`${route.kind}/${route.value}`} drill={{ kind: route.kind, value: route.value }} views={views} shops={data.data.shops} ranks={overallRank} />
       )}
-      {data && route.name === 'home' && <HomeHeader views={views} shops={data.data.shops} />}
       {data && route.name === 'home' && (
         <main class="home">
           <div class="home-map">

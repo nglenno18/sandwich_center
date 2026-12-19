@@ -784,23 +784,36 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .shop-page .shop-map { border-color: color-mix(in srgb, var(--tone, #ccc) 55%, #fff); }
 .shop-page-wish .tag-wish { background: #fff; border: 1px solid color-mix(in srgb, var(--mustard) 60%, #fff); }
 
-/* Home page header: the log's name on a warm bread-colored band, with a layered stripe (bread, tomato, lettuce, mustard) under it. */
-.home-header { background: var(--mustard-soft); position: relative; z-index: 3; }
-.home-header-inner { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0.15rem 1rem; padding: 0.6rem 1rem 0.5rem; }
-.home-title { margin: 0; font-size: 1.3rem; font-weight: 800; letter-spacing: -0.01em; color: #3a2a00; line-height: 1.15; }
-.home-title span { color: var(--tomato); }
+/* Home page header, above the top bar: the log's name, a tally, and a layered stripe (bread, tomato, lettuce, mustard).
+   Each look sets the band, title, accent and chip colors; HEADER_LOOK in HomeHeader.tsx picks one. */
+.home-header { --hh-bg: var(--mustard-soft); --hh-ink: #3a2a00; --hh-accent: var(--tomato); --hh-chip-bg: #fff; --hh-chip-ink: var(--mustard-ink); --hh-chip-line: color-mix(in srgb, var(--mustard) 50%, #fff);
+  background: var(--hh-bg); color: var(--hh-ink); position: relative; z-index: 3; }
+.home-header-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.3rem 1rem; padding: 0.7rem 1rem 0.6rem; }
+.home-title { margin: 0; font-size: 1.45rem; font-weight: 800; letter-spacing: -0.01em; color: inherit; line-height: 1.15; }
+.home-title span:not(.home-title-icon) { color: var(--hh-accent); }
+.home-title-icon { font-size: 1.2rem; }
 .home-tally { margin: 0; display: flex; flex-wrap: wrap; gap: 0.3rem; font-size: 0.8rem; font-weight: 600; }
-.home-tally span { padding: 0.1rem 0.55rem; border-radius: 999px; background: #fff; border: 1px solid color-mix(in srgb, var(--mustard) 50%, #fff); color: var(--mustard-ink); }
-.home-tally .home-tally-1 { color: var(--basil-ink); border-color: color-mix(in srgb, var(--basil) 35%, #fff); }
-.home-tally .home-tally-2 { color: #6b5000; background: #fff6cc; border-color: #ffd23f; }
+.home-tally span { padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--hh-chip-bg); border: 1px solid var(--hh-chip-line); color: var(--hh-chip-ink); }
 .home-stripe { display: flex; height: 6px; }
 .home-stripe span { flex: 1; }
 .home-stripe span:nth-child(1) { background: #d9a441; }
 .home-stripe span:nth-child(2) { background: var(--tomato); }
 .home-stripe span:nth-child(3) { background: var(--basil); }
 .home-stripe span:nth-child(4) { background: var(--mustard); }
+/* With the header up top, the top bar's own name would say it twice. */
+.app:has(.home-header) .brand-text { display: none; }
 @media (min-width: 900px) {
-  .home-header-inner { padding: 0.75rem 1.25rem 0.65rem; }
-  .home-title { font-size: 1.55rem; }
+  .home-header-inner { padding: 0.8rem 1.25rem 0.7rem; }
+  .home-title { font-size: 1.7rem; }
   .home-tally { font-size: 0.85rem; }
 }
+
+/* Looks */
+.home-header-tomato { --hh-bg: #b8321a; --hh-ink: #fff; --hh-accent: #ffd66b; --hh-chip-bg: rgba(255, 255, 255, 0.16); --hh-chip-ink: #fff; --hh-chip-line: rgba(255, 255, 255, 0.35); }
+.home-header-basil { --hh-bg: #1f5e33; --hh-ink: #fdf6e3; --hh-accent: #ffd23f; --hh-chip-bg: rgba(255, 255, 255, 0.14); --hh-chip-ink: #fdf6e3; --hh-chip-line: rgba(255, 255, 255, 0.3); }
+.home-header-rye { --hh-bg: #2b211a; --hh-ink: #f6ead2; --hh-accent: #f2c14e; --hh-chip-bg: rgba(242, 193, 78, 0.14); --hh-chip-ink: #f6d98a; --hh-chip-line: rgba(242, 193, 78, 0.4); }
+.home-header-gingham { --hh-bg: #fff; --hh-ink: #2a1a10; --hh-accent: #c93a1c; --hh-chip-bg: #fff; --hh-chip-ink: #8a2a14; --hh-chip-line: #e9b3a6;
+  background-color: #fff;
+  background-image: linear-gradient(90deg, rgba(201, 58, 28, 0.16) 50%, transparent 50%), linear-gradient(rgba(201, 58, 28, 0.16) 50%, transparent 50%);
+  background-size: 22px 22px; }
+.home-header-gingham .home-title { display: inline-block; background: #fff; padding: 0.1rem 0.5rem; border-radius: 8px; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08); }
