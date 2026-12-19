@@ -123,7 +123,15 @@ export function markChains<T extends OtherShop>(found: T[], flagged: string[]): 
 
 /** Overpass QL for sandwich places inside a box: delis, sandwich cuisines, and places with sandwich words in the name. */
 export function overpassQuery(b: Bbox): string {
-  const box = `(${b.south.toFixed(5)},${b.west.toFixed(5)},${b.north.toFixed(5)},${b.east.toFixed(5)})`;
+  return sandwichQuery(`(${b.south.toFixed(5)},${b.west.toFixed(5)},${b.north.toFixed(5)},${b.east.toFixed(5)})`);
+}
+
+/** The same sandwich places, within `meters` of a line (a route), for the Detour tab. */
+export function corridorQuery(line: { lat: number; lng: number }[], meters: number): string {
+  return sandwichQuery(`(around:${Math.round(meters)},${line.map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join(',')})`);
+}
+
+function sandwichQuery(box: string): string {
   return `[out:json][timeout:25];
 (
   nwr["cuisine"~"sandwich|sub|deli|panini|hoagie|banh_mi|cheesesteak",i]${box};

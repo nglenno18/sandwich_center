@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { corridorCandidates, detourMinutes, directionsWithStop, lineKm, nearestOnLine, sortStops, thinLine } from './detour';
+
+// A straight drive north along a longitude, about 11 km.
+const line = [{ lat: 41.8, lng: -87.65 }, { lat: 41.85, lng: -87.65 }, { lat: 41.9, lng: -87.65 }];
+
+describe('nearestOnLine', () => {
+  it('measures how far off and how far along a point is', () => {
+    const r = nearestOnLine({ lat: 41.85, lng: -87.638 }, line); // ~1 km east of the middle
+    expect(r.offKm).toBeGreaterThan(0.9);
+    expect(r.offKm).toBeLessThan(1.1);
+    expect(r.alongKm).toBeCloseTo(lineKm(line) / 2, 0);
+  });
+  it('clamps to the ends', () => {
+    expect(nearestOnLine({ lat: 41.7, lng: -87.65 }, line).alongKm).toBe(0);
+  });
+});
+
+it('corridorCandidates keeps shops near the route, nearest first, up to a cap', () => {
+  const items = [
+    { id: 'far', lat: 41.85, lng: -87.4 },
+    { id: 'near', lat: 41.86, lng: -87.651 },
+    { id: 'mid', lat: 41.82, lng: -87.62 },
+  ];
+  expect(corridorCandidates(items, line).map((c) => c.id)).toEqual(['near', 'mid']);
+  expect(corridorCandidates(items, line, 1).map((c) => c.id)).toEqual(['near']);
+});
+
+it('detourMinutes is the extra time over the direct drive, never negative', () => {
+  expect(detourMinutes(1200, [300, 600, null, 1000], [1080, 900, 100, 100])).toEqual([3, 5, null, 0]);
+});
+
+it('thinLine keeps both ends and at most max points', () => {
+  const long = Array.from({ length: 500 }, (_, i) => ({ lat: 41 + i / 1000, lng: -87 }));
+  const t = thinLine(long, 50);
+  expect(t).toHaveLength(50);
+  expect(t[0]).toBe(long[0]);
+  expect(t[49]).toBe(long[499]);
+});
+
+it('sortStops orders by extra minutes or along the route', () => {
+  const s = [
+    { name: 'B', minutes: 8, alongKm: 1 },
+    { name: 'A', minutes: 3, alongKm: 9 },
+    { name: 'C', minutes: 3, alongKm: 4 },
+  ];
+  expect(sortStops(s, 'detour').map((x) => x.name)).toEqual(['C', 'A', 'B']);
+  expect(sortStops(s, 'route').map((x) => x.name)).toEqual(['B', 'C', 'A']);
+});
+
+it('directionsWithStop puts the shop on the way in Google Maps', () => {
+  const url = new URL(directionsWithStop({ lat: 41.8, lng: -87.6 }, { lat: 41.9, lng: -87.7 }, { lat: 41.85, lng: -87.65 }));
+  expect(url.searchParams.get('waypoints')).toBe('41.850000,-87.650000');
+  expect(url.searchParams.get('travelmode')).toBe('driving');
+});

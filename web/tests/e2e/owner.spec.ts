@@ -252,9 +252,7 @@ test('owner adds a new spot to want-to-try from the Areas list', async ({ page }
     if (body.action === 'saveShop') return { ok: true, shop_id: 'bari-foods' };
     return { ok: true, email: 'owner@example.com' };
   });
-  await page.goto('/');
-  await page.getByTestId('mode-area').click();
-  await page.getByTestId('area-pills').getByRole('tab', { name: 'West Town' }).click();
+  await page.goto('/#/areas/West%20Town');
   await page.getByTestId('area-new').getByTestId('area-save').click();
   await expect.poll(() => posts.find((p) => p.action === 'saveShop')).toMatchObject({ data: { name: 'Bari Foods', status: 'wishlist' } });
 });

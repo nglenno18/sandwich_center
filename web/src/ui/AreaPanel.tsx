@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { AreaItem, AreaSort } from '../domain/areaList';
 import type { OtherShop } from '../domain/area';
 import { groupViews, sortViews } from '../domain/logic';
@@ -16,9 +16,16 @@ import type { NewPlace } from '../domain/nearby';
 export function AreaPills({ areas, active, onPick, sort, setSort }: {
   areas: AreaItem[]; active: string | null; onPick: (name: string) => void; sort: AreaSort; setSort: (s: AreaSort) => void;
 }) {
+  // An area opened from a link (Stats) may be far down the row: bring its pill into view.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = row.current;
+    const on = el?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (el && on) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
+  }, [active]);
   return (
     <div class="area-bar">
-      <div class="area-pills" role="tablist" aria-label="Areas" data-testid="area-pills">
+      <div class="area-pills" role="tablist" aria-label="Areas" data-testid="area-pills" ref={row}>
         {areas.map((a) => (
           <button key={a.name} type="button" role="tab" aria-selected={a.name === active} class={`chip${a.name === active ? ' chip-on' : ''}`}
             onClick={(e) => { onPick(a.name); (e.currentTarget as HTMLElement).scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }}>
