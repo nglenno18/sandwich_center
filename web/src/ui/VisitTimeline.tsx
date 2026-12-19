@@ -1,7 +1,7 @@
 import { compareDates } from '../domain/logic';
 import type { Visit } from '../domain/types';
 import { toLines } from './fields';
-import { formatDate, scoreColor } from './format';
+import { formatDate } from './format';
 import { href } from './route';
 import { ScoreBadge } from './ScoreBadge';
 
@@ -21,7 +21,7 @@ export function VisitTimeline({ visits, canEdit, currentId, title = 'Every time 
           const note = toLines(x.notes)[0] ?? toLines(x.mods)[0] ?? '';
           const body = (
             <>
-              <span class="timeline-dot" aria-hidden="true" style={x.overall != null ? { background: scoreColor(x.overall) } : undefined} />
+              <span class="timeline-dot" aria-hidden="true" />
               <span class="timeline-date">{x.date ? formatDate(x.date) : 'Undated'}</span>
               <span class="timeline-note">{x.visit_id === currentId ? <strong>Editing now</strong> : note}</span>
               <ScoreBadge score={x.overall} draft={x.score_status === 'draft'} />
