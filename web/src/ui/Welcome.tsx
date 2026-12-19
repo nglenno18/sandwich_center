@@ -27,8 +27,9 @@ export function Welcome({ auth }: { auth: Auth }) {
   if (!show) return null;
   return (
     <div class="popup-backdrop" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div class="popup welcome" role="dialog" aria-modal="true" aria-label="Welcome to the Sandwich Center" data-testid="welcome">
-        <h2>🥪 Welcome to the Sandwich Center</h2>
+      <div class="popup welcome" role="dialog" aria-modal="true" aria-label="Welcome to Sandwich Station" data-testid="welcome">
+        <h2>🥪 Welcome to Sandwich Station</h2>
+        <p class="welcome-byline">Where's your next stop?</p>
         <p class="small">Keep a log of every sandwich you eat and figure out where the best ones are.</p>
         <ul class="welcome-list">
           {FEATURES.map(([icon, title, text]) => (
@@ -39,7 +40,7 @@ export function Welcome({ auth }: { auth: Auth }) {
           <strong>The sandwiches behind this are sample data:</strong> {OWNER_NAME}'s real Chicagoland log, so you can try everything first.
         </p>
         <p class="small">
-          When you're ready to start your own sandwich center, sign in with your Google account from the note at the top
+          When you're ready to start your own Sandwich Station, sign in with your Google account from the note at the top
           or the profile icon.
         </p>
         <button ref={look} type="button" class="button welcome-look" onClick={close}>See the sample sandwiches</button>

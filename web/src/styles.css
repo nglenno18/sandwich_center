@@ -27,7 +27,9 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 
 .topbar { position: sticky; top: 0; z-index: 1000; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
   padding: 0.6rem 1rem; background: var(--surface); border-bottom: 1px solid var(--line); }
-.brand { font-weight: 700; color: var(--ink); text-decoration: none; white-space: nowrap; }
+.brand { font-weight: 700; color: var(--ink); text-decoration: none; white-space: nowrap; display: flex; align-items: center; gap: 0.35rem; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.1; }
+.brand-byline { font-size: 0.7rem; font-weight: 500; font-style: italic; color: var(--muted); }
 .tabs { display: flex; gap: 0.25rem; overflow-x: auto; }
 .tabs a { padding: 0.35rem 0.7rem; border-radius: 999px; color: var(--ink); text-decoration: none; font-size: 0.9rem; white-space: nowrap; }
 .tabs a[aria-current='page'] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
@@ -543,6 +545,7 @@ h3 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; color: var(--muted); }
 .demo-close { position: absolute; top: 0.35rem; right: 0.5rem; background: none; border: 0; font-size: 1.3rem; line-height: 1;
   padding: 0.2rem 0.4rem; color: var(--muted); cursor: pointer; }
 .welcome h2 { margin: 0.25rem 0 0.25rem; font-size: 1.2rem; }
+.welcome-byline { margin: 0 0 0.6rem; font-style: italic; color: var(--muted); }
 .welcome-list { list-style: none; padding: 0; margin: 0.75rem 0; display: grid; gap: 0.6rem; }
 .welcome-list li { display: flex; gap: 0.65rem; align-items: flex-start; }
 .welcome-icon { font-size: 1.4rem; line-height: 1.2; }

@@ -374,7 +374,7 @@ test('anyone else who signs in gets their own empty log (R29: never the owner\'s
     localStorage.setItem('sandwich-log:auth:v1', JSON.stringify({ token: tok, email: 'friend@example.com', exp: Math.floor(Date.now() / 1000) + 3600 }));
   }, FRIEND);
   await page.goto('/');
-  await expect(page.getByTestId('empty-log')).toContainText('Your sandwich center is empty');
+  await expect(page.getByTestId('empty-log')).toContainText('Your Sandwich Station is empty');
   await expect(page.getByTestId('card')).toHaveCount(0);
   await expect(page.getByTestId('demo-banner')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Log a sandwich' })).toBeVisible();

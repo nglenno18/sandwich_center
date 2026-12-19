@@ -409,7 +409,7 @@ export function App() {
     <div class="app">
       <SavingNotice />
       <header class="topbar">
-        <a class="brand" href={href({ name: "home" })}>🥪 <span class="brand-text">Sandwich Log</span></a>
+        <a class="brand" href={href({ name: "home" })}>🥪 <span class="brand-text"><span class="brand-name">Sandwich Station</span><span class="brand-byline">Where's your next stop?</span></span></a>
         <nav class="tabs" aria-label="Sections">
           <a href={href({ name: 'home' })} aria-current={tab === 'home' ? 'page' : undefined}>Sandwiches</a>
           <a href={href({ name: 'stats' })} aria-current={tab === 'stats' ? 'page' : undefined}>Stats</a>
@@ -518,7 +518,7 @@ export function App() {
             )}
             {mapMode === 'all' && member && !views.length && (
               <div class="empty-log" data-testid="empty-log">
-                <h2>Your sandwich center is empty</h2>
+                <h2>Your Sandwich Station is empty</h2>
                 <p class="small">Log the first sandwich you eat, then rate it and drag your list into order as it grows. Tap <strong>New</strong> on the map to find shops near you.</p>
                 <a class="button" href={href({ name: 'add' })}>+ Log your first sandwich</a>
               </div>
