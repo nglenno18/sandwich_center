@@ -28,6 +28,7 @@ import { GoogleButton } from './ui/SignIn';
 import { DemoBanner } from './ui/DemoBanner';
 import { Welcome } from './ui/Welcome';
 import { ListPeek } from './ui/ListPeek';
+import { HomeHeader } from './ui/HomeHeader';
 import { findPlace, findShopsByName } from './data/osm';
 import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
@@ -461,6 +462,7 @@ export function App() {
       {data && route.name === 'drill' && (
         <DrillPage key={`${route.kind}/${route.value}`} drill={{ kind: route.kind, value: route.value }} views={views} shops={data.data.shops} ranks={overallRank} />
       )}
+      {data && route.name === 'home' && <HomeHeader views={views} shops={data.data.shops} />}
       {data && route.name === 'home' && (
         <main class="home">
           <div class="home-map">
