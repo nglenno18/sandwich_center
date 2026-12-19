@@ -450,3 +450,16 @@ for (const [label, size] of [['phone', { width: 390, height: 844 }], ['wide scre
     await expect.poll(scrolled).toBe(before);
   });
 }
+
+test('owner taps +1 today to log a repeat as a new dated visit', async ({ page }) => {
+  const posts: Record<string, unknown>[] = [];
+  await signedIn(page, (body) => { posts.push(body); return { ok: true, shop_id: 'potbelly', sandwich_id: 'pb-wreck', visit_id: 'pb-wreck-2' }; });
+  await page.goto('/#/s/pb-wreck');
+  await page.getByTestId('had-again').click();
+  await expect.poll(() => posts.find((p) => p.action === 'saveVisit')).toMatchObject({
+    data: { sandwich: { sandwich_id: 'pb-wreck' }, visit: { overall: 5, price: 10, score_status: 'confirmed' } },
+  });
+  const sent = posts.find((p) => p.action === 'saveVisit') as { data: { visit: Record<string, unknown> } };
+  expect(sent.data.visit.visit_id).toBeUndefined();
+  expect(sent.data.visit.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+});
