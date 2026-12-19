@@ -840,5 +840,7 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .detour-card-info .detour-add { margin-left: auto; }
 .leaflet-popup .detour-card-info { margin-top: 0.5rem; }
 .detour-stretch { background: var(--accent-soft); border-radius: 10px; padding: 0.5rem 0.7rem; margin: 0 0 0.6rem; }
-.detour-only-here { top: auto; bottom: 68px; }
+.detour-stretch-btns { position: absolute; left: 50%; bottom: 68px; transform: translateX(-50%); z-index: 640; display: flex; gap: 0.5rem; }
+.detour-stretch-btns .search-here { position: static; transform: none; }
+.detour-stretch-btns .detour-full-route { background: var(--surface, #fff); color: var(--ink, #1a1a1a); border: 1px solid var(--line, #ccc); }
 .popup-flag { display: block; margin-top: 0.35rem; color: var(--muted, #666); }

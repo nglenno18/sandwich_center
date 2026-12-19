@@ -253,7 +253,9 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
   useEffect(() => {
     const m = map.current;
     if (!m || !goTo) return;
-    fitAfterZoom(m, L.latLngBounds([goTo.south, goTo.west], [goTo.north, goTo.east]), { padding: [8, 8] });
+    // In Detour, leave room for the start/end card on top of the map.
+    fitAfterZoom(m, L.latLngBounds([goTo.south, goTo.west], [goTo.north, goTo.east]),
+      routeRef.current ? { paddingTopLeft: [24, 200], paddingBottomRight: [24, 24], maxZoom: 15 } : { padding: [8, 8] });
   }, [goTo]);
 
   const searching = !!discover?.searching;
