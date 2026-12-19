@@ -9,7 +9,8 @@ import type { Bbox } from '../domain/area';
 import { bestScoreByShop, distanceKm } from '../domain/logic';
 import { boxGeometry, type NewPlace } from '../domain/nearby';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
-import { fetchPlacesInBoxes, fetchRoute, fetchStopTimes, findPoint, type DriveRoute, type FoundPoint } from '../data/route';
+import { fetchRoute, fetchStopTimes, findPoint, type DriveRoute, type FoundPoint } from '../data/route';
+import { fetchSandwichPlacesAlong } from '../data/osm';
 import { ScoreBadge } from './ScoreBadge';
 
 /** New places are looked for this close to the route (km); his own shops use the wider corridor. */
@@ -97,8 +98,9 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
   const [error, setError] = useState('');
   const [route, setRoute] = useState<DriveRoute | null>(null);
   const [all, setAll] = useState<Stop[]>([]);
-  /** New spots along the route: how many of the searched pieces failed, out of how many. */
-  const [newsFailed, setNewsFailed] = useState<{ failed: number; of: number } | null>(null);
+  /** New spots along the route: still loading (his own shops are already listed), or failed to load. */
+  const [newsLoading, setNewsLoading] = useState(false);
+  const [newsFailed, setNewsFailed] = useState(false);
   const [tries, setTries] = useState(0);
   const shopsRef = useRef(shops);
   shopsRef.current = shops;
@@ -118,7 +120,8 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
     (async () => {
       setState('routing');
       setError('');
-      setNewsFailed(null);
+      setNewsFailed(false);
+      setNewsLoading(false);
       try {
         const r = await fetchRoute(a, to);
         if (!live) return;
@@ -126,24 +129,37 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
         setAll([]);
         setState('timing');
         const known = shopsRef.current;
-        const mine = corridorCandidates(known.filter((s) => s.lat != null && s.lng != null)
-          .map((s) => ({ id: s.shop_id, lat: s.lat!, lng: s.lng!, shop: s })), r.line, 60);
-        // New local places close to the route, searched in boxes along it; a box that fails only drops its spots.
-        const boxes = routeBoxes(r.line, 8, NEW_CORRIDOR_KM);
-        const found = await fetchPlacesInBoxes(boxes);
-        if (found.failed && live) setNewsFailed({ failed: found.failed, of: boxes.length });
-        const locals = dedupe(otherShopsInArea(found.places.filter((o) => !o.chain), boxGeometry(lineBox(r.line, 0.05)), known))
-          .map((o) => ({ ...o, km: distanceKm(a, o) }));
-        const news = corridorCandidates(locals, r.line, 80, NEW_CORRIDOR_KM);
-        if (!live) return;
-        // The start and end themselves aren't detours.
-        const cands = [...mine, ...news].filter((c) => distanceKm(c, a) > 0.15 && distanceKm(c, to) > 0.15);
-        const times = await fetchStopTimes(a, to, cands);
-        if (!live) return;
         const factor = trafficFactor(new Date());
-        const mins = detourMinutes(r.duration, times.fromStart, times.toEnd, factor, STOP_MINUTES);
-        setAll(toStops(cands, mins, MAX_DETOUR_MIN, arrival(times.fromStart, factor), found.places));
+        // The start and end themselves aren't detours.
+        const notEnds = <T extends LatLng>(c: T) => distanceKm(c, a) > 0.15 && distanceKm(c, to) > 0.15;
+        // First his own shops, which need only the route server, so the list shows quickly.
+        const mine = corridorCandidates(known.filter((s) => s.lat != null && s.lng != null)
+          .map((s) => ({ id: s.shop_id, lat: s.lat!, lng: s.lng!, shop: s })), r.line, 60).filter(notEnds);
+        const mineTimes = mine.length ? await fetchStopTimes(a, to, mine) : { fromStart: [], toEnd: [] };
+        if (!live) return;
+        const mineMins = detourMinutes(r.duration, mineTimes.fromStart, mineTimes.toEnd, factor, STOP_MINUTES);
+        const mineArrive = arrival(mineTimes.fromStart, factor);
+        setAll(toStops(mine, mineMins, MAX_DETOUR_MIN, mineArrive, []));
         setState('done');
+        // Then new local places close to the route: one search for the whole route, with a time limit.
+        setNewsLoading(true);
+        try {
+          const found = await fetchSandwichPlacesAlong(routeBoxes(r.line, 8, NEW_CORRIDOR_KM));
+          if (!live) return;
+          if (found.failed) setNewsFailed(true);
+          const locals = dedupe(otherShopsInArea(found.places.filter((o) => !o.chain), boxGeometry(lineBox(r.line, 0.05)), known))
+            .map((o) => ({ ...o, km: distanceKm(a, o) }));
+          const news = corridorCandidates(locals, r.line, 80, NEW_CORRIDOR_KM).filter(notEnds);
+          const times = news.length ? await fetchStopTimes(a, to, news) : { fromStart: [], toEnd: [] };
+          if (!live) return;
+          const mins = detourMinutes(r.duration, times.fromStart, times.toEnd, factor, STOP_MINUTES);
+          // His shops' hours come from the same listings, so they're filled in now too.
+          setAll([...toStops(mine, mineMins, MAX_DETOUR_MIN, mineArrive, found.places), ...toStops(news, mins, MAX_DETOUR_MIN, arrival(times.fromStart, factor), found.places)]);
+        } catch {
+          if (live) setNewsFailed(true);
+        } finally {
+          if (live) setNewsLoading(false);
+        }
       } catch (e) {
         if (!live) return;
         setError((e as Error).message);
@@ -178,7 +194,7 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
     return [...shown.filter((s) => s.openState?.open !== false), ...shown.filter((s) => s.openState?.open === false)];
   }, [all, limit, sort]);
   return {
-    from, to, start, limit, setLimit, sort, setSort, state, error, route, stops, newsFailed, place, swap,
+    from, to, start, limit, setLimit, sort, setSort, state, error, route, stops, newsLoading, newsFailed, place, swap,
     clearTo: () => setTo(null), retry: () => setTries((n) => n + 1),
   };
 }
@@ -267,7 +283,8 @@ export function DetourMapStatus({ d }: { d: Detour }) {
   let body;
   if (d.state === 'routing' || d.state === 'timing') body = <><span class="spinner" aria-hidden="true" />{d.state === 'routing' ? 'Finding the route…' : 'Finding shops along the way…'}</>;
   else if (d.state === 'error') body = <>Couldn't plan the trip. <button type="button" class="link" onClick={d.retry}>Retry</button></>;
-  else if (d.state === 'done' && d.newsFailed) body = <>⚠ New spots didn't load{d.newsFailed.failed < d.newsFailed.of ? ' for part of the route' : ''}. <button type="button" class="link" onClick={d.retry}>Retry</button></>;
+  else if (d.state === 'done' && d.newsLoading) body = <><span class="spinner" aria-hidden="true" />Finding new spots along the way…</>;
+  else if (d.state === 'done' && d.newsFailed) body = <>⚠ New spots didn't load. <button type="button" class="link" onClick={d.retry}>Retry</button></>;
   else return null;
   // The big box in the middle of the map, like New mode's, while the route or its shops are loading.
   const busy = d.state === 'routing' ? 'Finding the route…' : d.state === 'timing' ? 'Finding shops along the way…' : '';
@@ -313,11 +330,12 @@ export function DetourList({ d, views, selectedShop, focusPlace, onShop, onPlace
       {d.state === 'routing' && <p class="muted small" role="status"><span class="spinner" aria-hidden="true" /> Finding the route…</p>}
       {d.state === 'timing' && <p class="muted small" role="status"><span class="spinner" aria-hidden="true" /> Timing the shops near the route…</p>}
       {d.state === 'error' && <p class="small" role="alert">Couldn't plan the trip: {d.error} <button type="button" class="link" onClick={d.retry}>Retry</button></p>}
-      {d.state === 'done' && !d.stops.length && <p class="muted small">Nothing within {d.limit} minutes of the route. Try a longer detour.</p>}
-      {d.state === 'done' && d.newsFailed && (
+      {d.state === 'done' && d.newsLoading && <p class="muted small" role="status" data-testid="detour-news-loading"><span class="spinner" aria-hidden="true" /> Finding new spots along the way…</p>}
+      {d.state === 'done' && !d.newsLoading && !d.stops.length && <p class="muted small">Nothing within {d.limit} minutes of the route. Try a longer detour.</p>}
+      {d.state === 'done' && !d.newsLoading && d.newsFailed && (
         <div class="detour-warn" role="alert" data-testid="detour-news-failed">
-          <strong>{d.newsFailed.failed === d.newsFailed.of ? "New spots didn't load." : `New spots didn't load for part of the route.`}</strong>{' '}
-          The map servers didn't answer, so {d.newsFailed.failed === d.newsFailed.of ? 'only your own shops are listed' : 'some new spots may be missing'}.
+          <strong>New spots didn't load.</strong>{' '}
+          The map servers didn't answer in time, so only your own shops are listed.
           <button type="button" class="button detour-retry" onClick={d.retry}>Retry</button>
         </div>
       )}

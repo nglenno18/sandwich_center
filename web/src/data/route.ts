@@ -1,7 +1,5 @@
-import type { AreaBoundary, Bbox, OtherShop } from '../domain/area';
-import { boxGeometry } from '../domain/nearby';
 import type { LatLng } from '../domain/types';
-import { fetchSandwichPlaces, NOMINATIM_URL } from './osm';
+import { NOMINATIM_URL, withTimeout } from './osm';
 
 /**
  * Driving routes and times from the OSRM demo server (OpenStreetMap data, free, no key, light use only:
@@ -23,7 +21,7 @@ export interface DriveRoute {
 
 /** The driving route from A to B. Throws when the router can't be reached or finds no road. */
 export async function fetchRoute(from: LatLng, to: LatLng, fetchFn: typeof fetch = fetch): Promise<DriveRoute> {
-  const res = await fetchFn(`${OSRM_URL}/route/v1/driving/${pt(from)};${pt(to)}?overview=full&geometries=geojson`);
+  const res = await withTimeout(fetchFn(`${OSRM_URL}/route/v1/driving/${pt(from)};${pt(to)}?overview=full&geometries=geojson`), 20000, 'the route server');
   if (!res.ok) throw new Error(res.status === 429 ? 'the route server is busy. Try again in a minute.' : `the route server answered ${res.status}`);
   const json = await res.json() as { code: string; routes?: { duration: number; distance: number; geometry: { coordinates: [number, number][] } }[] };
   const r = json.routes?.[0];
@@ -44,7 +42,7 @@ export async function fetchStopTimes(from: LatLng, to: LatLng, stops: LatLng[], 
     // Points: 0 = A, 1 = B, then the stops. Rows: A and each stop. Columns: B and each stop.
     const idx = batch.map((_, j) => j + 2).join(';');
     const url = `${OSRM_URL}/table/v1/driving/${[from, to, ...batch].map(pt).join(';')}?sources=0;${idx}&destinations=1;${idx}&annotations=duration`;
-    const res = await fetchFn(url);
+    const res = await withTimeout(fetchFn(url), 20000, 'the route server');
     if (!res.ok) throw new Error(res.status === 429 ? 'the route server is busy. Try again in a minute.' : `the route server answered ${res.status}`);
     const json = await res.json() as { code: string; durations?: (number | null)[][] };
     if (json.code !== 'Ok' || !json.durations) throw new Error('the route server could not time those stops');
@@ -55,21 +53,6 @@ export async function fetchStopTimes(from: LatLng, to: LatLng, stops: LatLng[], 
     });
   }
   return { fromStart, toEnd };
-}
-
-/**
- * Sandwich places (OpenStreetMap and Google, cached on the device like the other searches) in each box,
- * two boxes at a time. A box that fails is skipped; `failed` counts them.
- */
-export async function fetchPlacesInBoxes(boxes: Bbox[], search: (b: AreaBoundary) => Promise<OtherShop[]> = (b) => fetchSandwichPlaces(b)):
-  Promise<{ places: OtherShop[]; failed: number }> {
-  const places: OtherShop[] = [];
-  let failed = 0;
-  for (let i = 0; i < boxes.length; i += 2) {
-    const got = await Promise.allSettled(boxes.slice(i, i + 2).map((b) => search({ geometry: boxGeometry(b), approximate: true, source: '' })));
-    for (const g of got) if (g.status === 'fulfilled') places.push(...g.value); else failed++;
-  }
-  return { places, failed };
 }
 
 export interface FoundPoint extends LatLng { name: string }
