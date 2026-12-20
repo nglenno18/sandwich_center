@@ -845,3 +845,17 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .detour-stretch-btns .detour-full-route { background: var(--surface, #fff); color: var(--ink, #1a1a1a); border: 1px solid var(--line, #ccc); }
 .popup-flags { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; margin-top: 0.4rem; font-size: 0.85rem; color: var(--muted, #666); }
 .popup-flag { color: var(--muted, #666); }
+.detour-unknown { color: var(--muted, #777); font-style: italic; }
+.detour-closed-count { display: block; font-size: 0.8rem; font-weight: 600; color: #a3261a; }
+/* Detour: stops that will be closed when he'd get there are dimmed on the map. */
+.leaflet-interactive.pin-closed { opacity: 0.4; }
+.new-pin.pin-closed { opacity: 0.45; }
+.pin-label-closed { opacity: 0.75; }
+.pin-label-closed::after { content: ' · Closed'; color: #a3261a; font-weight: 600; }
+/* The start/end card, folded to one line once the trip is planned. */
+.detour-compact { display: flex; flex-direction: column; gap: 0.3rem; }
+.detour-summary { display: flex; align-items: center; gap: 0.45rem; width: 100%; border: 0; background: none; padding: 0.1rem 0; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.detour-summary-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.detour-summary-edit { flex: none; color: var(--accent); font-size: 0.85rem; font-weight: 600; }
+.detour-compact .detour-opts { padding-top: 0; }
+.detour-compact .detour-total { margin-right: auto; font-size: 0.8rem; }

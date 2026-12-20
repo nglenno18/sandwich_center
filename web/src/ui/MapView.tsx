@@ -58,11 +58,13 @@ interface Props {
   route?: { line: LatLng[]; from: LatLng; to: LatLng } | null;
   /** Extra lines for a new place's popup (e.g. its detour), or null for none. */
   placeInfo?: (id: string) => PlaceInfo | null;
+  /** Detour: ids of shops and new places that will be closed when he'd get there, comma-separated. Their pins are dimmed. */
+  closedIds?: string;
   /** His sandwiches: when given, labels of shops he hasn't scored show Claude's projected rating. */
   views?: SandwichView[];
 }
 
-export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove, goTo = null, route = null, views, placeInfo }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove, goTo = null, route = null, views, placeInfo, closedIds = '' }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -170,6 +172,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     if (!m || !g) return;
     g.clearLayers();
     labeled.current.mine = [];
+    const closed = new Set(closedIds.split(',').filter(Boolean));
     for (const p of pins) {
       const selected = p.shop.shop_id === selectedShop;
       const marker = L.circleMarker([p.lat, p.lng], {
@@ -178,13 +181,13 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
         weight: p.wishlist ? 2.5 : 2,
         fillColor: p.wishlist ? WISH_YELLOW : pinColor(p.bestScore),
         fillOpacity: 1,
-        className: `pin${p.wishlist ? ' pin-wishlist' : ''}${selected ? ' pin-selected' : ''}`,
+        className: `pin${p.wishlist ? ' pin-wishlist' : ''}${selected ? ' pin-selected' : ''}${closed.has(p.shop.shop_id) ? ' pin-closed' : ''}`,
       });
       const guess = p.wishlist || p.bestScore == null ? guessFor(p.shop.shop_id, () => p.shop) : null;
       const rating = !p.wishlist && p.bestScore != null ? { score: p.bestScore } : guess != null ? { score: guess, projected: true } : null;
       const r = selected ? 11 : 8;
       marker.bindTooltip(labelHtml(p.shop.name, rating), {
-        permanent: true, direction: 'right', offset: [r + 5, 0], className: `pin-label${p.wishlist ? ' pin-label-wish' : ''}`,
+        permanent: true, direction: 'right', offset: [r + 5, 0], className: `pin-label${p.wishlist ? ' pin-label-wish' : ''}${closed.has(p.shop.shop_id) ? ' pin-label-closed' : ''}`,
       });
       // His best-scored shops get first pick of label spots, then want-to-try ones by how much he'd likely like them.
       labeled.current.mine.push({ marker, r: r + 1, priority: 100 + (rating?.projected ? rating.score - 10 : rating?.score ?? -10), keep: selected });
@@ -206,7 +209,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       fitted.current = true;
     }
     updateLabelsRef.current();
-  }, [pins, selectedShop, onSelect, fitKey, guessFor]);
+  }, [pins, selectedShop, onSelect, fitKey, guessFor, closedIds]);
 
   useEffect(() => {
     const m = map.current;
@@ -308,13 +311,15 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     g.clearLayers();
     newMarkers.current.clear();
     labeled.current.added = [];
+    const closed = new Set(closedIds.split(',').filter(Boolean));
     for (const o of newPlaces ?? []) {
+      const shut = closed.has(o.id);
       const guess = guessFor(o.id, () => placeAsShop(o));
       const marker = L.marker([o.lat, o.lng], {
-        icon: L.divIcon({ className: 'new-pin', html: '<span>✦</span>', iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12], tooltipAnchor: [0, 0] }),
+        icon: L.divIcon({ className: `new-pin${shut ? ' pin-closed' : ''}`, html: '<span>✦</span>', iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12], tooltipAnchor: [0, 0] }),
         title: o.name, keyboard: true,
       })
-        .bindTooltip(labelHtml(o.name, guess != null ? { score: guess, projected: true } : null), { permanent: true, direction: 'right', offset: [17, 0], className: 'pin-label pin-label-new' })
+        .bindTooltip(labelHtml(o.name, guess != null ? { score: guess, projected: true } : null), { permanent: true, direction: 'right', offset: [17, 0], className: `pin-label pin-label-new${shut ? ' pin-label-closed' : ''}` })
         .bindPopup(() => newPlacePopup(o, canSaveNew ? (p) => saveNewRef.current!(p) : undefined, placeInfoRef.current?.(o.id) ?? null),
           // Detour's start/end card covers the top of the map: open the popup below it.
           { autoPanPaddingTopLeft: L.point(10, routeRef.current ? 210 : 70) })
@@ -331,7 +336,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
       for (const lg of [layer.current, g]) lg?.eachLayer((l) => { if ('getLatLng' in l) pts.push((l as L.Marker).getLatLng()); });
       if (pts.length) fitAfterZoom(m, L.latLngBounds(pts), { ...LABEL_ROOM, maxZoom: 15, animate: false }); // two animated fits in a row can leave pins undrawn
     }
-  }, [newPlaces, canSaveNew, guessFor]);
+  }, [newPlaces, canSaveNew, guessFor, closedIds]);
 
   useEffect(() => {
     const m = map.current;
