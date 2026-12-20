@@ -3,7 +3,7 @@ import { fetchAreaBoundary, fetchSandwichPlaces } from '../data/osm';
 import { useChainNames } from '../data/chains';
 import { markChains, otherShopsInArea, pointInArea, type AreaBoundary, type Bbox, type OtherShop } from '../domain/area';
 import { useDiscover } from './Discover';
-import { drillTitle, drillViews, type Drill } from '../domain/drill';
+import { defaultDrillSort, drillTitle, drillViews, type Drill, type DrillSort } from '../domain/drill';
 import { groupViews, mapPins, sortViews } from '../domain/logic';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
 import { AreaMap, OTHER_COLOR } from './AreaMap';
@@ -12,6 +12,11 @@ import { MapView } from './MapView';
 import { href } from './route';
 import { WishToggle } from './WishToggle';
 import { ShopCard, shopSandwiches } from './ShopCard';
+
+const SORT_KEY = 'drill-sort';
+const savedSort = (): DrillSort | null => {
+  try { const v = localStorage.getItem(SORT_KEY); return v === 'score' || v === 'date' ? v : null; } catch { return null; }
+};
 
 type Load<T> = { state: 'loading' } | { state: 'done'; value: T } | { state: 'error'; message: string };
 
@@ -137,10 +142,13 @@ function AreaSection({ area, shops, views, all, onSelect, showWish, setShowWish 
 export function DrillPage({ drill, views, shops, ranks }: { drill: Drill; views: SandwichView[]; shops: Shop[]; ranks?: Map<string, number> }) {
   const [selected, setSelected] = useState<string | null>(null);
   const matching = useMemo(() => drillViews(views, drill), [views, drill]);
-  const groups = useMemo(() => {
-    const sorted = sortViews(matching, drill.kind === 'visits' || drill.kind === 'year' || drill.kind === 'month' ? 'date' : 'score');
-    return groupViews(sorted, drill.kind === 'shops' ? 'shop' : 'none');
-  }, [matching, drill]);
+  // The order he picks sticks across Stats lists, so "most recent" stays on as he taps around.
+  const [sortBy, setSortByState] = useState<DrillSort>(() => savedSort() ?? defaultDrillSort(drill.kind));
+  const setSortBy = (s: DrillSort) => {
+    setSortByState(s);
+    try { localStorage.setItem(SORT_KEY, s); } catch { /* private mode: just this page */ }
+  };
+  const groups = useMemo(() => groupViews(sortViews(matching, sortBy), drill.kind === 'shops' ? 'shop' : 'none'), [matching, drill, sortBy]);
   const [showWish, setShowWish] = useState(drill.kind === 'area');
   const pins = useMemo(() => mapPins(shops, matching, { showWishlist: showWish }), [shops, matching, showWish]);
   const scored = matching.filter((v) => v.score != null);
@@ -165,6 +173,14 @@ export function DrillPage({ drill, views, shops, ranks }: { drill: Drill; views:
       {drill.kind === 'area'
         ? <AreaSection area={drill.value} shops={shops} views={matching} all={views} onSelect={onSelect} showWish={showWish} setShowWish={setShowWish} />
         : pins.length > 0 && <div class="drill-map"><MapView pins={pins} selectedShop={selected} onSelect={onSelect} onClear={clear} me={null} views={views} /><WishToggle on={showWish} onChange={setShowWish} /></div>}
+      <div class="list-controls">
+        <label class="pill-select pill-select-on"><span>Sort</span>
+          <select value={sortBy} onChange={(e) => setSortBy((e.target as HTMLSelectElement).value as DrillSort)} aria-label="Sort by" data-testid="drill-sort">
+            <option value="score">Score</option>
+            <option value="date">Most recent visit</option>
+          </select>
+        </label>
+      </div>
       <CardList groups={groups} me={null} selectedShop={selected} context={drillTitle(drill)} />
       {selectedShop && <ShopCard shop={selectedShop} views={shopSandwiches(views, selectedShop.shop_id)} all={views} onClose={clear} ranks={ranks} />}
     </section>

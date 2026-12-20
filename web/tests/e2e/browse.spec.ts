@@ -205,6 +205,18 @@ test('a stat tapped under a year lists only that year, and month bars open their
   await expect(page.getByTestId('card')).toHaveCount(1);
 });
 
+test('a stat list sorts by most recent visit, and the choice sticks', async ({ page }) => {
+  await page.getByRole('link', { name: 'Stats' }).click();
+  await page.getByRole('link', { name: /sandwiches$/ }).click();
+  await expect(page.getByTestId('drill-sort')).toHaveValue('score');
+  await page.getByTestId('drill-sort').selectOption('date');
+  const dates = await page.getByTestId('card').evaluateAll((cards) => cards.map((c) => c.textContent ?? ''));
+  expect(dates.length).toBeGreaterThan(1);
+  await page.getByRole('link', { name: '← Stats' }).click();
+  await page.getByTestId('chart-By meat').getByRole('link', { name: /Ham/ }).click();
+  await expect(page.getByTestId('drill-sort')).toHaveValue('date');
+});
+
 test('New mode adds shops found on Google, and a new shop\'s name opens its Google search page', async ({ page, context }) => {
   // Google knows a sub shop OpenStreetMap doesn't, plus Bari Foods again (which shows once).
   await page.route(/action=places&/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, places: [

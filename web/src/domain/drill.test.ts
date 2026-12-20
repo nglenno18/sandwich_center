@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drillTitle, drillViews } from './drill';
+import { defaultDrillSort, drillTitle, drillViews } from './drill';
 import { fixture } from './fixtures';
 import { buildViews } from './logic';
 import { computeStats, viewsInPeriod, visitsPerMonth } from './stats';
@@ -50,6 +50,19 @@ describe('drillViews', () => {
       expect(got.length, m.month).toBe(m.count);
     }
     expect(ids('month', '2024-02')).toEqual(['pb-wreck']);
+  });
+  it('a year bar keeps that year\'s visits, so newest first means newest in that year', () => {
+    for (const v of drillViews(views, { kind: 'year', value: '2024' })) {
+      expect(v.visits.every((x) => x.date?.startsWith('2024')), v.sandwich.sandwich_id).toBe(true);
+      expect(v.date?.startsWith('2024')).toBe(true);
+    }
+    const undated = drillViews(views, { kind: 'year', value: 'Undated' });
+    expect(undated.every((v) => v.visits.some((x) => !x.date))).toBe(true);
+  });
+  it('visit lists open newest first, the rest by score', () => {
+    expect(defaultDrillSort('year')).toBe('date');
+    expect(defaultDrillSort('month')).toBe('date');
+    expect(defaultDrillSort('bread')).toBe('score');
   });
   it('titles read naturally', () => {
     expect(drillTitle({ kind: 'all', value: '', period: '2026' })).toBe('All sandwiches · 2026');

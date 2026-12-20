@@ -38,10 +38,21 @@ export function drillViews(allViews: SandwichView[], d: Drill, today = new Date(
     case 'area':
       return views.filter((v) => isShopView(v) && (v.shop!.geography || 'Unknown') === d.value);
     case 'year':
-      return views.filter((v) => v.visits.some((x) => (x.date ? x.date.slice(0, 4) : 'Undated') === d.value));
+      // A dated year keeps only that year's visits, so "newest first" means newest in that year.
+      return d.value === 'Undated'
+        ? views.filter((v) => v.visits.some((x) => !x.date))
+        : viewsInPeriod(views, d.value, today);
     case 'month':
       return viewsInPeriod(views, d.value, today);
   }
+}
+
+/** How a drill list can be ordered: best score first, or most recently visited first. */
+export type DrillSort = 'score' | 'date';
+
+/** Lists made of visits open newest first; the rest open by score until he picks another order. */
+export function defaultDrillSort(kind: DrillKind): DrillSort {
+  return kind === 'visits' || kind === 'year' || kind === 'month' ? 'date' : 'score';
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
