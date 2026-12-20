@@ -866,7 +866,10 @@ test('Detour: moving along the drive keeps the trip and its stretch; Go plans it
   await page.waitForTimeout(1000);
   expect(osrm).toHaveLength(asked);
   await expect(page.getByTestId('detour-stretch')).toBeVisible();
-  // Go with nothing changed plans it again.
+  // Once planned, the start/end card is one line; Edit opens it, and Go with nothing changed plans it again.
+  await expect(page.getByTestId('detour-to')).toHaveCount(0);
+  await expect(page.getByTestId('detour-summary')).toContainText('My location → Wish Deli');
+  await page.getByTestId('detour-summary').click();
   await page.getByTestId('detour-go').click();
   await expect.poll(() => osrm.length).toBeGreaterThan(asked);
   // A phone browser reloading the page (after a visit to a shop's website) comes back to the same trip and stretch,
@@ -916,6 +919,10 @@ test('Detour: a shop that will be closed when you get there says so and goes las
   await expect(stops.last()).toContainText('Bari Foods');
   await expect(stops.last().getByTestId('detour-closed')).toContainText("Closed when you'd get there");
   await expect(page.getByTestId('detour-closed')).toHaveCount(1); // Red Star is open (its hours come from its OpenStreetMap listing)
+  // The count shows in the heading, its pin is dimmed, and a stop with no hours listed says so.
+  await expect(page.getByTestId('detour-closed-count')).toHaveText("1 closed when you'd get there");
+  await expect(page.locator('.new-pin.pin-closed')).toHaveCount(1);
+  await expect(stops.filter({ hasText: 'Potbelly' }).getByTestId('detour-hours-unknown')).toBeVisible();
 });
 
 test('each of your photos on a shop page shows its visit, and opens the sandwich at that visit', async ({ page }) => {

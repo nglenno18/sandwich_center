@@ -488,6 +488,7 @@ export function App() {
               discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={area ? `area:${area}` : mode} outline={area ? areaLook.boundary : null}
               onSaveNew={canSave ? saveNewPlace : undefined}
               onUserMove={discoverOn || area || (mode === 'detour' && detour.route) ? setViewBox : undefined} goTo={goTo?.box ?? null} route={mode === 'detour' ? detourRoute : null} views={views}
+              closedIds={mode === 'detour' ? detour.stops.filter((st) => st.openState?.open === false).map((st) => st.id).join(',') : ''}
               placeInfo={mode === 'detour' ? (id) => {
                 const st = stopById(detour, id);
                 const flag = chainProps.onFlagChain;

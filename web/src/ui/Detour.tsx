@@ -226,8 +226,8 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
 export type Detour = ReturnType<typeof useDetour>;
 
 /** "Closed when you'd get there · opens in 20 min" / "Closes 20 min after you'd arrive", or nothing when open a while or unknown. */
-function openText(o: OpenState | null | undefined): { text: string; closed: boolean } | null {
-  if (!o) return null;
+function openText(o: OpenState | null | undefined): { text: string; closed: boolean; unknown?: boolean } | null {
+  if (!o) return { text: 'Hours unknown', closed: false, unknown: true };
   if (!o.open) {
     const opens = o.minutes != null && o.minutes < 180 ? ` · opens in ${o.minutes < 60 ? `${o.minutes} min` : `${Math.round(o.minutes / 6) / 10} h`}` : '';
     return { text: `Closed when you'd get there${opens}`, closed: true };
@@ -239,6 +239,7 @@ function openText(o: OpenState | null | undefined): { text: string; closed: bool
 function OpenTag({ o }: { o: OpenState | null }) {
   const t = openText(o);
   if (!t) return null;
+  if (t.unknown) return <span class="detour-open detour-unknown" data-testid="detour-hours-unknown">{t.text}</span>;
   return t.closed
     ? <span class="detour-open detour-closed" data-testid="detour-closed">{t.text}</span>
     : <span class="detour-open detour-closing">{t.text}</span>;
@@ -255,7 +256,7 @@ export function DetourCardInfo({ d, stop }: { d: Detour; stop: ShownStop }) {
   return (
     <div class="detour-card-info" data-testid="detour-card-info">
       <span><b>+{stop.minutes} min</b> detour</span>
-      {t && <span class={`detour-open ${t.closed ? 'detour-closed' : 'detour-closing'}`}>{t.text}</span>}
+      {t && <span class={`detour-open ${t.unknown ? 'detour-unknown' : t.closed ? 'detour-closed' : 'detour-closing'}`}>{t.text}</span>}
       {d.start && d.to && <a class="detour-add" href={directionsWithStop(d.start, d.to, stop)} target="_blank" rel="noopener noreferrer">Add stop</a>}
     </div>
   );
@@ -272,7 +273,7 @@ export function detourPopupInfo(d: Detour, stop: ShownStop, flags?: PlaceInfo['f
   const t = openText(stop.openState);
   if (t) {
     const o = document.createElement('span');
-    o.className = `detour-open ${t.closed ? 'detour-closed' : 'detour-closing'}`;
+    o.className = `detour-open ${t.unknown ? 'detour-unknown' : t.closed ? 'detour-closed' : 'detour-closing'}`;
     o.textContent = t.text;
     box.append(o);
   }
@@ -296,6 +297,10 @@ export function DetourForm({ d, me, locating, onLocate }: { d: Detour; me: LatLn
   const [toText, setToText] = useState(d.to?.name ?? '');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  // Once the trip is planned the card folds to one line, so it covers less of the map. A tap opens it again.
+  const [open, setOpen] = useState(!d.route);
+  const routed = !!d.route;
+  useEffect(() => { if (routed) setOpen(false); }, [d.route]);
   // Show a new start or end (a swap, a match to one of his shops), but don't wipe what he's typing on first show.
   const shown = useRef({ from: d.from, to: d.to });
   useEffect(() => {
@@ -318,6 +323,24 @@ export function DetourForm({ d, me, locating, onLocate }: { d: Detour; me: LatLn
   };
   // No traffic to typical traffic, e.g. "47–68 min".
   const total = d.route ? `${fmtRange(d.route.duration, d.route.duration * trafficFactor(new Date()))} · ${Math.round(d.route.distance / 1609.344)} mi` : '';
+  const chips = DETOUR_LIMITS.map((m) => (
+    <button key={m} type="button" class={`chip${m === d.limit ? ' chip-on' : ''}`} aria-pressed={m === d.limit} onClick={() => d.setLimit(m)}>{m} min</button>
+  ));
+  if (!open && d.route && d.to) {
+    return (
+      <div class="detour-form detour-compact" data-testid="detour-form">
+        <button type="button" class="detour-summary" onClick={() => setOpen(true)} data-testid="detour-summary" aria-label="Change start or end">
+          <span class="detour-key detour-key-a" aria-hidden="true" />
+          <span class="detour-summary-text">{d.from?.name ?? 'My location'} → {d.to.name}</span>
+          <span class="detour-summary-edit">Edit</span>
+        </button>
+        <div class="detour-opts">
+          <span class="muted detour-total" data-testid="detour-total">{total}</span>
+          {chips}
+        </div>
+      </div>
+    );
+  }
   return (
     <form class="detour-form" onSubmit={submit} data-testid="detour-form">
       <label class="detour-row">
@@ -337,9 +360,7 @@ export function DetourForm({ d, me, locating, onLocate }: { d: Detour; me: LatLn
       </label>
       <div class="detour-opts">
         <span class="small">Up to</span>
-        {DETOUR_LIMITS.map((m) => (
-          <button key={m} type="button" class={`chip${m === d.limit ? ' chip-on' : ''}`} aria-pressed={m === d.limit} onClick={() => d.setLimit(m)}>{m} min</button>
-        ))}
+        {chips}
         <button type="submit" class="button detour-go" disabled={busy} data-testid="detour-go">{busy ? '…' : 'Go'}</button>
       </div>
       {msg && <p class="small detour-msg" role="alert">{msg}</p>}
@@ -386,10 +407,14 @@ export function DetourList({ d, views, selectedShop, focusPlace, onShop, onPlace
   }
   const end = d.to;
   const start = d.start;
+  const closedCount = d.stops.filter((s) => s.openState?.open === false).length;
   return (
     <section class="detour-list" data-testid="detour-list">
       <div class="detour-head">
-        <h2>{d.state === 'done' ? `${d.stops.length} stop${d.stops.length === 1 ? '' : 's'} ${d.area ? 'in this stretch' : 'on the way'}` : 'Stops on the way'}</h2>
+        <h2>
+          {d.state === 'done' ? `${d.stops.length} stop${d.stops.length === 1 ? '' : 's'} ${d.area ? 'in this stretch' : 'on the way'}` : 'Stops on the way'}
+          {d.state === 'done' && closedCount > 0 && <small class="detour-closed-count" data-testid="detour-closed-count">{closedCount} closed when you'd get there</small>}
+        </h2>
         <div class="segmented" role="group" aria-label="Order stops">
           <button type="button" class={d.sort === 'detour' ? 'on' : undefined} aria-pressed={d.sort === 'detour'} onClick={() => d.setSort('detour')}>Shortest</button>
           <button type="button" class={d.sort === 'route' ? 'on' : undefined} aria-pressed={d.sort === 'route'} onClick={() => d.setSort('route')}>Along route</button>
