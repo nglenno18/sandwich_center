@@ -8,9 +8,10 @@ import { href } from './route';
 const drillHref = (kind: DrillKind, value = '', period: Period = 'all') => href({ name: 'drill', kind, value, period });
 
 /** Horizontal bars: one hue, value labelled at the bar end, scale fixed 0–10 so charts compare. Each row opens its sandwiches. */
-function AvgBars({ title, rows, kind, period, max = 8, hint }: { title: string; rows: AvgRow[]; kind: DrillKind; period: Period; max?: number; hint?: string }) {
+function AvgBars({ title, rows, kind, period, max = 8, hint, expandable = false }: { title: string; rows: AvgRow[]; kind: DrillKind; period: Period; max?: number; hint?: string; expandable?: boolean }) {
+  const [all, setAll] = useState(false);
   if (!rows.length) return null;
-  const shown = rows.slice(0, max);
+  const shown = all ? rows : rows.slice(0, max);
   return (
     <section class="chart" data-testid={`chart-${title}`}>
       <h2>{title}{hint && <span class="muted small chart-hint"> · {hint}</span>}</h2>
@@ -26,7 +27,9 @@ function AvgBars({ title, rows, kind, period, max = 8, hint }: { title: string; 
           </li>
         ))}
       </ul>
-      {rows.length > max && <p class="muted small">+{rows.length - max} more</p>}
+      {rows.length > max && (expandable
+        ? <button type="button" class="link-button small" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>
+        : <p class="muted small">+{rows.length - max} more</p>)}
     </section>
   );
 }
@@ -82,22 +85,28 @@ function MonthBars({ months }: { months: { month: string; count: number }[] }) {
   );
 }
 
-/** Areas: open the area map (formerly a map mode), jump to one area, and the average score by area. */
+/** Areas: near the top of Stats. Opens the area map, ranks areas by average score, and jumps to any one area. */
 function AreasCard({ shops, rows, period }: { shops: Shop[]; rows: AvgRow[]; period: Period }) {
   const areas = areaList(shops, 'az');
   if (!areas.length) return null;
+  const best = rows[0];
   return (
     <section class="chart areas-card" data-testid="areas-card">
       <h2 class="areas-card-head">Areas <a class="button areas-open" href={href({ name: 'areas' })} data-testid="open-area-map">Open area map →</a></h2>
-      <p class="muted small">{areas.length} area{areas.length === 1 ? '' : 's'}. Each opens on the map with your visits, want-to-trys and new spots there.</p>
+      <p class="muted small">
+        {areas.length} area{areas.length === 1 ? '' : 's'}
+        {best && <> · best: <a href={drillHref('area', best.label, period)}>{best.label}</a> ({best.avg.toFixed(1)})</>}
+      </p>
+      <AvgBars title="By area" rows={rows} kind="area" period={period} max={8} hint="tap for its sandwiches" expandable />
+      <h3 class="areas-jump-head">Jump to an area <span class="muted small">· on the map with your visits, want-to-trys and new spots</span></h3>
       <div class="chips areas-chips">
         {areas.map((a) => (
-          <a key={a.name} class="chip" href={href({ name: 'areas', area: a.name })}>
+          <a key={a.name} class="chip" href={href({ name: 'areas', area: a.name })}
+            title={`${a.visited} visited, ${a.wishlist} want to try`}>
             {a.name}
           </a>
         ))}
       </div>
-      <AvgBars title="By area" rows={rows} kind="area" period={period} max={40} hint="tap for its sandwiches" />
     </section>
   );
 }
@@ -138,12 +147,12 @@ export function Stats({ views: allViews, shops = [] }: { views: SandwichView[]; 
         <Tile num={s.totals.avg != null ? s.totals.avg.toFixed(1) : '–'} label="avg score" to={drillHref('all', '', period)} />
       </div>
       <p class="muted small">Tap anything to see the sandwiches behind it. Averages use each sandwich's latest score. Bars run 0–10; the small number is how many sandwiches.</p>
+      <AreasCard shops={shops} rows={s.byGeography} period={period} />
       <MonthBars months={months} />
       <AvgBars title="Top shops" rows={s.topShops} kind="shop" period={period} />
       <AvgBars title="Chain vs local" rows={s.chainVsLocal} kind="chain" period={period} />
       <AvgBars title="By bread" rows={s.byBread} kind="bread" period={period} />
       <AvgBars title="By meat" rows={s.byMeat} kind="meat" period={period} />
-      <AreasCard shops={shops} rows={s.byGeography} period={period} />
       {period === 'all' && <section class="chart" data-testid="chart-years">
         <h2>Visits per year</h2>
         <div class="vbars">
