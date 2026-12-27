@@ -70,7 +70,7 @@ export function ShopCard({ shop, views, onClose, class: extra, all, ranks, extra
     const mapBox = el.closest('.home')?.querySelector<HTMLElement>('.home-map');
     if (mapBox) mapBox.style.height = '';
     const viewH = window.visualViewport?.height ?? window.innerHeight;
-    const header = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
+    const header = Math.max(0, document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0);
     let r = el.getBoundingClientRect();
     const need = r.bottom + 8 - viewH;
     const by = need > 0 ? Math.min(need, Math.max(r.top - (header + 160), 0)) : Math.max(need, -window.scrollY);
