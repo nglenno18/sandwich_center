@@ -47,8 +47,17 @@ export function StationHeader({ route, auth }: { route: Route; auth: Auth }) {
   const stats = route.name === 'stats' || route.name === 'drill' || route.name === 'areas';
   return (
     <header class="topbar">
+      {/* The script and red underline share the artwork's pale background. Use the
+          ink's low green channel for opacity so the original colors stay intact. */}
+      <svg width="0" height="0" aria-hidden="true" style={{ position: 'absolute' }}>
+        <filter id="station-ink" color-interpolation-filters="sRGB">
+          <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 -1.25 0 1.1 0" />
+        </filter>
+      </svg>
       <a class="station-logo" href={href({ name: 'home' })}>Sandwich Station</a>
       <div ref={wrapper} class="station-wrap">
+        {/* The dismissing tap shouldn't also select a card or change a map pin. */}
+        {open && <div aria-hidden="true" class="station-dismiss" onClick={close} />}
         <button type="button" class="station-toggle" ref={toggle} aria-expanded={open}
           aria-controls="station-sections" onClick={() => setPanel(open ? null : 'menu')}>
           {open ? 'Close menu' : 'Click for menu'}

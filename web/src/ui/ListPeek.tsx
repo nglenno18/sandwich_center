@@ -13,7 +13,8 @@ export function ListPeek({ label }: { label: string }) {
   }, []);
   if (!atTop) return null;
   const go = () => {
-    document.querySelector('.home-list')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const list = document.querySelector('.home-list');
+    (list?.querySelector('.filterbar') ?? list)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
   return (
     <button type="button" class="list-peek" onClick={go} data-testid="list-peek">

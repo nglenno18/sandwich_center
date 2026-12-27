@@ -1,4 +1,4 @@
-/* The logo can scroll off the phone. Only the sandwich stays above the map. */
+/* Keep the original dimensions in the document even as the phone menu docks. */
 :root {
   --station-width: min(100vw, 448px);
   --station-logo-height: calc(var(--station-width) * 160 / 1024);
@@ -15,8 +15,7 @@
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  background: var(--paper);
-  box-shadow: 0 1px 0 #56221117;
+  height: calc(var(--station-logo-height) + var(--station-height));
 }
 .station-logo, .station-wrap {
   position: relative;
@@ -28,6 +27,7 @@
   place-items: center;
   height: var(--station-logo-height);
   font-weight: 700;
+  filter: url(#station-ink);
 }
 
 @media (min-width: 740px), (orientation: landscape) and (max-height: 540px) {
@@ -56,6 +56,47 @@
   display: block;
   width: 100%;
   height: var(--station-height);
+  filter: drop-shadow(0 3px 3px #37201e40);
+}
+.station-dismiss { position: fixed; inset: 0; pointer-events: auto; }
+
+@media (max-width: 899px) {
+  :root {
+    --station-mini-width: min(39vw, 146px);
+    scroll-padding-top: 0;
+  }
+  /* Let the map and the list reach the top. Opening a partially scrolled
+     wrapper brings the entire menu back into view without moving the page. */
+  .topbar:not(:has(.station-toggle[aria-expanded="true"])),
+  .app:has(.filterbar[data-pinned="true"]) .topbar { position: relative; top: auto; }
+  .app:has(.filterbar[data-pinned="true"]) .station-wrap {
+    position: fixed;
+    inset: 0 auto auto 0;
+    pointer-events: none;
+  }
+  .app:has(.filterbar[data-pinned="true"]) .station-toggle[aria-expanded="false"] {
+    width: var(--station-mini-width);
+    height: 44px;
+    margin-left: 5px;
+    filter: drop-shadow(0 2px 1px #37201e33);
+  }
+  .app:has(.filterbar[data-pinned="true"]) .station-toggle::before,
+  .app:has(.filterbar[data-pinned="true"]) .station-toggle::after {
+    height: auto;
+    aspect-ratio: 1024 / 300;
+    margin-block: auto;
+  }
+  .station-toggle, .station-paper, .account-menu { pointer-events: auto; }
+}
+@media (max-width: 899px) and (prefers-reduced-motion: no-preference) {
+  /* Expand before the paper drops. On dismissal, wait for the paper to
+     retract. A passive scroll into the list should dock immediately. */
+  .app:has(.filterbar[data-pinned="true"]) .station-toggle:is(:focus, [aria-expanded="true"]) {
+    transition: width 160ms ease, height 160ms ease, margin-left 160ms ease;
+  }
+  .app:has(.filterbar[data-pinned="true"]) .station-toggle[aria-expanded="false"]:focus {
+    transition-delay: 350ms;
+  }
 }
 
 /* The 1024 × 1536 artwork is shared by both states. Keep native controls and
@@ -68,9 +109,17 @@
   background: url('./station.webp') center top / 100% auto no-repeat;
   pointer-events: none;
 }
-.station-toggle::before { background-position-y: calc(642 / (1536 - 300) * 100%); }
+.station-toggle::before {
+  background-position-y: calc(642 / (1536 - 300) * 100%);
+  clip-path: polygon(2.1% 48%, 3% 35%, 5% 24%, 8% 14%, 11% 8%, 87% 9%, 91% 13%,
+    94% 22%, 96% 34%, 97% 47%, 97% 69%, 96% 81%, 94% 92%, 93.4% 100%, 4.4% 100%, 4.4% 90%, 2.5% 78%);
+}
+.station-toggle[aria-expanded="false"]::before { visibility: hidden; transition: visibility 0s 420ms; }
 .station-toggle::after {
   background-position-y: calc(160 / (1536 - 300) * 100%);
+  clip-path: polygon(2% 43%, 2.6% 34%, 4% 21%, 5.5% 13%, 9% 9%, 27% 8%, 37% 8%, 42% 10%,
+    81% 9%, 91% 10%, 93% 12%, 95.5% 19%, 96.5% 27%, 96.3% 33%, 97.5% 51%, 97.7% 61%,
+    97% 76%, 95.8% 82%, 94% 85%, 74% 86%, 52% 85%, 35% 87%, 9% 85%, 4.5% 83%, 2.3% 73%, 1.8% 48%);
   transform-origin: bottom;
   transition: transform 240ms ease-out 180ms, opacity 180ms ease-in 180ms;
 }
@@ -141,9 +190,11 @@
 .station-options > :focus-visible::after { outline: 2px solid #a12516; }
 .station-toggle:focus-visible, .station-logo:focus-visible { outline: 2px solid #a12516; outline-offset: -3px; }
 @media (prefers-reduced-motion: reduce) {
-  .station-toggle::after, .station-paper, .station-toggle[aria-expanded="true"] + .station-paper { transition: none; }
+  .station-toggle[aria-expanded="false"]::before, .station-toggle::after,
+  .station-paper, .station-toggle[aria-expanded="true"] + .station-paper { transition: none; }
 }
 @media (forced-colors: active) {
+  .station-logo { filter: none; }
   .station-options { clip-path: none; }
   .station-logo::before, .station-toggle::before, .station-toggle::after, .station-options::before { display: none; }
 }

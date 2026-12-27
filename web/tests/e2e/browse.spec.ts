@@ -671,7 +671,7 @@ test('on a phone, opening a shop card shows all of it with its dot still in view
   const box = (await card.boundingBox())!;
   expect((await page.locator('path.pin-selected').boundingBox())!.y).toBeLessThan(box.y);
   expect(Math.abs(box.y + box.height - 700)).toBeLessThan(12); // the card reaches the bottom of the screen
-  expect((await page.locator('.search').boundingBox())!.y).toBeGreaterThan(700); // the list stays below it
+  expect((await page.getByRole('button', { name: 'Search', exact: true }).boundingBox())!.y).toBeGreaterThan(700); // the list stays below it
 });
 
 test('New mode has a search: typing narrows the spots, and a typed place moves the map there', async ({ page, context }) => {
