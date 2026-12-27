@@ -20,7 +20,7 @@ import { DrillPage } from './ui/Drill';
 import { FilterBar } from './ui/Filters';
 import { MapView } from './ui/MapView';
 import { href, useRestoreListScroll, useRoute } from './ui/route';
-import { AccountMenu } from './ui/AccountMenu';
+import { StationHeader } from './ui/StationHeader';
 import { SavingNotice } from './ui/SavingNotice';
 import { Review } from './ui/Review';
 import { SandwichForm } from './ui/SandwichForm';
@@ -400,7 +400,7 @@ export function App() {
   // Signed-out visitors see the save buttons too; saving asks them to sign in.
   const canSave = true;
   const saveNewPlace = useCallback(async (o: NewPlace) => {
-    if (!canEdit) throw new Error('Sign in with Google first: tap the profile icon at the top right.');
+    if (!canEdit) throw new Error('Sign in with Google first. Open the sandwich menu and choose Profile.');
     await addShop(await wishlistShop(o, writer.geocode));
   }, [addShop, writer, canEdit]);
 
@@ -421,22 +421,12 @@ export function App() {
 
   useRestoreListScroll(!!data && route.name === 'home');
 
-  const tab = route.name === 'wishlist' || route.name === 'review' || route.name === 'stats' ? route.name : route.name === 'drill' || areasPage ? 'stats' : route.name === 'home' || route.name === 'sandwich' || route.name === 'shop' ? 'home' : '';
   const needsOwner = route.name === 'add' || route.name === 'edit' || route.name === 'editSandwich' || route.name === 'review';
 
   return (
     <div class="app">
       <SavingNotice />
-      <header class="topbar">
-        <a class="brand" href={href({ name: "home" })}>🥪 <span class="brand-text"><span class="brand-name">Sandwich Station</span><span class="brand-byline">Where's your next stop?</span></span></a>
-        <nav class="tabs" aria-label="Sections">
-          <a href={href({ name: 'home' })} aria-current={tab === 'home' ? 'page' : undefined}>Sandwiches</a>
-          <a href={href({ name: 'stats' })} aria-current={tab === 'stats' ? 'page' : undefined}>Stats</a>
-          {canEdit && <a href={href({ name: 'review' })} aria-current={tab === 'review' ? 'page' : undefined}>Review</a>}
-        </nav>
-        {canEdit && <a class="button add-btn" href={href({ name: 'add' })} aria-label="Log a sandwich">+ Log</a>}
-        <AccountMenu auth={auth} />
-      </header>
+      <StationHeader route={route} auth={auth} />
       <DemoBanner auth={auth} />
       <Welcome auth={auth} />
       {error && (
