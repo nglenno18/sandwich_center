@@ -30,9 +30,10 @@ test('owner logs a new sandwich with a photo (R28)', async ({ page }) => {
     return { ok: true, email: 'owner@example.com' };
   });
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Log a sandwich' })).toBeVisible();
+  await page.getByRole('button', { name: 'Click for menu' }).click();
+  await expect(page.getByRole('link', { name: 'New order' })).toBeVisible();
   await expect(page.getByTestId('demo-banner')).toHaveCount(0); // the demo note is for visitors only
-  await page.getByRole('link', { name: 'Log a sandwich' }).click();
+  await page.getByRole('link', { name: 'New order' }).click();
   await expect(page.getByTestId('visit-form')).toBeVisible();
   await page.getByLabel('Shop', { exact: true }).selectOption('red-star');
   await page.getByLabel('Sandwich', { exact: true }).selectOption('rs-italian');
@@ -85,6 +86,8 @@ test('owner sees edit controls and the review queue', async ({ page }) => {
   await signedIn(page, (body) => { posts.push(body); return { ok: true, email: 'owner@example.com', shop_id: 'x' }; });
   await page.goto('/#/s/rs-turkey');
   await expect(page.getByText('Edit visit')).toBeVisible();
+  await page.getByRole('button', { name: 'Click for menu' }).click();
+  await page.getByRole('button', { name: 'Profile' }).click();
   await page.getByRole('link', { name: 'Review' }).click();
   await expect(page.getByTestId('draft').first()).toBeVisible();
   await page.getByTestId('draft').filter({ hasText: 'Turkey' }).getByRole('button', { name: 'Confirm' }).click();
@@ -408,7 +411,8 @@ test('anyone else who signs in gets their own empty log (R29: never the owner\'s
   await expect(page.getByTestId('empty-log')).toContainText('Your Sandwich Station is empty');
   await expect(page.getByTestId('card')).toHaveCount(0);
   await expect(page.getByTestId('demo-banner')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Log a sandwich' })).toBeVisible();
+  await page.getByRole('button', { name: 'Click for menu' }).click();
+  await expect(page.getByRole('link', { name: 'New order' })).toBeVisible();
   expect(asked).toContain('all:true');
 
   // Their own sandwiches come back from their log, photos and all.

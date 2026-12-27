@@ -22,4 +22,12 @@ test('app shell opens offline with saved data (R19)', async ({ page, context }) 
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByTestId('card').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Click for menu' }).click();
+  await expect(page.getByRole('link', { name: 'New order' })).toBeVisible();
+  // Check the artwork itself was cached, in addition to the fallback text.
+  await page.locator('.station-options').evaluate(async (paper) => {
+    const image = new Image();
+    image.src = getComputedStyle(paper, '::before').backgroundImage.slice(5, -2);
+    await image.decode();
+  });
 });

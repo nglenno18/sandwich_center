@@ -1,0 +1,161 @@
+/* The logo can scroll off the phone. Only the sandwich stays above the map. */
+:root {
+  --station-width: min(100vw, 448px);
+  --station-logo-height: calc(var(--station-width) * 160 / 1024);
+  --station-height: calc(var(--station-width) * 300 / 1024);
+  scroll-padding-top: var(--station-height);
+}
+.topbar {
+  --paper: #fdf1f0;
+  position: sticky;
+  top: calc(-1 * var(--station-logo-height));
+  z-index: 1100;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: var(--paper);
+  box-shadow: 0 1px 0 #56221117;
+}
+.station-logo, .station-wrap {
+  position: relative;
+  width: var(--station-width);
+  max-width: 100%;
+}
+.station-logo {
+  display: grid;
+  place-items: center;
+  height: var(--station-logo-height);
+  font-weight: 700;
+}
+
+@media (min-width: 740px), (orientation: landscape) and (max-height: 540px) {
+  :root {
+    --station-width: min(55vw, 424px, max(296px, 94svh));
+    --station-logo-height: 0px;
+  }
+  .topbar { flex-direction: row; }
+  .station-logo {
+    width: min(41vw, 400px);
+    aspect-ratio: 1024 / 160;
+    height: auto;
+  }
+}
+
+.station-toggle, .station-options button {
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+.station-toggle {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: var(--station-height);
+}
+
+/* The 1024 × 1536 artwork is shared by both states. Keep native controls and
+   their text underneath for screen readers, forced colors and offline fallback.
+   Background positions are measured against the unused part of the sprite. */
+.station-logo::before, .station-toggle::before, .station-toggle::after, .station-options::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url('./station.webp') center top / 100% auto no-repeat;
+  pointer-events: none;
+}
+.station-toggle::before { background-position-y: calc(642 / (1536 - 300) * 100%); }
+.station-toggle::after {
+  background-position-y: calc(160 / (1536 - 300) * 100%);
+  transform-origin: bottom;
+  transition: transform 240ms ease-out 180ms, opacity 180ms ease-in 180ms;
+}
+.station-toggle[aria-expanded="true"]::after {
+  transform: perspective(700px) rotateX(-75deg);
+  opacity: 0;
+  transition-delay: 0ms;
+}
+
+.station-paper {
+  position: absolute;
+  inset: 100% 0 auto;
+  max-height: calc(100dvh - var(--station-logo-height) - var(--station-height));
+  overflow: auto;
+  overscroll-behavior: contain;
+  filter: drop-shadow(0 5px 6px #37201e40);
+  visibility: hidden;
+  clip-path: inset(0 0 100%);
+  transform-origin: top;
+  transform: perspective(900px) rotateX(-48deg);
+  transition: clip-path 350ms ease-in, transform 350ms ease-in, visibility 0s 350ms;
+}
+.station-toggle[aria-expanded="true"] + .station-paper {
+  visibility: visible;
+  clip-path: inset(0 0 -32px);
+  transform: none;
+  transition: clip-path 440ms ease-out 90ms, transform 440ms ease-out 90ms;
+}
+.station-options {
+  position: relative;
+  display: grid;
+  /* Four ink lines spanning y=942–1304, then the pointed corner and tape. */
+  grid-template-rows: 14% 14% 15.5% 17.5%;
+  height: max(234px, calc(var(--station-width) * 594 / 1024));
+  background: var(--paper);
+  /* Follow the paper edge and the strip of tape so the map shows around them. */
+  clip-path: polygon(4.4% 0, 93.4% 0, 89% 20%, 86% 32%, 83% 42%, 81% 47%,
+    75% 58%, 62.2% 79.7%, 69.6% 86.7%, 68.4% 87.5%, 68.6% 89%, 67.6% 89.5%,
+    67.8% 91.5%, 66.6% 92%, 67% 94.5%, 58% 86.5%, 49.1% 100%, 35% 80%,
+    22% 57.8%, 11% 37%, 5% 24.5%, 4.6% 22%);
+}
+.station-options::before {
+  z-index: 1;
+  background-size: 100% calc(1536 / 594 * 100%);
+  background-position-y: bottom;
+}
+.station-options > * {
+  position: relative;
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+  font-weight: 600;
+}
+/* Give the writing and arrows a little room for taps. Blank paper dismisses the menu. */
+@media (forced-colors: none) {
+  .station-options > * { margin-inline: 23% 42%; }
+  .station-options > :first-child { margin-inline: 21% 33%; }
+  .station-options > :last-child { margin-inline: 28% 28%; }
+}
+.station-options > :is(:hover, :focus-visible, :active)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 8px;
+  background: #bd231111;
+}
+.station-options > :focus-visible::after { outline: 2px solid #a12516; }
+.station-toggle:focus-visible, .station-logo:focus-visible { outline: 2px solid #a12516; outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) {
+  .station-toggle::after, .station-paper, .station-toggle[aria-expanded="true"] + .station-paper { transition: none; }
+}
+@media (forced-colors: active) {
+  .station-options { clip-path: none; }
+  .station-logo::before, .station-toggle::before, .station-toggle::after, .station-options::before { display: none; }
+}
+
+.account-menu {
+  width: min(340px, 92vw);
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.account-menu::backdrop { background: #21181466; }
+.account-menu h2 { margin: 0; }
+.account-menu p { font-size: 0.95rem; }

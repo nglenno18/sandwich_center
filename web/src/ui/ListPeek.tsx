@@ -13,10 +13,7 @@ export function ListPeek({ label }: { label: string }) {
   }, []);
   if (!atTop) return null;
   const go = () => {
-    const list = document.querySelector('.home-list');
-    if (!list) return;
-    // Bring the top of the list up to just under the header, sliding over the map.
-    window.scrollTo({ top: window.scrollY + list.getBoundingClientRect().top - 56, behavior: 'smooth' });
+    document.querySelector('.home-list')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
   return (
     <button type="button" class="list-peek" onClick={go} data-testid="list-peek">

@@ -158,6 +158,7 @@ test('cached data shows when the API is down (D10)', async ({ page }) => {
 });
 
 test('stats page shows averages and visits per year (R23)', async ({ page }) => {
+  await page.getByRole('button', { name: 'Click for menu' }).click();
   await page.getByRole('link', { name: 'Stats' }).click();
   await expect(page.getByTestId('chart-Chain vs local')).toContainText('Local');
   await expect(page.getByTestId('chart-Top shops').locator('li').first()).toContainText("J.P. Graham's");
@@ -165,6 +166,7 @@ test('stats page shows averages and visits per year (R23)', async ({ page }) => 
 });
 
 test('stats filter by year and show sandwiches per month', async ({ page }) => {
+  await page.getByRole('button', { name: 'Click for menu' }).click();
   await page.getByRole('link', { name: 'Stats' }).click();
   await expect(page.getByTestId('chart-months')).toContainText('busiest');
   await page.getByRole('button', { name: '2024' }).click();
@@ -177,6 +179,7 @@ test('stats filter by year and show sandwiches per month', async ({ page }) => {
 });
 
 test('every stat drills into its sandwiches', async ({ page }) => {
+  await page.getByRole('button', { name: 'Click for menu' }).click();
   await page.getByRole('link', { name: 'Stats' }).click();
   await page.getByTestId('chart-By meat').getByRole('link', { name: /Ham/ }).click();
   await expect(page).toHaveURL(/#\/stats\/meat\/Ham$/);
@@ -192,6 +195,7 @@ test('every stat drills into its sandwiches', async ({ page }) => {
 });
 
 test('a stat tapped under a year lists only that year, and month bars open their visits', async ({ page }) => {
+  await page.getByRole('button', { name: 'Click for menu' }).click();
   await page.getByRole('link', { name: 'Stats' }).click();
   await page.getByRole('button', { name: '2024' }).click();
   const n = (await page.locator('.tile').first().locator('.tile-num').innerText()).trim();
@@ -206,6 +210,7 @@ test('a stat tapped under a year lists only that year, and month bars open their
 });
 
 test('a stat list sorts by most recent visit, and the choice sticks', async ({ page }) => {
+  await page.getByRole('button', { name: 'Click for menu' }).click();
   await page.getByRole('link', { name: 'Stats' }).click();
   await page.getByRole('link', { name: /sandwiches$/ }).click();
   await expect(page.getByTestId('drill-sort')).toHaveValue('score');
@@ -238,6 +243,7 @@ test('New mode adds shops found on Google, and a new shop\'s name opens its Goog
 });
 
 test('an area opens a shaded map with his shops and other sandwich shops', async ({ page }) => {
+  await page.getByRole('button', { name: 'Click for menu' }).click();
   await page.getByRole('link', { name: 'Stats' }).click();
   await page.getByTestId('chart-By area').getByRole('link', { name: /West Town/ }).click();
   const map = page.getByTestId('area-map');
@@ -451,6 +457,7 @@ test('find something new lists local spots near him that are not on his lists', 
 });
 
 test('Areas page (from Stats): pick an area to see its visits, want-to-trys and new spots', async ({ page }) => {
+  await page.getByRole('button', { name: 'Click for menu' }).click();
   await page.getByRole('link', { name: 'Stats' }).click();
   await page.getByTestId('open-area-map').click();
   await expect(page.getByTestId('mode-detour')).toHaveCount(0); // no mode switch here, a way back instead

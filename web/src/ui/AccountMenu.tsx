@@ -1,39 +1,40 @@
-import { useCallback, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { CLIENT_ID, type Auth } from '../data/auth';
 import { GoogleButton } from './SignIn';
+import { href } from './route';
 
-export function AccountMenu({ auth }: { auth: Auth }) {
-  const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
+export function AccountMenu({ auth, onClose }: { auth: Auth; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
 
   return (
-    <div class="account">
-      <button type="button" class={`account-btn${auth.session ? ' account-btn-in' : ''}`} aria-expanded={open} aria-label="Account"
-        title={auth.session ? `Signed in as ${auth.session.email}` : 'Sign in'} onClick={() => setOpen(!open)} data-testid="account-btn">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
-          <circle cx="12" cy="8.5" r="3.8" />
-          <path d="M4.5 20c1.2-3.6 4.1-5.5 7.5-5.5s6.3 1.9 7.5 5.5" />
-        </svg>
-      </button>
-      {open && (
-        <div class="account-menu" role="dialog" aria-label="Account">
-          {auth.session ? (
-            <>
-              <p class="muted">Signed in as {auth.session.email}</p>
-              {auth.status === 'member' && <p>This is your own Sandwich Station. Only you can add to it.</p>}
-              <button type="button" class="link" onClick={() => { auth.signOut(); setOpen(false); }}>Sign out</button>
-            </>
-          ) : CLIENT_ID ? (
-            <>
-              <p class="muted">Sign in with Google to start your own Sandwich Station.</p>
-              <GoogleButton auth={auth} onDone={close} />
-            </>
-          ) : (
-            <p class="muted">Sign-in is not set up yet (VITE_GOOGLE_CLIENT_ID).</p>
+    <dialog ref={dialog} class="account-menu" aria-labelledby="profile-title" onCancel={onClose}>
+      <div class="page-head">
+        <h2 id="profile-title">Profile</h2>
+        <button type="button" class="shop-card-close" aria-label="Close" onClick={onClose}>×</button>
+      </div>
+      {auth.session ? (
+        <>
+          <p class="muted">Signed in as {auth.session.email}</p>
+          {auth.status === 'member' && <p>This is your own Sandwich Station. Only you can add to it.</p>}
+          {(auth.status === 'owner' || auth.status === 'member') && (
+            <p><a href={href({ name: 'review' })} onClick={onClose}>Review</a></p>
           )}
-          {auth.error && auth.status !== 'owner' && <p class="error">{auth.error}</p>}
-        </div>
+          <button type="button" class="link" onClick={() => { auth.signOut(); onClose(); }}>Sign out</button>
+        </>
+      ) : CLIENT_ID ? (
+        <>
+          <p class="muted">Sign in with Google to start your own Sandwich Station.</p>
+          <GoogleButton auth={auth} onDone={onClose} />
+        </>
+      ) : (
+        <p class="muted">Sign-in is not set up yet (VITE_GOOGLE_CLIENT_ID).</p>
       )}
-    </div>
+      {auth.error && auth.status !== 'owner' && <p class="error">{auth.error}</p>}
+    </dialog>
   );
 }

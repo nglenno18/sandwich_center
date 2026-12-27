@@ -41,7 +41,7 @@ export function Welcome({ auth }: { auth: Auth }) {
         </p>
         <p class="small">
           When you're ready to start your own Sandwich Station, sign in with your Google account from the note at the top
-          or the profile icon.
+          or choose Profile in the sandwich menu.
         </p>
         <button ref={look} type="button" class="button welcome-look" onClick={close}>See the sample sandwiches</button>
       </div>
