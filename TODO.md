@@ -37,7 +37,7 @@ Work started on `codex/compact-sandwich-controls-1227` in the separate `sandwich
 - [x] Reduce Detour waits for saved shops and new places. Keep route coverage, drive times, ordering, opening hours, retry and stretch selection intact. Prevent superseded trips from replacing current results.
 - [x] Compare before and after with simulated location and delayed map services. Check failure and retry behavior, the web build and regression tests.
 
-Isolated `sandwich_center` checkout on `codex/faster-near-me-detour-1227` from `claude/project-thread-jdphd0` at `36ad768747d519a56d9e65cd7fd3cdb8201cfe5d` (includes PR #98). Owner requested performance fixes only. No integration or deployment approval.
+Isolated `sandwich_center` checkout on `codex/faster-near-me-detour-1227` from `claude/project-thread-jdphd0` at `36ad768747d519a56d9e65cd7fd3cdb8201cfe5d` (includes PR #98). The owner approved merge and deployment of the performance changes.
 
 Near me shares a pending lookup and uses the browser timestamp to reuse a granted fix for up to one minute in memory. Manual map locate still refreshes. All three targeted Chromium checks for position reuse, sorting, stale fixes and retry passed.
 
@@ -57,4 +57,13 @@ Median time in milliseconds across three runs per build with simulated location 
 | Full Detour list | 2,395 | 1,534 |
 | Reopen the same trip | 1,290 | 34 |
 
-Ready for review on the task branch. Merge and deployment remain pending.
+[PR #99](https://github.com/nglenno18/sandwich_center/pull/99) merged at `cf56e8d`. The production JavaScript bundle matched the merged build byte for byte. The owner liked the new features and identified a separate issue with finding places.
+
+## Detour departure and destination search
+
+- [ ] Improve the **Start** and **End** searches so a user can find the intended place at either end of the trip. The owner reported difficulty with both fields. Collect a representative search and the expected match to distinguish missing results, incorrect matches, delays and difficulty choosing a location.
+- Current behavior in `web/src/ui/Detour.tsx` and `web/src/data/route.ts` is to try a saved shop by exact name or prefix on Go, then request a single map result with a Chicago-area preference. There is no list of alternatives.
+- Consider showing several matches with street and town so the user can distinguish branches with the same name. This is a proposal pending feedback.
+- Retest both fields with ambiguous business names and street addresses. Preserve My location, Swap, the previous trip on an invalid edit, progressive results and fast reopening from #99.
+
+Backlog only. Captured in the `detour-search-feedback` worktree on `codex/detour-search-feedback-1228` from `claude/project-thread-jdphd0` at `cf56e8dfc0e8f6d1856b92cf69b20ae32104c918`. Search changes await scope approval.
