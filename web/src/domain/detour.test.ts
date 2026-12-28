@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { corridorCandidates, detourMinutes, directionsWithStop, lineKm, nearestOnLine, routeBoxes, sortStops, thinLine, trafficFactor } from './detour';
+import { areaCandidates, canSearchMap, corridorCandidates, detourMinutes, directionsWithStop, lineKm, nearestOnLine, routeBoxes, sortStops, thinLine, trafficFactor } from './detour';
 
 // A straight drive north along a longitude, about 11 km.
 const line = [{ lat: 41.8, lng: -87.65 }, { lat: 41.85, lng: -87.65 }, { lat: 41.9, lng: -87.65 }];
@@ -79,4 +79,23 @@ it('routeBoxes covers a long route in padded pieces', () => {
   // Every point of the route is inside some box, with room on both sides.
   for (const p of long) expect(boxes.some((b) => p.lat >= b.south && p.lat <= b.north && p.lng - 0.02 > b.west && p.lng + 0.02 < b.east)).toBe(true);
   expect(routeBoxes([{ lat: 41.9, lng: -87.6 }])).toHaveLength(1);
+});
+
+describe('visible-map candidates', () => {
+  const box = { south: 41.6, north: 42, west: -88.1, east: -87.5 };
+  it('covers the full box before dense clusters and keeps later pages without a corridor cutoff', () => {
+    const cluster = Array.from({ length: 90 }, (_, n) => ({ id: 'local' + n, lat: 41.85, lng: -87.65 }));
+    const places = [...cluster, { id: 'far', lat: 41.65, lng: -88 }, { id: 'out', lat: 41.59, lng: -88 },
+      { id: 'start', ...line[0] }, { id: 'end', ...line[2] }];
+    const result = areaCandidates(places, box, line[0], line[2]);
+    expect(result.slice(0, 2).map((x) => x.id)).toContain('far');
+    expect(result).toHaveLength(91);
+  });
+
+  it('rejects invalid and overly broad views before asking the map providers', () => {
+    expect(canSearchMap(box)).toBe(true);
+    expect(canSearchMap({ ...box, east: -81 })).toBe(false);
+    expect(canSearchMap({ ...box, north: box.south })).toBe(false);
+    expect(canSearchMap({ ...box, west: NaN })).toBe(false);
+  });
 });

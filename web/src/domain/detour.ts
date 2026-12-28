@@ -1,3 +1,4 @@
+import type { Bbox } from './area';
 import type { LatLng } from './types';
 import { distanceKm } from './logic';
 
@@ -67,6 +68,27 @@ export function thinLine(line: LatLng[], max = 60): LatLng[] {
 }
 
 export interface Candidate extends LatLng { id: string }
+
+/** At most four of the provider's coarsest 0.32° tiles per axis, even across a tile boundary. */
+export function canSearchMap(b: Bbox): boolean {
+  const width = b.east - b.west, height = b.north - b.south;
+  return width > 0 && width <= 0.96 && height > 0 && height <= 0.96
+    && b.west >= -180 && b.east <= 180 && b.south >= -90 && b.north <= 90;
+}
+
+/** Spread the first timing batch across the whole view. Keep every remaining candidate for later batches. */
+export function areaCandidates<T extends Candidate>(items: T[], box: Bbox, from: LatLng, to: LatLng): T[] {
+  const counts = new Map<number, number>();
+  const cell = (n: number, lo: number, hi: number) => Math.min(3, Math.floor(4 * (n - lo) / (hi - lo)));
+  return items.filter((p) => p.lat >= box.south && p.lat <= box.north && p.lng >= box.west && p.lng <= box.east
+    && distanceKm(p, from) > 0.15 && distanceKm(p, to) > 0.15)
+    .map((point) => {
+      const key = cell(point.lat, box.south, box.north) * 4 + cell(point.lng, box.west, box.east);
+      const round = counts.get(key) ?? 0;
+      counts.set(key, round + 1);
+      return { point, round };
+    }).sort((a, b) => a.round - b.round).map((row) => row.point);
+}
 
 /**
  * Shops near enough to the route to ask the router about, nearest to the route first, at most `max`.

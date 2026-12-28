@@ -53,7 +53,8 @@ export function visibleBounds(m: L.Map): Bbox {
   const box = m.getContainer().getBoundingClientRect();
   let top = 0, bottom = box.height;
   const form = document.querySelector('.detour-form')?.getBoundingClientRect();
-  if (form && form.bottom > box.top && form.bottom < box.bottom) top = form.bottom - box.top;
+  // On a wide map most of the upper row remains visible beside the trip card.
+  if (form && box.width - form.width < 120 && form.bottom > box.top && form.bottom < box.bottom) top = form.bottom - box.top;
   const viewH = window.visualViewport?.height ?? window.innerHeight;
   bottom = Math.min(bottom, viewH - box.top);
   const list = document.querySelector('.home-list')?.getBoundingClientRect();
