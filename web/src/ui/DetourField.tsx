@@ -78,10 +78,16 @@ export function DetourField({ field, value, onChange, placeholder, shops, childr
       form.style.setProperty('--search-room', Math.max(80, height - top - form.offsetHeight - 14) + 'px');
     };
     fit();
+    // Location feedback can add a banner above the map after typing starts.
+    const resize = new ResizeObserver(fit);
+    resize.observe(document.body);
+    resize.observe(form);
+    if (form.offsetParent) resize.observe(form.offsetParent);
     view?.addEventListener('resize', fit);
     view?.addEventListener('scroll', fit);
     window.addEventListener('scroll', fit);
     return () => {
+      resize.disconnect();
       form.style.removeProperty('--search-shift');
       form.style.removeProperty('--search-room');
       view?.removeEventListener('resize', fit);

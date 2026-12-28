@@ -885,6 +885,11 @@ test('Detour autocomplete keeps saved shops available on failure and swaps draft
 
 test('Detour autocomplete keeps the first choices above a short phone keyboard and clear of map controls', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 425 });
+  // A late location error inserts a banner above the map while the menu is open.
+  await page.evaluate(() => {
+    navigator.geolocation.getCurrentPosition = (_, fail) => window.addEventListener('location-denied',
+      () => fail?.({ code: 1 } as GeolocationPositionError), { once: true });
+  });
   await page.route(placesUrl, (r) => r.fulfill({ json: { features:
     Array.from({ length: 7 }, (_, i) => branch(100 + i, 'Central Market', 'Evanston', -87.68, 42.05 + i * 0.01)),
   } }));
@@ -892,6 +897,8 @@ test('Detour autocomplete keeps the first choices above a short phone keyboard a
   await page.getByTestId('detour-to').fill('Central');
   const choices = page.getByRole('option');
   await expect(choices).toHaveCount(7);
+  await page.evaluate(() => window.dispatchEvent(new Event('location-denied')));
+  await expect(page.getByText('Could not get your location.')).toBeVisible();
   await expect(choices.nth(1)).toBeInViewport({ ratio: 0.95, timeout: 1600 });
   await expect(page.locator('.detour-attribution')).toBeInViewport();
   await choices.nth(1).tap();
@@ -1237,6 +1244,8 @@ for (const failPreview of [false, true]) {
 }
 
 test('Detour checks again on reopen after one provider failed', async ({ page, context }) => {
+  // Outside rush hour the last mock stop fits the 30-minute filter on the second trip.
+  await page.clock.setFixedTime(new Date(2026, 11, 28, 12));
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
   await mockOsrm(page);
