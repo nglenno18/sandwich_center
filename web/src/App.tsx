@@ -34,6 +34,7 @@ import { ShopPage } from './ui/ShopPage';
 import { ShopCard, shopSandwiches } from './ui/ShopCard';
 import { MapModes, type MapMode } from './ui/MapModes';
 import { Stats } from './ui/Stats';
+import { canSearchMap } from './domain/detour';
 import { DetourCardInfo, DetourForm, DetourList, DetourMapStatus, detourPopupInfo, stopById, useDetour } from './ui/Detour';
 import { VisitForm, type Writer } from './ui/VisitForm';
 import { AddShop } from './ui/Wishlist';
@@ -67,6 +68,8 @@ export function App() {
   const mode: MapMode = areasPage ? 'area' : mapMode;
   const discoverOn = mode === 'new';
   // "Search this area": the last map view he panned or zoomed to, and the one he asked to search.
+  const boundsRef = useRef<(() => Bbox) | null>(null);
+  const [zoomIn, setZoomIn] = useState(false);
   const [viewBox, setViewBox] = useState<Bbox | null>(null);
   const [searchBox, setSearchBox] = useState<Bbox | null>(null);
   /** A place he typed in New mode: the map flies there, and the label names it in the list's status. */
@@ -288,7 +291,7 @@ export function App() {
   const detourStops = mode === 'detour' ? detour.stops : null;
   const detourRoute = useMemo(() => (detour.route ? { line: detour.route.line, from: detour.route.line[0], to: detour.route.line[detour.route.line.length - 1] } : null), [detour.route]);
   // A new trip starts with the whole route, not a stretch picked on the last one.
-  useEffect(() => { setViewBox(null); }, [detour.route]);
+  useEffect(() => { setViewBox(null); setZoomIn(false); }, [detour.route]);
   const selectedStop = mode === 'detour' && selectedShop ? stopById(detour, selectedShop) : undefined;
   const detourNew = useMemo<NewPlace[]>(() => (detourStops ?? []).flatMap((st) => (st.place ? [st.place] : [])), [detourStops]);
   const area = mode === 'area' ? (areas.find((a) => a.name === pickedArea) ?? areas[0])?.name ?? null : null;
@@ -389,6 +392,30 @@ export function App() {
   }, []);
 
   const clearShop = useCallback(() => setSelectedShop(null), []);
+  const searchMap = () => {
+    const box = boundsRef.current?.();
+    if (!box || !canSearchMap(box)) { setZoomIn(true); return; }
+    clearShop();
+    setFocusPlace(null);
+    setZoomIn(false);
+    setViewBox(null);
+    setGoTo(null);
+    detour.setArea(null);
+    detour.setWhole(box);
+  };
+  const showRoute = () => {
+    if (!detour.route) return;
+    clearShop();
+    setFocusPlace(null);
+    setZoomIn(false);
+    detour.setWhole(null);
+    detour.setArea(null);
+    const line = detour.route.line;
+    const lats = line.map((p) => p.lat), lngs = line.map((p) => p.lng);
+    setGoTo({ name: 'route', box: { south: Math.min(...lats), north: Math.max(...lats), west: Math.min(...lngs), east: Math.max(...lngs) } });
+    setViewBox(null);
+  };
+
   const selected = useMemo(() => {
     const shop = selectedShop ? data?.data.shops.find((s) => s.shop_id === selectedShop) : undefined;
     return shop ? { shop, views: shopSandwiches(views, shop.shop_id) } : null;
@@ -454,11 +481,11 @@ export function App() {
       {data && (route.name === 'home' || areasPage) && (
         <main class="home">
           <div class="home-map">
-            <MapView pins={pins} selectedShop={selectedShop} onSelect={onSelect} onClear={clearShop} me={me}
+            <MapView boundsRef={boundsRef} pins={pins} selectedShop={selectedShop} onSelect={onSelect} onClear={clearShop} me={me}
               onLocate={locateOnMap} locating={locating}
               discover={discoverMap} focusPlace={focusPlace} onPlace={setFocusPlace} fitKey={area ? `area:${area}` : mode} outline={area ? areaLook.boundary : null}
               onSaveNew={canSave ? saveNewPlace : undefined}
-              onUserMove={discoverOn || area || (mode === 'detour' && detour.route) ? setViewBox : undefined} goTo={goTo?.box ?? null} route={mode === 'detour' ? detourRoute : null} views={views}
+              onUserMove={discoverOn || area || (mode === 'detour' && detour.route) ? (box) => { setZoomIn(false); setViewBox(box); } : undefined} goTo={goTo?.box ?? null} route={mode === 'detour' ? detourRoute : null} views={views}
               closedIds={mode === 'detour' ? detour.stops.filter((st) => st.openState?.open === false).map((st) => st.id).join(',') : ''}
               placeInfo={mode === 'detour' ? (id) => {
                 const st = stopById(detour, id);
@@ -471,24 +498,22 @@ export function App() {
             {areasPage
               ? <a class="areas-back" href={href({ name: 'stats' })} data-testid="areas-back"><span aria-hidden="true">←</span> Stats · Areas</a>
               : <MapModes mode={mapMode} onChange={changeMode} />}
-            {mode === 'detour' && <DetourForm d={detour} shops={data.data.shops} me={me} locating={locating} onLocate={locateOnMap} />}
+            {mode === 'detour' && <DetourForm d={detour} searchMap={searchMap} showRoute={showRoute} zoomIn={zoomIn} shops={data.data.shops} me={me} locating={locating} onLocate={locateOnMap} />}
             {mode === 'detour' && <DetourMapStatus d={detour} />}
             {mode === 'detour' && detour.route && ((viewBox && viewBox !== detour.area) || detour.area) && (
               <div class="detour-stretch-btns">
-                {viewBox && viewBox !== detour.area && (
+                {detour.whole && viewBox && (
+                  <button type="button" class="search-here" data-testid="detour-search-area" onClick={searchMap}>
+                    <span aria-hidden="true">⟳</span> Search this area
+                  </button>
+                )}
+                {!detour.whole && viewBox && viewBox !== detour.area && (
                   <button type="button" class="search-here" data-testid="detour-only-here" onClick={() => { clearShop(); setFocusPlace(null); detour.setArea(viewBox); }}>
                     Only this stretch
                   </button>
                 )}
                 {detour.area && (
-                  <button type="button" class="search-here detour-full-route" data-testid="detour-full-route" onClick={() => {
-                    detour.setArea(null);
-                    // Show the whole drive again.
-                    const line = detour.route!.line;
-                    const lats = line.map((p) => p.lat), lngs = line.map((p) => p.lng);
-                    setGoTo({ name: 'route', box: { south: Math.min(...lats), north: Math.max(...lats), west: Math.min(...lngs), east: Math.max(...lngs) } });
-                    setViewBox(null);
-                  }}>
+                  <button type="button" class="search-here detour-full-route" data-testid="detour-full-route" onClick={showRoute}>
                     Full route
                   </button>
                 )}

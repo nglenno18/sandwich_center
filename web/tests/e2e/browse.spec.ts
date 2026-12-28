@@ -1018,7 +1018,7 @@ test('Detour: shops along a drive, with the minutes each adds', async ({ page, c
   await page.getByTestId('detour-form').getByRole('button', { name: '10 min' }).click();
   await expect(stops).toHaveCount(2);
   // Along the route: start and end bracket the stops, each with its extra minutes.
-  await page.getByRole('button', { name: 'Along route' }).click();
+  await page.getByRole('button', { name: 'Route order' }).click();
   await expect(page.locator('.detour-end').first()).toContainText('Start · My location');
   await expect(page.locator('.detour-end').last()).toContainText('End · Wish Deli');
   await expect(stops.first().locator('.detour-add')).toHaveAttribute('href', /waypoints=/);

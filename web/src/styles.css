@@ -897,10 +897,29 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .new-pin.pin-closed { opacity: 0.45; }
 .pin-label-closed { opacity: 0.75; }
 .pin-label-closed::after { content: ' · Closed'; color: #a3261a; font-weight: 600; }
-/* The start/end card, folded to one line once the trip is planned. */
+/* Search options in the compact trip card. */
+.detour-scope { display: flex; background: var(--bg); padding: 3px; border-radius: 10px; font-size: 0.84rem; }
+.detour-scope label { flex: 1; position: relative; text-align: center; padding: 0.36rem 0.1rem; border-radius: 8px; color: var(--muted); font-weight: 600; }
+.detour-scope input { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.detour-scope label:has(:checked) { background: var(--surface); box-shadow: 0 1px 4px rgb(0 0 0 / 17%); color: #194f9e; }
+.detour-scope label:has(:focus-visible) { outline: 2px solid #2b6de0; }
+.detour-compact .detour-opts { justify-content: space-between; flex-wrap: wrap; min-height: 30px; gap: 0.25rem; padding-top: 0; }
+.detour-limits { display: flex; gap: 0.25rem; flex: 1; }
+.detour-limits .chip { flex: 1; white-space: nowrap; padding-inline: 0.4rem; }
+.detour-head .segmented { flex-shrink: 0; }
+@media (max-width: 370px) {
+  .detour-head .segmented button { padding: 0.35rem 0.45rem; font-size: 0.75rem; }
+  .detour-head h2 { font-size: 1rem; }
+  .detour-limits { gap: 0.1rem; }
+  .detour-limits .chip { padding-inline: 0.2rem; font-size: 0.72rem; }
+  .detour-form.detour-compact .detour-total { font-size: 0.75rem; }
+}
+.detour-max { display: flex; align-items: center; gap: 0.28rem; font-size: 0.8rem; }
+.detour-max input { width: 3.65rem; font-size: 16px; padding: 0.18rem; border: 1px solid var(--line); border-radius: 8px; text-align: center; }
+.detour-more { display: block; margin: 0.7rem auto; font-size: 0.9rem; }
+.detour-plus { min-width: max-content; padding-inline: 0.35rem; }
 .detour-compact { display: flex; flex-direction: column; gap: 0.3rem; }
 .detour-summary { display: flex; align-items: center; gap: 0.45rem; width: 100%; border: 0; background: none; padding: 0.1rem 0; font: inherit; text-align: left; cursor: pointer; color: inherit; }
 .detour-summary-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .detour-summary-edit { flex: none; color: var(--accent); font-size: 0.85rem; font-weight: 600; }
-.detour-compact .detour-opts { padding-top: 0; }
 .detour-compact .detour-total { margin-right: auto; font-size: 0.8rem; }

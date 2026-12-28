@@ -8,7 +8,7 @@ import { placeAsShop } from './Discover';
 import { declutter, labelHtml, type Labeled } from './mapLabels';
 import { homeRadiusKm, type NewPlace } from '../domain/nearby';
 import type { AreaBoundary, Bbox } from '../domain/area';
-import { keepClearOfCard, watchUserMoves } from './mapMoves';
+import { keepClearOfCard, visibleBounds, watchUserMoves } from './mapMoves';
 import type { LatLng } from '../domain/types';
 import { otherPopup } from './AreaMap';
 import { addBasemap } from './basemap';
@@ -54,6 +54,8 @@ interface Props {
   onSaveNew?: (o: NewPlace) => Promise<void>;
   /** Called with the visible area after he pans or zooms the map himself (not when the app moves it). */
   onUserMove?: (b: Bbox) => void;
+  /** Read the bounds at the moment a search is requested, even without a manual pan. */
+  boundsRef?: { current: (() => Bbox) | null };
   /** Detour mode: the drive from start to end, drawn as a line with its two ends marked. */
   route?: { line: LatLng[]; from: LatLng; to: LatLng } | null;
   /** Extra lines for a new place's popup (e.g. its detour), or null for none. */
@@ -64,7 +66,7 @@ interface Props {
   views?: SandwichView[];
 }
 
-export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove, goTo = null, route = null, views, placeInfo, closedIds = '' }: Props) {
+export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, locating = false, discover = null, focusPlace = null, onPlace, fitKey = '', outline = null, onSaveNew, onUserMove, boundsRef, goTo = null, route = null, views, placeInfo, closedIds = '' }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -149,7 +151,9 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
     const sized = new ResizeObserver(() => { m.invalidateSize({ pan: false }); updateLabelsRef.current(); });
     sized.observe(el.current);
     map.current = m;
+    if (boundsRef) boundsRef.current = () => visibleBounds(m);
     return () => {
+      if (boundsRef) boundsRef.current = null;
       sized.disconnect();
       m.remove();
       map.current = null;
