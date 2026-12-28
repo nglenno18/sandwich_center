@@ -3,10 +3,10 @@ import { fixture, shop } from '../../src/domain/fixtures';
 import { mockApi } from './helpers';
 
 const west = shop({ shop_id: 'west', name: 'West Side Deli', lat: 41.88, lng: -87.915, status: 'wishlist' });
-const end = shop({ shop_id: 'end', name: 'East Market', lat: 41.88, lng: -87.52 });
 const deli = (id: number, name: string, lon: number) => ({ id, type: 'node', lat: 41.88, lon, tags: { name, shop: 'deli' } });
 
-async function plan(page: Page) {
+async function plan(page: Page, endLng = -87.52) {
+  const end = shop({ shop_id: 'end', name: 'East Market', lat: 41.88, lng: endLng });
   await page.context().grantPermissions(['geolocation']);
   await page.context().setGeolocation({ latitude: 41.88, longitude: -87.80 });
   await mockApi(page, { ok: true, ...fixture, shops: [...fixture.shops, west, end] });
@@ -20,7 +20,7 @@ async function plan(page: Page) {
     if (url.pathname.startsWith('/route/')) {
       calls.routes++;
       return r.fulfill({ json: { code: 'Ok', routes: [{ duration: 900, distance: 24000,
-        geometry: { coordinates: [[-87.8, 41.88], [-87.52, 41.88]] } }] } });
+        geometry: { coordinates: [[-87.8, 41.88], [endLng, 41.88]] } }] } });
     }
     calls.tables.push(url.pathname);
     const points = url.pathname.split(';').slice(2);
@@ -35,6 +35,8 @@ async function plan(page: Page) {
   await expect(page.getByTestId('detour-summary')).toBeVisible();
   await expect(page.getByTestId('detour-list')).toContainText('Red Star');
   await expect(page.getByTestId('detour-news-loading')).toHaveCount(0);
+  await expect(page.locator('.detour-a')).toBeInViewport();
+  await expect(page.locator('.detour-b')).toBeInViewport();
   await expect(page.locator('.leaflet-zoom-anim')).toHaveCount(0);
   return calls;
 }
@@ -141,10 +143,9 @@ test('Whole area can time additional batches without repeating discovery or earl
 });
 
 test('Whole area asks for a closer view when zoomed far out and leaves the current route usable', async ({ page }) => {
-  const calls = await plan(page);
+  // The endpoints alone span 1.3°, so fitting this drive guarantees an oversized view.
+  const calls = await plan(page, -86.5);
   const before = calls.searches;
-  await page.locator('.leaflet-control-zoom-out').click({ modifiers: ['Shift'] });
-  await expect(page.getByTestId('detour-only-here')).toBeVisible();
   await page.getByRole('radio', { name: 'Whole area' }).click();
   await expect(page.getByRole('alert')).toContainText('Zoom in');
   await expect(page.getByRole('radio', { name: 'Along route' })).toBeChecked();
