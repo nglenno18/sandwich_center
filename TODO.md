@@ -30,3 +30,31 @@ Work started on `codex/compact-sandwich-controls-1227` in the separate `sandwich
 - The phone menu folds into the existing chip row at the top of the list. The collapsed list controls and filters occupy about 96 CSS pixels together. The active search survives closing its field and works alongside sorting and grouping.
 - The production web build, 205 unit tests and 92 browser tests passed. Both map tests that initially missed their pins also passed five isolated repetitions each. Lint reported only the pre-existing unused directive in CardList.tsx.
 - Verified the responsive layout in Chromium with sample data at 320, 390, 700 and 1366 pixels wide. Physical devices remain unverified. Owner review is next.
+
+## Detour and Near me performance
+
+- [x] Make Near me respond quickly when a location is already available or a request is in progress. Preserve distance ordering, map behavior and permission handling.
+- [x] Reduce Detour waits for saved shops and new places. Keep route coverage, drive times, ordering, opening hours, retry and stretch selection intact. Prevent superseded trips from replacing current results.
+- [x] Compare before and after with simulated location and delayed map services. Check failure and retry behavior, the web build and regression tests.
+
+Isolated `sandwich_center` checkout on `codex/faster-near-me-detour-1227` from `claude/project-thread-jdphd0` at `36ad768747d519a56d9e65cd7fd3cdb8201cfe5d` (includes PR #98). Owner requested performance fixes only. No integration or deployment approval.
+
+Near me shares a pending lookup and uses the browser timestamp to reuse a granted fix for up to one minute in memory. Manual map locate still refreshes. All three targeted Chromium checks for position reuse, sorting, stale fixes and retry passed.
+
+### Detour changes and verification
+
+- Web implementation `2605be029527ca163b3841195adcd2d147dcf5c0` updates App, Filters, location handling, distance sorting, shop matching, Detour, routing and map requests. The web tests cover request counts, partial results, cancellation, retries, refreshed shops and late responses after sign-out.
+- Search for new places overlaps saved-shop timing. Up to one early batch of new stops can appear while another provider is slow. The final search still covers all route boxes and reuses drive times by coordinate. This can split the same work into an additional routing request. The Google search budget and the 10, 20 and 30 minute limits are unchanged.
+- Reopening the last successful trip in the same tab within two minutes reuses it if the endpoints, shop data and traffic factor still match. Go and Retry request fresh data. No new persistent location or trip storage.
+- The production build, 210 web unit tests and 102 Chromium browser tests passed. Lint reported only the existing unused directive in CardList.tsx. No live GPS, external route providers, physical phone or live sign-in tests.
+
+Median time in milliseconds across three runs per build with simulated location and map services in mobile Chromium. The fixture delays a redundant location request by 1,000 ms, the route by 150 ms, the saved-shop table by 850 ms, discovery by 1,100 ms and the new-shop table by 250 ms. Real device and network times will vary.
+
+| Interaction | Before | After |
+| --- | ---: | ---: |
+| Near me with a recent fix | 1,003 | 13 |
+| Saved Detour stops | 1,030 | 1,023 |
+| Full Detour list | 2,395 | 1,534 |
+| Reopen the same trip | 1,290 | 34 |
+
+Ready for review on the task branch. Merge and deployment remain pending.
