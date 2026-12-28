@@ -8,7 +8,8 @@ import type { ChainFlag, GeocodeResult, SaveVisitResult, ShopInput, WriteRequest
 import {
   applyFilters, buildViews, emptyFilters, groupViews, mapPins, sortViews, type Filters, type GroupBy, type SortBy,
 } from './domain/logic';
-import type { LatLng, Visit } from './domain/types';
+import { useLocation } from './data/location';
+import type { Visit } from './domain/types';
 import { repeatPayload } from './domain/repeats';
 import { moveTo, rankedOrder, rankMap } from './domain/rank';
 import { dropChoice, snapToHalves, toVisitScores, withScores, type DropChoice } from './domain/rescore';
@@ -54,8 +55,8 @@ export function App() {
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [groupBy, setGroupBy] = useState<GroupBy>('none');
   const [sortBy, setSortBy] = useState<SortBy>('score');
-  const [me, setMe] = useState<LatLng | null>(null);
-  const [locating, setLocating] = useState(false);
+  const byDistance = useCallback(() => setSortBy('distance'), []);
+  const { me, locating, nearMe, cancelNearMe, locateOnMap, error: locationError } = useLocation(byDistance);
   const [selectedShop, setSelectedShop] = useState<string | null>(null);
   /** What the home map shows: everything (per the filters), only want-to-try shops, or "Find something new". */
   // Detour survives the page reloading (a phone browser often reloads it after a visit to a shop's website).
@@ -85,54 +86,33 @@ export function App() {
   const waiting = auth.status === 'checking' && lastRole() === 'member';
   const { expire } = auth;
 
+  const whose = waiting ? 'wait' : memberEmail || 'owner';
+  const shownFor = useRef(whose);
+  const loadId = useRef(0);
   const reload = useCallback(() => {
-    if (waiting) return;
-    const done = (c: Cached) => { setData(c); setError(null); };
-    if (!memberToken) { loadDataset(done, (e) => setError(e.message)); return; }
-    loadDataset(done, (e) => setError(e.message), {
+    if (waiting || shownFor.current !== whose) return;
+    // Never pass a previous log's delayed shop response to the active map or route planner.
+    const id = ++loadId.current;
+    const current = () => id === loadId.current && shownFor.current === whose;
+    const done = (c: Cached) => { if (current()) { setData(c); setError(null); } };
+    const failed = (e: Error) => { if (current()) setError(e.message); };
+    if (!memberToken) { loadDataset(done, failed); return; }
+    loadDataset(done, failed, {
       cacheKey: memberCacheKey(memberEmail),
       fetchFresh: async () => {
         try {
           return parseDataset(await postWrite({ action: 'all' } as unknown as WriteRequest, memberToken, MEMBER_API));
         } catch (e) {
-          if (e instanceof WriteError && e.code === 'auth') expire();
+          if (current() && e instanceof WriteError && e.code === 'auth') expire();
           throw e;
         }
       },
     });
-  }, [waiting, memberToken, memberEmail, expire]);
-  // Whose log is showing changed (signed in or out): start from that log, not the last one.
-  const whose = waiting ? 'wait' : memberEmail || 'owner';
-  const shownFor = useRef(whose);
+  }, [waiting, memberToken, memberEmail, expire, whose]);
   useEffect(() => {
     if (shownFor.current !== whose) { shownFor.current = whose; setData(null); }
     reload();
   }, [reload, whose]);
-
-  /** Get the current position; the map zooms to it. "Near me" also sorts the list by distance. */
-  const locate = useCallback((sortByDistance: boolean) => {
-    if (!navigator.geolocation) { setError('Location is not available in this browser.'); return; }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => { setMe({ lat: pos.coords.latitude, lng: pos.coords.longitude }); if (sortByDistance) setSortBy('distance'); setLocating(false); },
-      () => { setError('Could not get your location.'); setLocating(false); },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
-    );
-  }, []);
-  const nearMe = useCallback(() => locate(true), [locate]);
-  // Show his blue dot from the start: look him up quietly on open, unless he has turned location off for the site.
-  useEffect(() => {
-    if (!navigator.geolocation) return;
-    const quiet = () => navigator.geolocation.getCurrentPosition(
-      (pos) => setMe((cur) => cur ?? { lat: pos.coords.latitude, lng: pos.coords.longitude }),
-      () => {},
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
-    );
-    if (navigator.permissions?.query) {
-      navigator.permissions.query({ name: 'geolocation' as PermissionName }).then((st) => { if (st.state !== 'denied') quiet(); }, quiet);
-    } else quiet();
-  }, []);
-  const locateOnMap = useCallback(() => locate(false), [locate]);
 
   const write = useCallback(async <T,>(req: WriteRequest): Promise<T> => {
     if (!auth.session) throw new WriteError('Sign in first', 'auth');
@@ -304,7 +284,7 @@ export function App() {
   const linkedArea = route.name === 'areas' ? route.area : undefined;
   useEffect(() => { if (linkedArea) pickArea(linkedArea); }, [linkedArea]);
   // Detour mode: a drive from A to B, and the shops a few minutes off it.
-  const detour = useDetour(mode === 'detour', me, data?.data.shops ?? []);
+  const detour = useDetour(mode === 'detour' && !!data && shownFor.current === whose, me, data?.data.shops ?? []);
   const detourStops = mode === 'detour' ? detour.stops : null;
   const detourRoute = useMemo(() => (detour.route ? { line: detour.route.line, from: detour.route.line[0], to: detour.route.line[detour.route.line.length - 1] } : null), [detour.route]);
   // A new trip starts with the whole route, not a stretch picked on the last one.
@@ -434,6 +414,7 @@ export function App() {
           {data ? 'Showing saved data. ' : ''}Couldn't refresh: {error} <button type="button" class="link" onClick={reload}>Retry</button>
         </div>
       )}
+      {locationError && <div class="banner" role="status">{locationError}</div>}
       {!data && !error && <p class="loading">Loading sandwiches…</p>}
       {data && route.name === 'sandwich' && (() => {
         const v = views.find((x) => x.sandwich.sandwich_id === route.id);
@@ -574,7 +555,7 @@ export function App() {
             {mode === 'all' && (
               <>
                 <FilterBar filters={filters} setFilters={setFilters} options={options} groupBy={groupBy} setGroupBy={setGroupBy}
-                  sortBy={sortBy} setSortBy={setSortBy} onNearMe={nearMe} locating={locating} hasLocation={!!me} resultCount={filtered.length} />
+                  sortBy={sortBy} setSortBy={(v) => { cancelNearMe(); setSortBy(v); }} onNearMe={nearMe} locating={locating} resultCount={filtered.length} />
                 <CardList groups={groups} me={me} selectedShop={selectedShop} reorder={reorder} context={sortBy === 'score' ? 'Your ranking' : 'Your sandwiches'} />
                 {scorePrompt}
               </>

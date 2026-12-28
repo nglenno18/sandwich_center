@@ -9,7 +9,7 @@ import type { Bbox } from '../domain/area';
 import { bestScoreByShop, distanceKm } from '../domain/logic';
 import { boxGeometry, type NewPlace } from '../domain/nearby';
 import type { LatLng, SandwichView, Shop } from '../domain/types';
-import { fetchRoute, fetchStopTimes, findPoint, type DriveRoute, type FoundPoint } from '../data/route';
+import { fetchRoute, fetchStopTimes, findPoint, TABLE_BATCH, type DriveRoute, type FoundPoint, type StopTimes } from '../data/route';
 import { useChainNames } from '../data/chains';
 import { fetchSandwichPlacesAlong } from '../data/osm';
 import type { PlaceInfo } from './MapView';
@@ -21,6 +21,7 @@ const KM_TO_MI = 0.621371;
 const SAVED = 'detour-trip';
 /** He has to be this far (km) from where the trip started before it's planned again on its own. */
 const REPLAN_KM = 2;
+const REUSE_TRIP_MS = 2 * 60_000;
 
 export interface Stop extends LatLng {
   id: string;
@@ -121,9 +122,10 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
     if (me && (!here || distanceKm(me, here) > REPLAN_KM)) setHere(me);
   }, [me, here]);
   const start = from ?? here;
-  const startKey = start ? `${start.lat.toFixed(4)},${start.lng.toFixed(4)}` : '';
-  const startRef = useRef(start);
-  startRef.current = start;
+  const startKey = start ? `${start.lat},${start.lng}` : '';
+  // A background refresh with the same shops should not restart any requests.
+  const shopKey = useMemo(() => on ? JSON.stringify(shops.map((s) =>
+    [s.shop_id, s.name, s.lat, s.lng, s.status, s.chain, s.geography])) : '', [on, shops]);
   const tripKey = on && start && to ? `${startKey}|${to.lat},${to.lng}|${tries}` : '';
 
   // A stretch belongs to one trip: a new start or end clears it, a re-plan of the same trip keeps it.
@@ -134,73 +136,121 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
     lastEnds.current = ends;
   }, [ends]);
 
+  // Remember just the last complete trip in this tab. A new log, Go, Retry or rush-hour change bypasses it.
+  const recent = useRef<{ key: string; shops: Shop[]; at: number; factor: number; route: DriveRoute; stops: Stop[] } | null>(null);
   useEffect(() => {
-    if (!tripKey || !to) { setRoute(null); setAll([]); setState('idle'); return; }
-    const a = startRef.current!;
-    let live = true;
+    setError('');
+    setNewsFailed(false);
+    setNewsLoading(false);
+    if (!tripKey || !to || !start) { setRoute(null); setAll([]); setState('idle'); return; }
+    const hit = recent.current;
+    if (hit && hit.key === tripKey && hit.shops === shopsRef.current && Date.now() - hit.at < REUSE_TRIP_MS
+      && hit.factor === trafficFactor(new Date())) {
+      setRoute(hit.route);
+      setAll(hit.stops);
+      setState('done');
+      return;
+    }
+    recent.current = null;
+    setRoute(null);
+    setAll([]);
+    setState('routing');
+    const a = start;
+    const trip = new AbortController();
+    const { signal } = trip;
     (async () => {
-      setState('routing');
-      setError('');
-      setNewsFailed(false);
-      setNewsLoading(false);
       try {
-        const r = await fetchRoute(a, to);
-        if (!live) return;
+        const r = await fetchRoute(a, to, fetch, signal);
+        if (signal.aborted) return;
         setRoute(r);
-        setAll([]);
         setState('timing');
         const known = shopsRef.current;
         const factor = trafficFactor(new Date());
-        // The start and end themselves aren't detours.
-        const notEnds = <T extends LatLng>(c: T) => distanceKm(c, a) > 0.15 && distanceKm(c, to) > 0.15;
-        // First his own shops, which need only the route server, so the list shows quickly.
+        const notEnds = (c: LatLng) => distanceKm(c, a) > 0.15 && distanceKm(c, to) > 0.15;
+        const timed = (candidates: Parameters<typeof toStops>[0], times: StopTimes, found: OtherShop[] = []) =>
+          toStops(candidates, detourMinutes(r.duration, times.fromStart, times.toEnd, factor, STOP_MINUTES),
+            MAX_DETOUR_MIN, arrival(times.fromStart, factor), found);
+
+        // Search while OSRM times saved shops. The two timing passes still use the router in sequence.
         const mine = corridorCandidates(known.filter((s) => s.lat != null && s.lng != null)
           .map((s) => ({ id: s.shop_id, lat: s.lat!, lng: s.lng!, shop: s })), r.line, 60).filter(notEnds);
-        const mineTimes = mine.length ? await fetchStopTimes(a, to, mine) : { fromStart: [], toEnd: [] };
-        if (!live) return;
-        const mineMins = detourMinutes(r.duration, mineTimes.fromStart, mineTimes.toEnd, factor, STOP_MINUTES);
-        const mineArrive = arrival(mineTimes.fromStart, factor);
-        setAll(toStops(mine, mineMins, MAX_DETOUR_MIN, mineArrive, []));
+        const mineRequest = fetchStopTimes(a, to, mine, fetch, {
+          signal, onProgress: (partial) => { if (!signal.aborted) setAll(timed(mine, partial)); },
+        });
+        let onPartial!: (places: OtherShop[]) => void;
+        const partial = new Promise<OtherShop[]>((resolve) => { onPartial = resolve; });
+        const search = fetchSandwichPlacesAlong(routeBoxes(r.line, 8, NEW_CORRIDOR_KM), { signal, onPartial })
+          .catch(() => ({ failed: true, incomplete: true, places: [] }));
+        const mineTimes = await mineRequest;
+        if (signal.aborted) return;
+        setAll(timed(mine, mineTimes));
         setState('done');
-        // Then new local places close to the route: one search for the whole route, with a time limit.
         setNewsLoading(true);
         try {
-          const found = await fetchSandwichPlacesAlong(routeBoxes(r.line, 8, NEW_CORRIDOR_KM));
-          if (!live) return;
-          if (found.failed) setNewsFailed(true);
-          const locals = dedupe(otherShopsInArea(found.places.filter((o) => !o.chain), boxGeometry(lineBox(r.line, 0.05)), known))
-            .map((o) => ({ ...o, km: distanceKm(a, o) }));
-          const news = corridorCandidates(locals, r.line, 80, NEW_CORRIDOR_KM).filter(notEnds);
-          const times = news.length ? await fetchStopTimes(a, to, news) : { fromStart: [], toEnd: [] };
-          if (!live) return;
-          const mins = detourMinutes(r.duration, times.fromStart, times.toEnd, factor, STOP_MINUTES);
-          // His shops' hours come from the same listings, so they're filled in now too.
-          setAll([...toStops(mine, mineMins, MAX_DETOUR_MIN, mineArrive, found.places), ...toStops(news, mins, MAX_DETOUR_MIN, arrival(times.fromStart, factor), found.places)]);
+          const cache = new Map<string, [number | null, number | null]>();
+          const showPlaces = async (places: OtherShop[], preview: boolean) => {
+            const saved = timed(mine, mineTimes, places);
+            const locals = dedupe(otherShopsInArea(places.filter((o) => !o.chain), boxGeometry(lineBox(r.line, 0.05)), known))
+              .map((o) => ({ ...o, km: distanceKm(a, o) }));
+            const news = corridorCandidates(locals, r.line, preview ? TABLE_BATCH : 80, NEW_CORRIDOR_KM).filter(notEnds);
+            const combined = (times: StopTimes) => [...saved, ...timed(news, times)];
+            const times = await fetchStopTimes(a, to, news, fetch, {
+              signal, cache, onProgress: (batch) => { if (!signal.aborted) setAll(combined(batch)); },
+            });
+            if (signal.aborted) return;
+            const stops = combined(times);
+            setAll(stops);
+            return stops;
+          };
+          // Prefer the completed search if it caught up while the saved shops were being timed.
+          const first = await Promise.race([search, partial]);
+          if (signal.aborted) return;
+          if (Array.isArray(first)) {
+            // A temporary failure timing a preview needn't lose a different final list.
+            await showPlaces(first, true).catch(() => {});
+          }
+          const found = await search;
+          if (signal.aborted) return;
+          if (found.failed) { setNewsFailed(true); return; }
+          const stops = await showPlaces(found.places, false);
+          if (stops && !found.incomplete && !signal.aborted) {
+            recent.current = { key: tripKey, shops: known, at: Date.now(), factor, route: r, stops };
+          }
         } catch {
-          if (live) setNewsFailed(true);
+          if (!signal.aborted) {
+            setAll(timed(mine, mineTimes));
+            setNewsFailed(true);
+          }
         } finally {
-          if (live) setNewsLoading(false);
+          if (!signal.aborted) setNewsLoading(false);
         }
       } catch (e) {
-        if (!live) return;
+        if (signal.aborted) return;
+        trip.abort();
+        setAll([]);
         setError((e as Error).message);
         setState('error');
       }
     })();
-    return () => { live = false; };
-  }, [tripKey]);
+    return () => trip.abort();
+  }, [tripKey, shopKey]);
 
-  /** Set the start or end from what he typed: one of his shops, else a map search. Empty start = his location. */
-  const place = async (which: 'from' | 'to', q: string): Promise<string | null> => {
-    if (which === 'from' && !q.trim()) { setFrom(null); return null; }
-    try {
-      const p = matchShop(q, shopsRef.current) ?? await findPoint(q);
-      if (!p) return `Couldn't find "${q.trim()}". Try a fuller address.`;
-      (which === 'from' ? setFrom : setTo)(p);
-      return null;
-    } catch (e) {
-      return (e as Error).message;
+  // Resolve both edits before committing either. A slow or invalid end must never route to the old end.
+  const plan = async (fromText: string, toText: string, signal: AbortSignal) => {
+    const resolve = async (q: string) => {
+      const point = matchShop(q, shopsRef.current) ?? await findPoint(q, fetch, signal);
+      if (!point) throw new Error(`Couldn't find "${q.trim()}". Try a fuller address.`);
+      return point;
+    };
+    const a = fromText === (from?.name ?? '') ? from : fromText.trim() ? await resolve(fromText) : null;
+    const b = !toText.trim() || toText === to?.name ? to : await resolve(toText);
+    if (signal.aborted) return;
+    if (a === from && b === to && to) {
+      if (me) setHere(me);
+      setTries((n) => n + 1);
     }
+    setFrom(a);
+    setTo(b);
   };
   const swap = () => {
     const a = from ?? (me ? { ...me, name: 'My location' } : null);
@@ -218,7 +268,7 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
     return [...shown.filter((s) => s.openState?.open !== false), ...shown.filter((s) => s.openState?.open === false)];
   }, [all, limit, sort, area, flagged]);
   return {
-    from, to, start, limit, setLimit, sort, setSort, state, error, route, stops, newsLoading, newsFailed, place, swap, area, setArea,
+    from, to, start, limit, setLimit, sort, setSort, state, error, route, stops, newsLoading, newsFailed, plan, swap, area, setArea,
     clearTo: () => setTo(null), retry: () => { if (me) setHere(me); setTries((n) => n + 1); },
   };
 }
@@ -308,18 +358,23 @@ export function DetourForm({ d, me, locating, onLocate }: { d: Detour; me: LatLn
     if (d.to !== shown.current.to) setToText(d.to?.name ?? '');
     shown.current = { from: d.from, to: d.to };
   }, [d.from, d.to]);
+  const lookup = useRef<AbortController | null>(null);
+  useEffect(() => () => lookup.current?.abort(), []);
   const submit = async (e: Event) => {
     e.preventDefault();
     (document.activeElement as HTMLElement | null)?.blur();
     setBusy(true);
     setMsg('');
-    const problems = [];
-    if (fromText !== (d.from?.name ?? '')) problems.push(await d.place('from', fromText));
-    if (toText.trim() && toText !== (d.to?.name ?? '')) problems.push(await d.place('to', toText));
-    // Go with nothing changed plans the trip again from where he is now.
-    if (!problems.length && d.to) d.retry();
-    setMsg(problems.filter(Boolean).join(' '));
-    setBusy(false);
+    lookup.current?.abort();
+    const request = new AbortController();
+    lookup.current = request;
+    try {
+      await d.plan(fromText, toText, request.signal);
+    } catch (err) {
+      if (!request.signal.aborted) setMsg((err as Error).message);
+    } finally {
+      if (!request.signal.aborted) setBusy(false);
+    }
   };
   // No traffic to typical traffic, e.g. "47–68 min".
   const total = d.route ? `${fmtRange(d.route.duration, d.route.duration * trafficFactor(new Date()))} · ${Math.round(d.route.distance / 1609.344)} mi` : '';
@@ -350,7 +405,7 @@ export function DetourForm({ d, me, locating, onLocate }: { d: Detour; me: LatLn
           placeholder={me ? 'My location' : locating ? 'Finding you…' : 'Start: address or place'} enterKeyHint="go" data-testid="detour-from" />
         {!d.from && !me && <button type="button" class="link small" onClick={onLocate}>Use my location</button>}
       </label>
-      <button type="button" class="detour-swap" onClick={d.swap} title="Swap start and end" aria-label="Swap start and end" disabled={!d.to}>⇅</button>
+      <button type="button" class="detour-swap" onClick={d.swap} title="Swap start and end" aria-label="Swap start and end" disabled={busy || !d.to}>⇅</button>
       <label class="detour-row">
         <span class="detour-key detour-key-b" aria-hidden="true" />
         <span class="sr-only">End</span>
@@ -377,7 +432,7 @@ export function DetourMapStatus({ d }: { d: Detour }) {
   else if (d.state === 'done' && d.newsFailed) body = <>⚠ New spots didn't load. <button type="button" class="link" onClick={d.retry}>Retry</button></>;
   else return null;
   // The big box in the middle of the map, like New mode's, while the route or its shops are loading.
-  const busy = d.state === 'routing' ? 'Finding the route…' : d.state === 'timing' ? 'Finding shops along the way…' : '';
+  const busy = d.state === 'routing' ? 'Finding the route…' : d.state === 'timing' && !d.stops.length ? 'Finding shops along the way…' : '';
   return (
     <>
       {busy && (
@@ -439,7 +494,7 @@ export function DetourList({ d, views, selectedShop, focusPlace, onShop, onPlace
           <button type="button" class="button detour-retry" onClick={d.retry}>Retry</button>
         </div>
       )}
-      {d.state === 'done' && d.stops.length > 0 && (
+      {(d.state === 'done' || d.state === 'timing') && d.stops.length > 0 && (
         <ol class={`detour-stops${d.sort === 'route' ? ' detour-trip' : ''}`}>
           {d.sort === 'route' && <li class="detour-end"><span class="detour-key detour-key-a" aria-hidden="true" />Start · {d.from?.name ?? 'My location'}</li>}
           {d.stops.map((s) => {

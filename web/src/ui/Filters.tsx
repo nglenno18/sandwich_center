@@ -18,7 +18,6 @@ interface Props {
   setSortBy: (s: SortBy) => void;
   onNearMe: () => void;
   locating: boolean;
-  hasLocation: boolean;
   resultCount: number;
 }
 
@@ -80,8 +79,8 @@ function ListTools(p: Props & { searching: boolean; onToggleSearch: () => void }
           <span class="tool-value">{p.sortBy === 'score' || p.sortBy === 'distance' ? 'Sort' : sorts[p.sortBy]}</span>
           <select value={p.sortBy} aria-label="Sort by" onChange={(e) => {
             const v = e.currentTarget.value as SortBy;
-            if (v === 'distance' && !p.hasLocation) p.onNearMe();
-            p.setSortBy(v);
+            if (v === 'distance') p.onNearMe();
+            else p.setSortBy(v);
           }}>
             {Object.entries(sorts).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>

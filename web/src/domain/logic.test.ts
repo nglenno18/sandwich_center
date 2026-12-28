@@ -131,3 +131,12 @@ describe('repeat visits', () => {
     expect(rankingVisit([])).toBeNull();
   });
 });
+
+it('sorts Near me with one distance calculation per shop even with multiple sandwiches', () => {
+  // Each calculation needs the origin. Keep the work proportional to shops, not comparator calls.
+  let calculations = 0;
+  const origin = { lat: 41.79, get lng() { calculations++; return -88; } };
+  const ordered = sortViews(views, 'distance', origin);
+  expect(ids(ordered)).toEqual(['jp-club', 'rs-italian', 'rs-turkey', 'pb-wreck', 'home-blt']);
+  expect(calculations).toBe(3);
+});

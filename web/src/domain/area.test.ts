@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import chicago from '../data/chicago-neighborhoods.json';
 import {
-  areaQuery, isSandwichPlace, matchCityNeighborhood, circleAround, geometryBbox, normalizeName, otherShopsInArea, overpassQuery, parseOverpass, pickBoundary, pointInArea,
+  areaQuery, isSandwichPlace, matchCityNeighborhood, circleAround, geometryBbox, mergeFound, normalizeName, otherShopsInArea, overpassQuery, parseOverpass, pickBoundary, pointInArea,
   type AreaGeometry, type OtherShop,
 } from './area';
 import { fixture } from './fixtures';
@@ -110,6 +110,15 @@ describe('other sandwich shops', () => {
   it('normalizes names', () => {
     expect(normalizeName("Rosie's Sidekick Sandwich Shop")).toBe('rosie sidekick sandwich');
     expect(normalizeName('Café Crème & Co.')).toBe('creme');
+  });
+  it('prefers the nearby OpenStreetMap twin and deduplicates each branch separately', () => {
+    const osm = other({ id: 'node/1', name: 'Market Deli', hours: 'Mo-Fr 09:00-17:00' });
+    const twin = other({ id: 'google/1', source: 'google', name: 'The Market Sandwich Shop', city: 'Town', lat: 41.9003 });
+    const branch = other({ id: 'google/2', source: 'google', name: 'Market Deli', lat: 41.89 });
+    const duplicate = other({ id: 'google/3', source: 'google', name: 'Márket', lat: 41.8903 });
+    const merged = mergeFound([osm], [twin, branch, duplicate, branch]);
+    expect(merged).toEqual([{ ...osm, city: 'Town' }, branch, duplicate]);
+    expect(otherShopsInArea(merged, square, []).map((o) => o.id)).toEqual(['node/1', 'google/2']);
   });
   it('drops shops on his lists, places outside the outline and duplicates', () => {
     const found = [

@@ -275,10 +275,16 @@ export function fromGoogle(places: GooglePlace[], opts: { anyFood?: boolean } = 
  */
 export function mergeFound(osm: OtherShop[], google: OtherShop[]): OtherShop[] {
   const merged = osm.map((o) => ({ ...o }));
+  if (!google.length) return merged;
+  const ids = new Set(merged.map((o) => o.id));
+  const candidates = merged.filter((o) => o.source !== 'google').map((shop) => ({ shop, name: normalizeName(shop.name) }));
   for (const g of google) {
-    const twin = merged.find((o) => o.source !== 'google' && sameName(normalizeName(o.name), normalizeName(g.name)) && distanceKm(o, g) < 0.15);
+    const name = normalizeName(g.name);
+    const twin = candidates.find((c) => sameName(c.name, name) && distanceKm(c.shop, g) < 0.15)?.shop;
     if (twin) { if (!twin.city && g.city) twin.city = g.city; continue; }
-    if (merged.some((o) => o.id === g.id)) continue;
+    if (ids.has(g.id)) continue;
+    ids.add(g.id);
+    if (g.source !== 'google') candidates.push({ shop: g, name });
     merged.push(g);
   }
   return merged;
@@ -309,15 +315,18 @@ export function sameName(a: string, b: string): boolean {
 export function otherShopsInArea(found: OtherShop[], area: AreaGeometry, known: Shop[]): OtherShop[] {
   const knownNames = known.map((s) => normalizeName(s.name));
   const knownPts = known.filter((s) => s.lat != null && s.lng != null).map((s) => ({ lat: s.lat!, lng: s.lng! }));
-  const kept: OtherShop[] = [];
+  const branches = new Map<string, OtherShop[]>();
   return found
-    .filter((o) => pointInArea(o, area))
-    .filter((o) => !knownNames.some((k) => sameName(k, normalizeName(o.name))))
-    .filter((o) => !knownPts.some((p) => distanceKm(p, o) < 0.04))
     .filter((o) => {
-      const dup = kept.some((k) => normalizeName(k.name) === normalizeName(o.name) && distanceKm(k, o) < 0.15);
-      if (!dup) kept.push(o);
-      return !dup;
+      if (!pointInArea(o, area)) return false;
+      const name = normalizeName(o.name);
+      if (knownNames.some((k) => sameName(k, name))) return false;
+      if (knownPts.some((p) => distanceKm(p, o) < 0.04)) return false;
+      const matches = branches.get(name);
+      if (matches?.some((k) => distanceKm(k, o) < 0.15)) return false;
+      if (matches) matches.push(o);
+      else branches.set(name, [o]);
+      return true;
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }

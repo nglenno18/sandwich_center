@@ -965,3 +965,139 @@ test('each of your photos on a shop page shows its visit, and opens the sandwich
   await expect(page.locator('[data-testid=visit][data-focused]')).toContainText('Mar 1, 2022');
   await expect(page.locator('[data-testid=visit][data-focused]')).toBeInViewport();
 });
+
+test('Detour starts discovery during saved-shop timing and reopens a completed trip without more calls', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
+  const osrm: string[] = [];
+  await mockOsrm(page, osrm);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let timing = false, searching = false;
+  await page.route('https://router.project-osrm.org/table/**', async (route) => {
+    timing = true;
+    await gate;
+    await route.fallback();
+  });
+  await page.route(/\/api\/interpreter$/, (route) => { searching = true; return route.fallback(); });
+  await page.getByTestId('mode-detour').click();
+  await page.getByTestId('detour-to').fill('Wish Deli');
+  await page.getByTestId('detour-go').click();
+  try {
+    await expect.poll(() => timing && searching).toBe(true);
+  } finally {
+    release();
+  }
+  await page.getByTestId('detour-form').getByRole('button', { name: '30 min' }).click();
+  await expect(page.getByTestId('detour-stop')).toHaveCount(3);
+  await page.getByTestId('mode-all').click();
+  await expect(page.getByTestId('detour-list')).toHaveCount(0);
+  await page.getByTestId('mode-detour').click();
+  await expect(page.getByTestId('detour-stop')).toHaveCount(3);
+  expect(osrm).toEqual(['route', 'table', 'table']);
+  await page.getByTestId('detour-summary').click();
+  await page.getByTestId('detour-go').click();
+  await expect.poll(() => osrm.filter((s) => s === 'route').length).toBe(2);
+});
+
+test('Detour does not plan an intermediate trip when editing both addresses', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
+  const osrm: string[] = [];
+  await mockOsrm(page, osrm);
+  await page.getByTestId('mode-detour').click();
+  await page.getByTestId('detour-to').fill('Wish Deli');
+  await page.getByTestId('detour-go').click();
+  await expect(page.getByTestId('detour-stop')).toHaveCount(2);
+  await page.getByTestId('detour-summary').click();
+  await page.getByTestId('detour-from').fill('Red Star');
+  await page.getByTestId('detour-to').fill('No Such Address');
+  await page.getByTestId('detour-go').click();
+  await expect(page.getByRole('alert')).toContainText("Couldn't find");
+  await page.getByTestId('detour-to').fill('Potbelly');
+  await page.getByTestId('detour-go').click();
+  await expect(page.getByTestId('detour-summary')).toContainText('Red Star → Potbelly');
+  expect(osrm.filter((s) => s === 'route')).toHaveLength(2);
+});
+
+for (const failPreview of [false, true]) {
+  test(failPreview ? 'Detour completes despite an early timing failure' :
+    'Detour shows timed new stops while a slow provider is pending and only times additions', async ({ page, context }) => {
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
+    await mockOsrm(page);
+    const batchSizes: number[] = [];
+    await page.route('https://router.project-osrm.org/table/**', (route) => {
+      batchSizes.push(new URL(route.request().url()).searchParams.get('sources')!.split(';').length - 1);
+      if (failPreview && batchSizes.length === 2) return route.fulfill({ status: 503, body: '' });
+      return route.fallback();
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(`${API}?action=places&**`, async (route) => {
+      await gate;
+      return route.fulfill({ json: { ok: true, places: [
+        { id: 'g1', name: 'Market Deli', type: 'deli', lat: 41.911, lng: -87.682 },
+        { id: 'g2', name: 'Bari Foods', type: 'deli', lat: 41.9001, lng: -87.6601 },
+      ] } });
+    });
+    await page.getByTestId('mode-detour').click();
+    await page.getByTestId('detour-to').fill('Wish Deli');
+    await page.getByTestId('detour-form').getByRole('button', { name: '30 min' }).click();
+    await page.getByTestId('detour-go').click();
+    const stops = page.getByTestId('detour-stop');
+    try {
+      if (failPreview) await expect.poll(() => batchSizes.length).toBe(2);
+      else await expect(stops.filter({ hasText: 'Bari Foods' })).toHaveCount(1);
+      await expect(page.getByTestId('detour-news-loading')).toBeVisible();
+    } finally { release(); }
+    await expect(stops).toHaveCount(4);
+    await expect(stops.filter({ hasText: 'Bari Foods' })).toHaveCount(1);
+    await expect(stops.filter({ hasText: 'Market Deli' })).toHaveCount(1);
+    await expect(page.getByTestId('detour-news-loading')).toHaveCount(0);
+    expect(batchSizes).toEqual(failPreview ? [2, 1, 2] : [2, 1, 1]);
+  });
+}
+
+test('Detour checks again on reopen after one provider failed', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
+  await mockOsrm(page);
+  let down = true;
+  await page.route(/\/api\/interpreter$/, (route) => down ? route.fulfill({ status: 504, body: '' }) : route.fallback());
+  await page.route(`${API}?action=places&**`, (route) => route.fulfill({ json: { ok: true, places: [
+    { id: 'one', name: 'Market Deli', type: 'deli', lat: 41.911, lng: -87.682 },
+  ] } }));
+  await page.getByTestId('mode-detour').click();
+  await page.getByTestId('detour-to').fill('Wish Deli');
+  await page.getByTestId('detour-form').getByRole('button', { name: '30 min' }).click();
+  await page.getByTestId('detour-go').click();
+  await expect(page.getByTestId('detour-list')).toContainText('Market Deli');
+  await page.getByTestId('mode-all').click();
+  await expect(page.getByTestId('detour-list')).toHaveCount(0);
+  down = false;
+  await page.getByTestId('mode-detour').click();
+  await expect(page.getByTestId('detour-list')).toContainText('Bari Foods');
+});
+
+test('Detour refreshes its stops when the current shop data replaces a cached list', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });
+  await mockOsrm(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(`${API}?action=all`, async (route) => {
+    await gate;
+    const shops = fixture.shops.map((s) => s.shop_id === 'red-star' ? { ...s, name: 'Updated Deli' } : s);
+    return route.fulfill({ json: { ok: true, ...fixture, shops } });
+  });
+  await page.reload();
+  await page.getByTestId('mode-detour').click();
+  await page.getByTestId('detour-to').fill('Wish Deli');
+  await page.getByTestId('detour-form').getByRole('button', { name: '30 min' }).click();
+  await page.getByTestId('detour-go').click();
+  try {
+    await expect(page.getByTestId('detour-list')).toContainText('Red Star');
+  } finally { release(); }
+  await expect(page.getByTestId('detour-list')).toContainText('Updated Deli');
+});
