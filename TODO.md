@@ -37,7 +37,7 @@ Work started on `codex/compact-sandwich-controls-1227` in the separate `sandwich
 - [x] Reduce Detour waits for saved shops and new places. Keep route coverage, drive times, ordering, opening hours, retry and stretch selection intact. Prevent superseded trips from replacing current results.
 - [x] Compare before and after with simulated location and delayed map services. Check failure and retry behavior, the web build and regression tests.
 
-Isolated `sandwich_center` checkout on `codex/faster-near-me-detour-1227` from `claude/project-thread-jdphd0` at `36ad768747d519a56d9e65cd7fd3cdb8201cfe5d` (includes PR #98). Owner requested performance fixes only. No integration or deployment approval.
+Isolated `sandwich_center` checkout on `codex/faster-near-me-detour-1227` from `claude/project-thread-jdphd0` at `36ad768747d519a56d9e65cd7fd3cdb8201cfe5d` (includes PR #98). The owner approved merge and deployment of the performance changes.
 
 Near me shares a pending lookup and uses the browser timestamp to reuse a granted fix for up to one minute in memory. Manual map locate still refreshes. All three targeted Chromium checks for position reuse, sorting, stale fixes and retry passed.
 
@@ -57,4 +57,23 @@ Median time in milliseconds across three runs per build with simulated location 
 | Full Detour list | 2,395 | 1,534 |
 | Reopen the same trip | 1,290 | 34 |
 
-Ready for review on the task branch. Merge and deployment remain pending.
+[PR #99](https://github.com/nglenno18/sandwich_center/pull/99) merged at `cf56e8d`. The production JavaScript bundle matched the merged build byte for byte. The owner liked the new features and identified a separate issue with finding places.
+
+## Detour departure and destination search
+
+- [x] Add autocomplete to both Start and End. While typing, show multiple selectable matches with business names, street addresses and towns where available. Make branches with the same name easy to distinguish.
+- [x] Use the selected location for routing. Keep My location, Swap, manual address entry, saved shops, previous trips on invalid edits and the fast Detour behavior from #99.
+- [x] Check mobile touch and keyboard use, quick edits, slow or missing results, address-only matches, repeated business names and exact coordinates on Go.
+
+The owner approved the search scope from [PR #100](https://github.com/nglenno18/sandwich_center/pull/100). This build incorporates that open documentation change. Work started in the `detour-autocomplete` worktree on `codex/detour-autocomplete-1228` from `claude/project-thread-jdphd0` at `cf56e8dfc0e8f6d1856b92cf69b20ae32104c918`. Merge and deployment require separate approval.
+
+### Implementation and verification
+
+- Implementation `0911664b8e3c576ffb7960714c9ab51dd7f002ff` adds DetourField and detourSearch. The two fields show up to eight saved and Photon suggestions. Selected points retain their coordinates and display details through Go, Swap and Edit. The README covers privacy, the demo service's usage limits and moving to a dedicated endpoint.
+- The web build, 222 unit tests and all seven new browser tests passed. Lint had no errors and the existing unused directive warning in CardList.tsx. The full browser run passed 108 of 109 tests. The sole failure also occurred on the unchanged base, as documented below.
+- Used synthetic data to check duplicate names, late search and route responses, keyboard navigation, clearing a pin, swapping before Go, saved results during a service failure and manual Go after no matches. Reviewed Chromium at 320, 390 and 1280 pixels wide and a reduced 390 × 425 viewport. A public Chicago query returned two Photon results and allowed cross-origin reads. On-device keyboard behavior, live GPS and real trips remain unverified.
+- [PR #101](https://github.com/nglenno18/sandwich_center/pull/101) supersedes the separate backlog proposal in #100. A late location banner could move the menu below the keyboard. The form now refits when the layout changes. The existing provider retry test uses a fixed midday clock so rush hour cannot filter out its mock stop. Both failures reproduced locally and all nine focused browser checks passed after the fixes under UTC. The production build and targeted lint passed. No merge or production deployment.
+
+### Separate map test follow-up
+
+- [ ] Reconcile the existing Want to try pin-centering assertion with the map's asymmetric label padding. The test expects the pin within 20 px of the geometric center. After zooming, the pin was 30 px left and 18.4 px below it on both the unchanged base and this build at 390 × 844. The unchanged test failed in three of four isolated runs on the base. Map framing and that assertion remain unchanged.

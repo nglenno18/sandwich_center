@@ -71,7 +71,7 @@ export async function fetchStopTimes(from: LatLng, to: LatLng, stops: LatLng[], 
   return read();
 }
 
-export interface FoundPoint extends LatLng { name: string }
+export interface FoundPoint extends LatLng { name: string; detail?: string }
 
 /** A typed address or place as one point, leaning toward the Chicago area. Null when nothing matches. */
 export async function findPoint(query: string, fetchFn: typeof fetch = fetch, parent?: AbortSignal): Promise<FoundPoint | null> {

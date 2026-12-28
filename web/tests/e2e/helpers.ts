@@ -16,6 +16,7 @@ export async function mockApi(page: Page, body: unknown = { ok: true, ...fixture
 /** A box around West Town from "Nominatim" and three places from "Overpass": one new local deli, one already logged (Red Star) and a chain. */
 export const WEST_TOWN = { type: 'Polygon', coordinates: [[[-87.69, 41.88], [-87.65, 41.88], [-87.65, 41.91], [-87.69, 41.91], [-87.69, 41.88]]] };
 export async function mockOsm(page: Page) {
+  await page.route('https://photon.komoot.io/**', (route) => route.fulfill({ json: { features: [] } }));
   await page.route('https://nominatim.openstreetmap.org/**', (route) => {
     const q = new URL(route.request().url()).searchParams.get('q') ?? '';
     const body = q.startsWith('West Town') ? [{ display_name: 'West Town, Chicago', geojson: WEST_TOWN }] : [];

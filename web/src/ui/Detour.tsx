@@ -13,6 +13,7 @@ import { fetchRoute, fetchStopTimes, findPoint, TABLE_BATCH, type DriveRoute, ty
 import { useChainNames } from '../data/chains';
 import { fetchSandwichPlacesAlong } from '../data/osm';
 import type { PlaceInfo } from './MapView';
+import { DetourField, type TripInput } from './DetourField';
 import { ScoreBadge } from './ScoreBadge';
 
 /** New places are looked for this close to the route (km); his own shops use the wider corridor. */
@@ -236,17 +237,20 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
   }, [tripKey, shopKey]);
 
   // Resolve both edits before committing either. A slow or invalid end must never route to the old end.
-  const plan = async (fromText: string, toText: string, signal: AbortSignal) => {
-    const resolve = async (q: string) => {
+  const plan = async (departure: TripInput, destination: TripInput, signal: AbortSignal) => {
+    const resolve = async (q: TripInput) => {
+      if (typeof q !== 'string') return q;
       const point = matchShop(q, shopsRef.current) ?? await findPoint(q, fetch, signal);
       if (!point) throw new Error(`Couldn't find "${q.trim()}". Try a fuller address.`);
       return point;
     };
-    const a = fromText === (from?.name ?? '') ? from : fromText.trim() ? await resolve(fromText) : null;
-    const b = !toText.trim() || toText === to?.name ? to : await resolve(toText);
+    if (typeof destination === 'string' && !destination.trim()) throw new Error('Enter a destination.');
+    const a = typeof departure === 'string' && !departure.trim() ? null : await resolve(departure);
     if (signal.aborted) return;
-    if (a === from && b === to && to) {
-      if (me) setHere(me);
+    const b = await resolve(destination);
+    if (signal.aborted) return;
+    if (!a && me) setHere(me);
+    if (a?.lat === from?.lat && a?.lng === from?.lng && b.lat === to?.lat && b.lng === to.lng) {
       setTries((n) => n + 1);
     }
     setFrom(a);
@@ -342,24 +346,44 @@ const fmtMin = (s: number) => {
 };
 
 /** Start, end and the detour limit, floating on the map under the mode switch. */
-export function DetourForm({ d, me, locating, onLocate }: { d: Detour; me: LatLng | null; locating: boolean; onLocate: () => void }) {
-  const [fromText, setFromText] = useState(d.from?.name ?? '');
-  const [toText, setToText] = useState(d.to?.name ?? '');
+export function DetourForm({ d, shops, me, locating, onLocate }: {
+  d: Detour; shops: Shop[]; me: LatLng | null; locating: boolean; onLocate: () => void;
+}) {
+  const [departure, setDeparture] = useState<TripInput>(d.from ?? '');
+  const [destination, setDestination] = useState<TripInput>(d.to ?? '');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   // Once the trip is planned the card folds to one line, so it covers less of the map. A tap opens it again.
   const [open, setOpen] = useState(!d.route);
-  const routed = !!d.route;
-  useEffect(() => { if (routed) setOpen(false); }, [d.route]);
+  const committed = departure === (d.from ?? '') && destination === (d.to ?? '');
+  // A previous route can arrive after he has started another edit.
+  useEffect(() => { if (d.route && committed) setOpen(false); }, [d.route]);
   // Show a new start or end (a swap, a match to one of his shops), but don't wipe what he's typing on first show.
   const shown = useRef({ from: d.from, to: d.to });
   useEffect(() => {
-    if (d.from !== shown.current.from) setFromText(d.from?.name ?? '');
-    if (d.to !== shown.current.to) setToText(d.to?.name ?? '');
+    if (d.from !== shown.current.from) setDeparture(d.from ?? '');
+    if (d.to !== shown.current.to) setDestination(d.to ?? '');
     shown.current = { from: d.from, to: d.to };
   }, [d.from, d.to]);
   const lookup = useRef<AbortController | null>(null);
   useEffect(() => () => lookup.current?.abort(), []);
+  const edit = (set: (value: TripInput) => void) => (value: TripInput) => {
+    lookup.current?.abort();
+    setBusy(false);
+    setMsg('');
+    set(value);
+  };
+  const swap = () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    if (committed) {
+      d.swap();
+      return;
+    }
+    // Swapping unfinished edits must not re-plan the previous trip or discard a chosen branch.
+    setMsg('');
+    setDeparture(destination);
+    setDestination(departure || (me ? { ...me, name: 'My location' } : ''));
+  };
   const submit = async (e: Event) => {
     e.preventDefault();
     (document.activeElement as HTMLElement | null)?.blur();
@@ -369,7 +393,7 @@ export function DetourForm({ d, me, locating, onLocate }: { d: Detour; me: LatLn
     const request = new AbortController();
     lookup.current = request;
     try {
-      await d.plan(fromText, toText, request.signal);
+      await d.plan(departure, destination, request.signal);
     } catch (err) {
       if (!request.signal.aborted) setMsg((err as Error).message);
     } finally {
@@ -397,27 +421,25 @@ export function DetourForm({ d, me, locating, onLocate }: { d: Detour; me: LatLn
     );
   }
   return (
-    <form class="detour-form" onSubmit={submit} data-testid="detour-form">
-      <label class="detour-row">
-        <span class="detour-key detour-key-a" aria-hidden="true" />
-        <span class="sr-only">Start</span>
-        <input type="text" value={fromText} onInput={(e) => setFromText((e.target as HTMLInputElement).value)}
-          placeholder={me ? 'My location' : locating ? 'Finding you…' : 'Start: address or place'} enterKeyHint="go" data-testid="detour-from" />
-        {!d.from && !me && <button type="button" class="link small" onClick={onLocate}>Use my location</button>}
-      </label>
-      <button type="button" class="detour-swap" onClick={d.swap} title="Swap start and end" aria-label="Swap start and end" disabled={busy || !d.to}>⇅</button>
-      <label class="detour-row">
-        <span class="detour-key detour-key-b" aria-hidden="true" />
-        <span class="sr-only">End</span>
-        <input type="text" value={toText} onInput={(e) => setToText((e.target as HTMLInputElement).value)}
-          placeholder="Where to? Address or place" enterKeyHint="go" data-testid="detour-to" />
-        {total && <span class="muted small detour-total" data-testid="detour-total">{total}</span>}
-      </label>
+    <form class="detour-form" onSubmit={submit} data-testid="detour-form"
+      onMouseDown={(e) => {
+        // Keep the form above the keyboard until the chosen button receives its click.
+        if ((e.target as Element).closest('button') && e.currentTarget.querySelector('.detour-results')) e.preventDefault();
+      }}>
+      <DetourField field="from" shops={shops} value={departure} onChange={edit(setDeparture)}
+        placeholder={me ? 'My location' : locating ? 'Finding you…' : 'Start'}>
+        {!departure && !me && <button type="button" class="link small" onClick={onLocate}>Use my location</button>}
+      </DetourField>
+      <button type="button" class="detour-swap" onClick={swap} title="Swap start and end" aria-label="Swap start and end"
+        disabled={busy || !destination || (!departure && !me)}>⇅</button>
+      <DetourField field="to" shops={shops} value={destination} onChange={edit(setDestination)}
+        placeholder="Where to?" />
       <div class="detour-opts">
         <span class="small">Up to</span>
         {chips}
         <button type="submit" class="button detour-go" disabled={busy} data-testid="detour-go">{busy ? '…' : 'Go'}</button>
       </div>
+      {total && committed && <div class="muted small detour-total" data-testid="detour-total">{total}</div>}
       {msg && <p class="small detour-msg" role="alert">{msg}</p>}
     </form>
   );
