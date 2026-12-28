@@ -61,8 +61,19 @@ Median time in milliseconds across three runs per build with simulated location 
 
 ## Detour departure and destination search
 
-- [ ] Add autocomplete to both Start and End. While typing, show multiple selectable matches with business names, street addresses and towns where available. Make branches with the same name easy to distinguish.
-- [ ] Use the selected location for routing. Keep My location, Swap, manual address entry, saved shops, previous trips on invalid edits and the fast Detour behavior from #99.
-- [ ] Check mobile touch and keyboard use, quick edits, slow or missing results, address-only matches, repeated business names and exact coordinates on Go.
+- [x] Add autocomplete to both Start and End. While typing, show multiple selectable matches with business names, street addresses and towns where available. Make branches with the same name easy to distinguish.
+- [x] Use the selected location for routing. Keep My location, Swap, manual address entry, saved shops, previous trips on invalid edits and the fast Detour behavior from #99.
+- [x] Check mobile touch and keyboard use, quick edits, slow or missing results, address-only matches, repeated business names and exact coordinates on Go.
 
 The owner approved the search scope from [PR #100](https://github.com/nglenno18/sandwich_center/pull/100). This build incorporates that open documentation change. Work started in the `detour-autocomplete` worktree on `codex/detour-autocomplete-1228` from `claude/project-thread-jdphd0` at `cf56e8dfc0e8f6d1856b92cf69b20ae32104c918`. Merge and deployment require separate approval.
+
+### Implementation and verification
+
+- Implementation `0911664b8e3c576ffb7960714c9ab51dd7f002ff` adds DetourField and detourSearch. The two fields show up to eight saved and Photon suggestions. Selected points retain their coordinates and display details through Go, Swap and Edit. The README covers privacy, the demo service's usage limits and moving to a dedicated endpoint.
+- The web build, 222 unit tests and all seven new browser tests passed. Lint had no errors and the existing unused directive warning in CardList.tsx. The full browser run passed 108 of 109 tests. The sole failure also occurred on the unchanged base, as documented below.
+- Used synthetic data to check duplicate names, late search and route responses, keyboard navigation, clearing a pin, swapping before Go, saved results during a service failure and manual Go after no matches. Reviewed Chromium at 320, 390 and 1280 pixels wide and a reduced 390 × 425 viewport. A public Chicago query returned two Photon results and allowed cross-origin reads. On-device keyboard behavior, live GPS and real trips remain unverified.
+- Ready for owner review on the task branch. This change supersedes the separate backlog proposal in #100. No production changes.
+
+### Separate map test follow-up
+
+- [ ] Reconcile the existing Want to try pin-centering assertion with the map's asymmetric label padding. The test expects the pin within 20 px of the geometric center. After zooming, the pin was 30 px left and 18.4 px below it on both the unchanged base and this build at 390 × 844. The unchanged test failed in three of four isolated runs on the base. Map framing and that assertion remain unchanged.
