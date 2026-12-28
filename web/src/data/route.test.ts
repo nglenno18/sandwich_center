@@ -48,11 +48,11 @@ describe('fetchSandwichPlacesAlong', () => {
 
   it('asks OpenStreetMap once for every box, and Google for each box at the same time', async () => {
     let osm = 0, google = 0, body = '';
-    const r = await fetchSandwichPlacesAlong([box(41), box(41.1), box(41.2)], async (_u, init) => {
+    const r = await fetchSandwichPlacesAlong([box(41), box(41.1), box(41.2)], { fetchFn: async (_u, init) => {
       osm++;
       body = decodeURIComponent(String(init?.body));
       return json({ elements: [deli(1, 41.05), deli(2, 41.25)] });
-    }, undefined, async () => { google++; return []; });
+    }, google: async () => { google++; return []; } });
     expect(osm).toBe(1);
     expect(google).toBe(3);
     expect(body).toContain('(41.0000,-88.0000,41.1000,-87.9000)');
@@ -63,7 +63,44 @@ describe('fetchSandwichPlacesAlong', () => {
 
   it('gives up on a server that hangs, and says it failed', async () => {
     const never = () => new Promise<never>(() => {});
-    const r = await fetchSandwichPlacesAlong([box(41)], never, undefined, never, 50);
+    const r = await fetchSandwichPlacesAlong([box(41)], { fetchFn: never, google: never, ms: 50 });
     expect(r).toEqual({ places: [], failed: true });
   });
+});
+
+it('cancelling a trip stops the current timing request and prevents later batches', async () => {
+  const trip = new AbortController();
+  const a = { lat: 41.8, lng: -87.6 }, b = { lat: 41.9, lng: -87.7 };
+  let calls = 0;
+  const times = fetchStopTimes(a, b, Array(45).fill(a), async (_, init) => {
+    calls++;
+    trip.abort();
+    if (init?.signal?.aborted) throw init.signal.reason;
+    return json({ code: 'Ok', durations: [[0]] });
+  }, { signal: trip.signal });
+  await expect(times).rejects.toMatchObject({ name: 'AbortError' });
+  expect(calls).toBe(1);
+});
+
+it('publishes usable road times before the last batch returns, preserving nulls', async () => {
+  const a = { lat: 41.8, lng: -87.6 }, b = { lat: 41.9, lng: -87.7 };
+  let calls = 0;
+  const first: (number | null)[] = [];
+  const all = await fetchStopTimes(a, b, Array.from({ length: 41 }, (_, i) => ({ ...a, lat: a.lat + i / 1000 })), async () => {
+    if (++calls === 2) {
+      expect(first).toEqual([300, null]);
+      return json({ code: 'Ok', durations: [[600, 400], [200, 0]] });
+    }
+    return json({ code: 'Ok', durations: [[600, 300, null], [300, 0], [null, 0]] });
+  }, { onProgress: (times) => first.push(...times.fromStart.slice(0, 2)) });
+  expect(all.fromStart[40]).toBe(400);
+});
+
+it('aborts a hanging discovery instead of letting it start another fallback server', async () => {
+  const seen: (AbortSignal | undefined | null)[] = [];
+  await fetchSandwichPlacesAlong([{ south: 41, west: -88, north: 41.1, east: -87.9 }], { fetchFn: (_, init) => {
+    seen.push(init?.signal);
+    return new Promise<never>(() => {});
+  }, google: async () => [], ms: 30 });
+  expect(seen.map((s) => s?.aborted)).toEqual([true]);
 });

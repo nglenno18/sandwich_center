@@ -586,3 +586,29 @@ test('a sandwich had twice shows its average, and logging it again shows the sco
   await expect(page.getByTestId('score-last')).toContainText('Last time you gave it 8 on Jan 5, 2024');
   await page.getByTestId('score-last').locator('xpath=..').screenshot({ path: '/tmp/repeat-last-score.png' });
 });
+
+test('a late member response cannot replace the shop list after sign-out', async ({ page }) => {
+  await mockApi(page);
+  await page.route(`${API}**`, (route) => route.request().method() === 'POST'
+    ? route.fulfill({ json: { ok: false, code: 'auth', error: 'This account is read-only' } }) : route.fallback());
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api', async (route) => {
+    await gate;
+    return route.fulfill({ json: { ok: true, ...fixture, sandwiches: [], visits: [], shops: [] } });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem('sandwich-log:auth:v1', JSON.stringify({ email: 'member@example.com', token: 'sample', exp: Date.now() / 1000 + 3600 }));
+    localStorage.setItem('sandwich-log:auth:role', 'member');
+  });
+  const request = page.waitForRequest('**/api');
+  await page.goto('/');
+  await request;
+  await page.getByRole('button', { name: 'Click for menu' }).click();
+  await page.getByRole('button', { name: 'Profile' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByTestId('card')).toHaveCount(4);
+  release();
+  await page.waitForFunction(() => !!localStorage.getItem('sandwich-log:data:v1:member@example.com'));
+  await expect(page.getByTestId('card')).toHaveCount(4);
+});

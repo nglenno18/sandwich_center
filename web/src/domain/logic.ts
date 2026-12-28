@@ -159,11 +159,15 @@ function nullsLast(a: number | string | null, b: number | string | null, desc: b
 export function sortViews(views: SandwichView[], by: SortBy, from: LatLng | null = null, rank?: Map<string, number>): SandwichView[] {
   if (by === 'score') return [...views].sort(byTier(rank ?? rankMap(views, null)));
   const byName = (a: SandwichView, b: SandwichView) => a.sandwich.name.localeCompare(b.sandwich.name);
+  if (by === 'distance') {
+    const km = new Map<Shop | null, number | null>();
+    for (const { shop } of views) if (!km.has(shop)) km.set(shop, shopDistance(shop, from));
+    return [...views].sort((a, b) => nullsLast(km.get(a.shop) ?? null, km.get(b.shop) ?? null, false) || byName(a, b));
+  }
   const firstOrder = (v: SandwichView) => v.visits[0]?.source_order ?? Infinity;
   return [...views].sort((a, b) => {
     let c = 0;
     if (by === 'date') c = nullsLast(a.date, b.date, true) || (a.date == null ? firstOrder(b) - firstOrder(a) : 0);
-    else if (by === 'distance') c = nullsLast(shopDistance(a.shop, from), shopDistance(b.shop, from), false);
     return c || byName(a, b);
   });
 }

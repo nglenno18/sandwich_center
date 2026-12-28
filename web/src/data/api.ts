@@ -82,9 +82,9 @@ export async function fetchShopPhotos(shopId: string, url = API_URL, fetchFn: ty
 
 const withAction = (url: string, q: Record<string, string>) => `${url}${url.includes('?') ? '&' : '?'}${new URLSearchParams(q)}`;
 
-async function googlePlaces(q: Record<string, string>, url: string, fetchFn: typeof fetch): Promise<GooglePlace[]> {
+async function googlePlaces(q: Record<string, string>, url: string, fetchFn: typeof fetch, signal?: AbortSignal): Promise<GooglePlace[]> {
   if (!url) return [];
-  const res = await fetchFn(withAction(url, q), { redirect: 'follow' });
+  const res = await fetchFn(withAction(url, q), { redirect: 'follow', signal });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const b = (await res.json()) as { ok?: boolean; error?: string; places?: GooglePlace[] };
   // A script deployed before Google search existed doesn't know the action: nothing from Google yet.
@@ -94,9 +94,9 @@ async function googlePlaces(q: Record<string, string>, url: string, fetchFn: typ
 }
 
 /** Sandwich places in a box from Google (searched and cached by the Apps Script). Empty when there's no API. */
-export function fetchGooglePlaces(box: Bbox, url = API_URL, fetchFn: typeof fetch = fetch): Promise<GooglePlace[]> {
+export function fetchGooglePlaces(box: Bbox, url = API_URL, fetchFn: typeof fetch = fetch, signal?: AbortSignal): Promise<GooglePlace[]> {
   const f = (x: number) => x.toFixed(5);
-  return googlePlaces({ action: 'places', south: f(box.south), west: f(box.west), north: f(box.north), east: f(box.east) }, url, fetchFn);
+  return googlePlaces({ action: 'places', south: f(box.south), west: f(box.west), north: f(box.north), east: f(box.east) }, url, fetchFn, signal);
 }
 
 /** Places named like a query near a point, from Google. Empty when there's no API. */

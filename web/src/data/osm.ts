@@ -173,12 +173,22 @@ export async function fetchSandwichPlaces(
   }, () => google(box), `google:${r(box.south)},${r(box.west)},${r(box.north)},${r(box.east)}`, false, storage);
 }
 
-/** A promise that gives up after `ms`, so one slow server can't hold a search forever. */
-export function withTimeout<T>(p: Promise<T>, ms: number, what = 'the map servers'): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`${what} took too long`)), ms);
-    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
-  });
+/** Bound the entire request (including the body) and stop work on timeout or trip change. */
+export async function withTimeout<T>(request: (signal: AbortSignal) => Promise<T>, ms: number, what: string, parent?: AbortSignal): Promise<T> {
+  const controller = new AbortController();
+  const cancel = () => controller.abort(parent?.reason);
+  if (parent?.aborted) throw parent.reason;
+  parent?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(() => controller.abort(new Error(`${what} took too long`)), ms);
+  const { signal } = controller;
+  try {
+    // A custom fetch implementation may ignore the signal.
+    const aborted = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+    return await Promise.race([request(signal), aborted]);
+  } finally {
+    clearTimeout(timer);
+    parent?.removeEventListener('abort', cancel);
+  }
 }
 
 /**
@@ -187,45 +197,69 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what = 'the map server
  * when nothing could be searched (OpenStreetMap failed and Google found nothing).
  */
 export async function fetchSandwichPlacesAlong(
-  boxes: Bbox[], fetchFn: typeof fetch = fetch, storage: Storage | undefined = defaultStorage(),
-  google: (box: Bbox) => Promise<GooglePlace[]> = fetchGooglePlaces, ms = 20000,
-): Promise<{ places: OtherShop[]; failed: boolean }> {
+  boxes: Bbox[],
+  { signal: trip, fetchFn = fetch, storage = defaultStorage(), ms = 20000, onPartial,
+    google = (b, signal) => fetchGooglePlaces(b, undefined, fetchFn, signal) }: {
+    signal?: AbortSignal; fetchFn?: typeof fetch; storage?: Storage; ms?: number;
+    google?: (box: Bbox, signal: AbortSignal) => Promise<GooglePlace[]>;
+    onPartial?: (places: OtherShop[]) => void;
+  } = {},
+): Promise<{ places: OtherShop[]; failed: boolean; incomplete?: boolean }> {
   const query = overpassQueryBoxes(boxes);
   const r = (x: number) => x.toFixed(3);
+  let osmPlaces: OtherShop[] = [];
+  const parts: GooglePlace[][] = [];
+  const merged = () => mergeFound(osmPlaces, fromGoogle(parts.flat()));
+  // At most one early update, only if another source is still outstanding a second after results arrive.
+  // Keep Google parts in route order so the final deduplication doesn't depend on response order.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const schedule = () => {
+    if (onPartial && timer === undefined) timer = setTimeout(() => {
+      if (!trip?.aborted) onPartial(merged());
+    }, 1000);
+  };
   const osm = (async () => {
-    const hit = cached<OtherShop[]>(`shops:${query}`, storage);
-    if (hit) return hit;
-    const places = parseOverpass(await withTimeout(overpass(query, fetchFn), ms) as Parameters<typeof parseOverpass>[0]);
-    remember(`shops:${query}`, places, storage);
-    return places;
+    const key = `shops:${query}`;
+    const hit = cached<OtherShop[]>(key, storage);
+    if (hit) osmPlaces = hit;
+    else {
+      const json = await withTimeout((signal) => overpass(query, fetchFn, signal), ms, 'the map servers', trip);
+      osmPlaces = parseOverpass(json as Parameters<typeof parseOverpass>[0]);
+      remember(key, osmPlaces, storage);
+    }
+    if (osmPlaces.length) schedule();
   })();
-  const fromG = boxes.map(async (b) => {
+  const fromG = boxes.map(async (b, i) => {
     const key = `google:${r(b.south)},${r(b.west)},${r(b.north)},${r(b.east)}`;
     const hit = cached<GooglePlace[]>(key, storage);
-    if (hit) return hit;
-    const got = await withTimeout(google(b), ms);
-    if (got.length) remember(key, got, storage);
-    return got;
+    parts[i] = hit ?? await withTimeout((signal) => google(b, signal), ms, 'the map servers', trip);
+    if (parts[i].length) {
+      if (!hit) remember(key, parts[i], storage);
+      schedule();
+    }
   });
   const [o, ...g] = await Promise.allSettled([osm, ...fromG]);
-  const gPlaces = g.flatMap((x) => (x.status === 'fulfilled' ? (x.value as GooglePlace[]) : []));
-  const osmPlaces = o.status === 'fulfilled' ? (o.value as OtherShop[]) : [];
-  return { places: mergeFound(osmPlaces, fromGoogle(gPlaces)), failed: o.status === 'rejected' && !gPlaces.length };
+  clearTimeout(timer);
+  if (trip?.aborted) throw trip.reason;
+  const failed = o.status === 'rejected' && !parts.some((p) => p.length);
+  const incomplete = o.status === 'rejected' || g.some((x) => x.status === 'rejected');
+  return { places: merged(), failed, ...(!failed && incomplete ? { incomplete: true } : {}) };
 }
 
 /** Run an Overpass query on the first server that answers with data. Throws if none do. */
-export async function overpass(query: string, fetchFn: typeof fetch = fetch): Promise<{ elements: unknown[] }> {
+export async function overpass(query: string, fetchFn: typeof fetch = fetch, parent?: AbortSignal): Promise<{ elements: unknown[] }> {
   const problems: string[] = [];
   for (const url of OVERPASS_URLS) {
     try {
-      const res = await fetchFn(url, {
-        // A server that hangs shouldn't hold up the next one.
-        signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(15000) : undefined,
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-        body: new URLSearchParams({ data: query }).toString(),
-      });
-      const text = await res.text();
+      const { res, text } = await withTimeout(async (signal) => {
+        const res = await fetchFn(url, {
+          signal,
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+          body: new URLSearchParams({ data: query }).toString(),
+        });
+        return { res, text: await res.text() };
+      }, 15000, 'the map server', parent);
       let json: { elements?: unknown[]; remark?: string } | null = null;
       try { json = JSON.parse(text); } catch { /* an HTML or XML error page */ }
       if (!res.ok || !json || !Array.isArray(json.elements) || /error/i.test(json.remark ?? '')) {
@@ -234,6 +268,7 @@ export async function overpass(query: string, fetchFn: typeof fetch = fetch): Pr
       }
       return json as { elements: unknown[] };
     } catch {
+      if (parent?.aborted) throw parent.reason;
       problems.push('unreachable');
     }
   }
