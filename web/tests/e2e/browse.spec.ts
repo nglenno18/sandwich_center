@@ -788,6 +788,183 @@ async function mockOsrm(page: import('@playwright/test').Page, osrm: string[] = 
   });
 }
 
+const placesUrl = 'https://photon.komoot.io/**';
+const branch = (id: number, name: string, city: string, lng: number, lat: number) => ({
+  geometry: { type: 'Point', coordinates: [lng, lat] },
+  properties: { osm_type: 'N', osm_id: id, name, housenumber: String(id), street: 'Main St', city, state: 'Illinois' },
+});
+
+test('Detour autocomplete routes using the exact same-name branches picked by touch and keyboard', async ({ page }) => {
+  const requests: string[] = [];
+  await mockOsrm(page);
+  page.on('request', (req) => {
+    if (/nominatim|\/route\/v1/.test(req.url())) requests.push(new URL(req.url()).pathname);
+  });
+  await page.route(placesUrl, (r) => r.fulfill({ json: { features: [
+    branch(10, 'Market Deli', 'Chicago', -87.63, 41.88), branch(21, 'Market Deli', 'Oak Park', -87.78, 41.89),
+  ] } }));
+  await page.getByTestId('mode-detour').click();
+  const start = page.getByRole('combobox', { name: 'Start' });
+  const end = page.getByRole('combobox', { name: 'End' });
+  await start.fill('Mark');
+  const choices = page.getByRole('option');
+  await expect(choices).toHaveCount(2);
+  await expect(choices.first()).toContainText('10 Main St, Chicago');
+  await choices.filter({ hasText: '21 Main St, Oak Park' }).tap();
+  await expect(start).toHaveValue('Market Deli');
+  await expect(choices).toHaveCount(0);
+  await end.fill('Market');
+  await expect(choices).toHaveCount(2);
+  await end.press('ArrowDown');
+  await expect(choices.first()).toHaveAttribute('aria-selected', 'true');
+  await end.press('Enter');
+  await expect(end).toHaveValue('Market Deli');
+  await expect(page.getByTestId('detour-form')).toContainText('21 Main St, Oak Park');
+  expect(requests).toEqual([]);
+  await page.getByTestId('detour-go').click();
+  await expect(page.getByTestId('detour-summary')).toBeVisible();
+  expect(requests).toEqual(['/route/v1/driving/-87.780000,41.890000;-87.630000,41.880000']);
+  await page.getByTestId('detour-summary').click();
+  await page.getByRole('button', { name: 'Swap start and end' }).click();
+  await expect.poll(() => requests[1]).toBe('/route/v1/driving/-87.630000,41.880000;-87.780000,41.890000');
+});
+
+test('Detour autocomplete ignores a slow search after an edit, dismisses on Escape and isolates the two fields', async ({ page }) => {
+  const queries: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(placesUrl, async (r) => {
+    const query = new URL(r.request().url()).searchParams.get('q')!;
+    queries.push(query);
+    if (query === 'old') await gate;
+    const match = query === 'old' ? branch(77, 'Old Mill', 'Chicago', -87.65, 41.92) : branch(25, '', 'Evanston', -87.68, 42.05);
+    await r.fulfill({ json: { features: [match] } });
+  });
+  await page.getByTestId('mode-detour').click();
+  const start = page.getByTestId('detour-from');
+  const end = page.getByTestId('detour-to');
+  await start.fill('old');
+  await expect.poll(() => queries).toEqual(['old']);
+  await start.fill('25 M');
+  await start.fill('25 Main');
+  const option = page.getByRole('option');
+  await expect(option).toContainText('25 Main St');
+  release();
+  await expect(option).toContainText('Evanston');
+  await start.press('Escape');
+  await expect(start).toHaveAttribute('aria-expanded', 'false');
+  await start.press('ArrowDown');
+  await expect(option).toContainText('Evanston');
+  await end.fill('Wi');
+  await expect(option).toContainText('Wish Deli');
+  await end.press('Tab');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  expect(queries).toEqual(['old', '25 Main']);
+});
+
+test('Detour autocomplete keeps saved shops available on failure and swaps draft pins before Go', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const routes: string[] = [];
+  await mockOsrm(page, routes);
+  await page.route(placesUrl, (r) => r.fulfill({ status: 503 }));
+  await page.getByTestId('mode-detour').click();
+  const start = page.getByTestId('detour-from'), end = page.getByTestId('detour-to');
+  await start.fill('West Tow');
+  await expect(page.getByTestId('detour-form')).toContainText('unavailable');
+  await page.getByRole('option').filter({ hasText: 'Red Star' }).tap();
+  await end.fill('Wish');
+  await page.getByRole('option').filter({ hasText: 'Wish Deli' }).tap();
+  await page.getByRole('button', { name: 'Swap start and end' }).click();
+  await expect(start).toHaveValue('Wish Deli');
+  await expect(end).toHaveValue('Red Star');
+  expect(routes).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByTestId('detour-go').click();
+  await expect(page.getByTestId('detour-summary')).toContainText('Wish Deli → Red Star');
+});
+
+test('Detour autocomplete keeps the first choices above a short phone keyboard and clear of map controls', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 425 });
+  await page.route(placesUrl, (r) => r.fulfill({ json: { features:
+    Array.from({ length: 7 }, (_, i) => branch(100 + i, 'Central Market', 'Evanston', -87.68, 42.05 + i * 0.01)),
+  } }));
+  await page.getByTestId('mode-detour').click();
+  await page.getByTestId('detour-to').fill('Central');
+  const choices = page.getByRole('option');
+  await expect(choices).toHaveCount(7);
+  await expect(choices.nth(1)).toBeInViewport({ ratio: 0.95, timeout: 1600 });
+  await expect(page.locator('.detour-attribution')).toBeInViewport();
+  await choices.nth(1).tap();
+  await expect(page.getByTestId('detour-form')).toContainText('101 Main St');
+});
+
+test('Detour autocomplete permits manual Go while the keyboard is up and never reuses a cleared pin', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 425 });
+  await mockOsrm(page);
+  const routes: string[] = [];
+  page.on('request', (req) => { if (req.url().includes('/route/v1/')) routes.push(new URL(req.url()).pathname); });
+  await page.route('https://nominatim.openstreetmap.org/**', (r) =>
+    r.fulfill({ json: [{ name: 'New address', lon: '-87.72', lat: '41.93' }] }));
+  await page.getByTestId('mode-detour').click();
+  await page.getByTestId('detour-from').fill('Red Star');
+  const end = page.getByTestId('detour-to');
+  await end.fill('Wish');
+  await page.getByRole('option').tap();
+  await page.getByRole('button', { name: 'Clear end' }).tap();
+  await expect(end).toHaveValue('');
+  await end.fill('112 Main St');
+  await expect(page.getByTestId('detour-form')).toContainText('No matches');
+  await page.getByTestId('detour-go').tap();
+  await expect(page.getByTestId('detour-summary')).toContainText('Red Star → New address');
+  expect(routes).toEqual(['/route/v1/driving/-87.672000,41.896000;-87.720000,41.930000']);
+});
+
+test('Detour autocomplete stays open when the previous route arrives during an edit', async ({ page }) => {
+  await mockOsrm(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('https://router.project-osrm.org/route/**', async (r) => { await gate; await r.fallback(); });
+  await page.getByTestId('mode-detour').click();
+  await page.getByTestId('detour-from').fill('Red Star');
+  const end = page.getByTestId('detour-to');
+  await end.fill('Wish Deli');
+  await page.getByTestId('detour-go').click();
+  await expect(page.getByTestId('detour-busy')).toBeVisible();
+  await end.fill('Pot');
+  await expect(page.getByRole('option')).toContainText('Potbelly');
+  release();
+  await expect(page.locator('path.detour-route')).toHaveCount(1);
+  await expect(end).toHaveValue('Pot', { timeout: 1200 });
+  await page.getByRole('option').tap();
+  await page.getByTestId('detour-go').click();
+  await expect(page.getByTestId('detour-summary')).toContainText('Red Star → Potbelly');
+});
+
+test('Detour autocomplete keeps the highlighted saved result when map suggestions arrive', async ({ page }) => {
+  const shops = Array.from({ length: 7 }, (_, i) => ({
+    ...fixture.shops[0], shop_id: 'market-' + i, name: 'Market ' + i, address: String(i) + ' North St',
+  }));
+  await page.route(API + '**', (r) => r.fulfill({ json: { ok: true, ...fixture, shops: [...fixture.shops, ...shops] } }));
+  await page.reload();
+  await page.getByTestId('mode-detour').click();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(placesUrl, async (r) => {
+    await gate;
+    await r.fulfill({ json: { features: shops.map((_, i) => branch(100 + i, 'Market Foods', 'Evanston', -87.68, 42.05 + i * 0.01)) } });
+  });
+  const end = page.getByTestId('detour-to');
+  await end.fill('Market');
+  await end.press('ArrowUp');
+  const active = page.getByRole('option', { selected: true });
+  const name = await active.locator('b').innerText();
+  release();
+  await expect(page.getByRole('option').filter({ hasText: 'Market Foods' }).first()).toBeVisible();
+  await expect(active).toContainText(name, { timeout: 1200 });
+  await end.press('Enter');
+  await expect(end).toHaveValue(name);
+});
+
 test('Detour: shops along a drive, with the minutes each adds', async ({ page, context }) => {
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 41.88, longitude: -87.63 });

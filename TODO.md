@@ -37,7 +37,7 @@ Work started on `codex/compact-sandwich-controls-1227` in the separate `sandwich
 - [x] Reduce Detour waits for saved shops and new places. Keep route coverage, drive times, ordering, opening hours, retry and stretch selection intact. Prevent superseded trips from replacing current results.
 - [x] Compare before and after with simulated location and delayed map services. Check failure and retry behavior, the web build and regression tests.
 
-Isolated `sandwich_center` checkout on `codex/faster-near-me-detour-1227` from `claude/project-thread-jdphd0` at `36ad768747d519a56d9e65cd7fd3cdb8201cfe5d` (includes PR #98). Owner requested performance fixes only. No integration or deployment approval.
+Isolated `sandwich_center` checkout on `codex/faster-near-me-detour-1227` from `claude/project-thread-jdphd0` at `36ad768747d519a56d9e65cd7fd3cdb8201cfe5d` (includes PR #98). The owner approved merge and deployment of the performance changes.
 
 Near me shares a pending lookup and uses the browser timestamp to reuse a granted fix for up to one minute in memory. Manual map locate still refreshes. All three targeted Chromium checks for position reuse, sorting, stale fixes and retry passed.
 
@@ -57,4 +57,12 @@ Median time in milliseconds across three runs per build with simulated location 
 | Full Detour list | 2,395 | 1,534 |
 | Reopen the same trip | 1,290 | 34 |
 
-Ready for review on the task branch. Merge and deployment remain pending.
+[PR #99](https://github.com/nglenno18/sandwich_center/pull/99) merged at `cf56e8d`. The production JavaScript bundle matched the merged build byte for byte. The owner liked the new features and identified a separate issue with finding places.
+
+## Detour departure and destination search
+
+- [ ] Add autocomplete to both Start and End. While typing, show multiple selectable matches with business names, street addresses and towns where available. Make branches with the same name easy to distinguish.
+- [ ] Use the selected location for routing. Keep My location, Swap, manual address entry, saved shops, previous trips on invalid edits and the fast Detour behavior from #99.
+- [ ] Check mobile touch and keyboard use, quick edits, slow or missing results, address-only matches, repeated business names and exact coordinates on Go.
+
+The owner approved the search scope from [PR #100](https://github.com/nglenno18/sandwich_center/pull/100). This build incorporates that open documentation change. Work started in the `detour-autocomplete` worktree on `codex/detour-autocomplete-1228` from `claude/project-thread-jdphd0` at `cf56e8dfc0e8f6d1856b92cf69b20ae32104c918`. Merge and deployment require separate approval.

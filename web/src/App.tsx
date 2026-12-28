@@ -471,7 +471,7 @@ export function App() {
             {areasPage
               ? <a class="areas-back" href={href({ name: 'stats' })} data-testid="areas-back"><span aria-hidden="true">←</span> Stats · Areas</a>
               : <MapModes mode={mapMode} onChange={changeMode} />}
-            {mode === 'detour' && <DetourForm d={detour} me={me} locating={locating} onLocate={locateOnMap} />}
+            {mode === 'detour' && <DetourForm d={detour} shops={data.data.shops} me={me} locating={locating} onLocate={locateOnMap} />}
             {mode === 'detour' && <DetourMapStatus d={detour} />}
             {mode === 'detour' && detour.route && ((viewBox && viewBox !== detour.area) || detour.area) && (
               <div class="detour-stretch-btns">

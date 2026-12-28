@@ -54,6 +54,21 @@ setup (Worker `sandwich-center`) uses:
 
 `VITE_*` values are baked in at build time, so a change to them needs a new build.
 
+### Detour place suggestions
+
+Both route fields search saved shops on the device after two characters. After three characters and a
+400 ms pause, the browser sends the typed text to [Photon](https://github.com/komoot/photon#demo-server).
+Suggestions use a fixed Chicago bias and a US filter. The request excludes credentials, the log and
+the device's GPS coordinates. Only the last completed response per field stays in memory while editing.
+The existing trip session stores the chosen locations and their display details when you plan the trip.
+
+The default Photon demo endpoint is for very occasional searches. For regular traffic, set
+`VITE_PHOTON_URL` to a dedicated Photon forward-search URL (including `/api/`) with browser access
+enabled and rebuild. The URL is public, so keep secrets out of it. If suggestions are unavailable,
+saved matches and manual Go still work independently. Only Go can send unresolved free text to
+[Nominatim](https://operations.osmfoundation.org/policies/nominatim/) for a Detour endpoint.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
 ### Everyone else's logs (Cloudflare D1)
 
 Signed out, the app shows the owner's log from the Sheet as a demo. Anyone else who signs in with Google gets an
