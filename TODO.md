@@ -80,8 +80,15 @@ The owner approved the search scope from [PR #100](https://github.com/nglenno18/
 
 ## Detour whole-area search
 
-- [ ] Offer Along route and Whole area for a planned trip. Keep Along route as the default with its current minute presets and stretch filter.
-- [ ] Whole area searches the current visible map, including saved, want-to-try and new shops off the route. Show extra driving time for each. Allow unlimited time by default and an optional custom maximum.
-- [ ] Keep the route and existing results when switching scopes. Let the user explicitly search a moved map. Check loading, cancellation, errors, retries, phone layout and that neither panning nor changing the time limit repeats a search.
+- [x] Offer Along route and Whole area for a planned trip. Keep Along route as the default with its current minute presets and stretch filter.
+- [x] Whole area searches the current visible map, including saved, want-to-try and new shops off the route. Show extra driving time for each. Allow unlimited time by default and an optional custom maximum.
+- [x] Keep the route and existing results when switching scopes. Let the user explicitly search a moved map. Check loading, cancellation, errors, retries, phone layout and that neither panning nor changing the time limit repeats a search.
 
 Owner approved visible map search with unrestricted minutes. Work started on `codex/detour-whole-area-1228` in the isolated `detour-whole-area` worktree from `claude/project-thread-jdphd0` at `a15e54b855057c460012d3579a8792012a12b060`. Integration and deployment of this feature need separate approval.
+
+### Whole area verification
+
+- Implementation `740665d3550be597f6bd9948ab0c79cdb7cf1bd2` updates App, MapView, mapMoves, Detour, the detour domain helpers, styles and their unit and browser coverage. The map is captured at search time. Saved and new shops get separate batches of 40, with Calculate more stops for later batches. Very wide views prompt for a closer zoom to keep discovery requests bounded.
+- Max applies to total extra minutes, including the existing four-minute stop allowance. Driving minutes are shown separately. Changing Max filters already calculated results. New views reuse drive times on the same trip.
+- Local production build and all 224 unit tests passed. Lint had no errors and the existing CardList.tsx unused directive warning. All seven focused browser checks passed, including an off-route detour above 30 minutes, returning to the route, explicit search after zoom, late responses, retries, additional batches and the zoom prompt. Reviewed 320, 390 and 1280 px Chromium layouts with synthetic shops and mocked routing and map data. Actual phone GPS, provider coverage and live trips remain unverified.
+- Ready for pull request review and CI. The whole-area change is pending owner approval for integration and release.
