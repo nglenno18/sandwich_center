@@ -923,3 +923,12 @@ a.timeline-row:hover, a.timeline-row:focus-visible { background: var(--accent-so
 .detour-summary-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .detour-summary-edit { flex: none; color: var(--accent); font-size: 0.85rem; font-weight: 600; }
 .detour-compact .detour-total { margin-right: auto; font-size: 0.8rem; }
+
+.pickup { display: block; width: fit-content; max-width: 100%; white-space: normal; font-size: .76rem; line-height: 1.4; font-weight: 600; color: #595959; margin-top: 3px; }
+.pickup-warn, .pickup-fast { border-radius: 5px; padding: 2px 6px; }
+.pickup-warn { color: #804000; background: #fff0cd; }
+.pickup-fast { color: #17593d; background: #e2f3e9; }
+.pickup-filter { display: flex; align-items: center; gap: .55rem; margin: .45rem 0; color: var(--muted); }
+.pickup-filter button { flex: none; background: white; color: var(--ink); border: 1px solid var(--line); border-radius: 20px; padding: .55rem .75rem; font-weight: 600; }
+.pickup-filter button[aria-pressed=true] { background: var(--ink); color: white; }
+.detour-head { flex-wrap: wrap; }

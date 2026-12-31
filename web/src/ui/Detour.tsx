@@ -1,3 +1,5 @@
+import { Pickup, QuickFilter } from './Pickup';
+import { pickupEnd, quickPickup } from '../domain/pickup';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { normalizeName, otherShopsInArea, sameName, type OtherShop } from '../domain/area';
 import { openAt, type OpenState } from '../domain/hours';
@@ -167,7 +169,9 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
   const [from, setFrom] = useState<FoundPoint | null>(() => readSaved().from);
   const [to, setTo] = useState<FoundPoint | null>(() => readSaved().to);
   const [limit, setLimit] = useState<DetourLimit>(10);
-  const [sort, setSort] = useState<DetourSort>('detour');
+  const [quick, setQuick] = useState(false);
+  useEffect(() => { if (!on) setQuick(false); }, [on]);
+  const [sort, setSort] = useState<DetourSort | 'total'>('detour');
   const [state, setState] = useState<DetourState>('idle');
   const [error, setError] = useState('');
   const [route, setRoute] = useState<DriveRoute | null>(null);
@@ -346,12 +350,13 @@ export function useDetour(on: boolean, me: LatLng | null, shops: Shop[]) {
     const keys = flagged.map(normalizeName).filter(Boolean);
     const hidden = (s: Stop) => s.kind === 'new' && keys.some((k) => sameName(k, normalizeName(s.name)));
     const inArea = (s: Stop) => !area || (s.lat >= area.south && s.lat <= area.north && s.lng >= area.west && s.lng <= area.east);
-    const shown = sortStops(available.filter((s) => s.minutes <= maximum && (whole || inArea(s)) && !hidden(s)), sort)
+    const shown = sortStops(available.filter((s) => s.minutes <= maximum && (whole || inArea(s)) && !hidden(s) && (!quick || quickPickup(s.place))), sort === 'total' ? 'detour' : sort)
       .map((s) => ({ ...s, openState: openAt(s.hours, new Date(now + s.arriveMin * 60000)) }));
+    if (sort === 'total') shown.sort((a, b) => pickupEnd(a.place, a.minutes) - pickupEnd(b.place, b.minutes));
     return [...shown.filter((s) => s.openState?.open !== false), ...shown.filter((s) => s.openState?.open === false)];
-  }, [available, maximum, sort, area, whole, flagged]);
+  }, [available, maximum, sort, area, whole, flagged, quick]);
   return {
-    from, to, start, limit, setLimit, sort, setSort, error, route, stops, plan, swap, area, setArea,
+    from, to, start, limit, setLimit, sort, setSort, quick, setQuick, error, route, stops, plan, swap, area, setArea,
     whole, setWhole, maxMinutes, setMaxMinutes, mapStops,
     retryArea: mapStops.retry ?? (() => { if (whole) setWhole({ ...whole }); }),
     state: whole ? 'done' as const : state,
@@ -394,6 +399,7 @@ export function DetourCardInfo({ d, stop }: { d: Detour; stop: ShownStop }) {
   return (
     <div class="detour-card-info" data-testid="detour-card-info">
       <span><b>+{stop.minutes} min</b> detour</span>
+      <Pickup place={stop.place} minutes={stop.minutes} />
       {t && <span class={`detour-open ${t.unknown ? 'detour-unknown' : t.closed ? 'detour-closed' : 'detour-closing'}`}>{t.text}</span>}
       {d.start && d.to && <a class="detour-add" href={directionsWithStop(d.start, d.to, stop)} target="_blank" rel="noopener noreferrer">Add stop</a>}
     </div>
@@ -415,7 +421,7 @@ export function detourPopupInfo(d: Detour, stop: ShownStop, flags?: PlaceInfo['f
     o.textContent = t.text;
     box.append(o);
   }
-  return { el: box, addStop: d.start && d.to ? directionsWithStop(d.start, d.to, stop) : undefined, flags };
+  return { el: box, minutes: stop.minutes, addStop: d.start && d.to ? directionsWithStop(d.start, d.to, stop) : undefined, flags };
 }
 
 /** "47–68 min", or "47 min – 1 h 8 min" once the top end passes an hour. */
@@ -593,8 +599,11 @@ export function DetourList({ d, views, selectedShop, focusPlace, onShop, onPlace
         <div class="segmented" role="group" aria-label="Order stops">
           <button type="button" class={d.sort === 'detour' ? 'on' : undefined} aria-pressed={d.sort === 'detour'} onClick={() => d.setSort('detour')}>Shortest</button>
           <button type="button" class={d.sort === 'route' ? 'on' : undefined} aria-pressed={d.sort === 'route'} onClick={() => d.setSort('route')}>Route order</button>
+          <button type="button" class={d.sort === 'total' ? 'on' : undefined} aria-pressed={d.sort === 'total'} onClick={() => d.setSort('total')}>Total time</button>
         </div>
       </div>
+      <QuickFilter active={d.quick} toggle={() => d.setQuick(!d.quick)} />
+      {d.quick && d.state === 'done' && !d.newsLoading && !d.stops.length && <p>No quick stops found. Clear Quick pickup to see other options.</p>}
       {d.area && (
         <p class="detour-stretch small" data-testid="detour-stretch">
           Only stops in the map view you picked, up to {d.limit} min off the route.{' '}
@@ -609,7 +618,7 @@ export function DetourList({ d, views, selectedShop, focusPlace, onShop, onPlace
       {d.whole && d.mapStops.more && (
         <p class="muted small">More shops are waiting for drive times. The list and pins show timed stops so far.</p>
       )}
-      {d.whole && !d.newsLoading && !d.stops.length && !d.mapStops.more && !d.mapStops.warning && (
+      {!d.quick && d.whole && !d.newsLoading && !d.stops.length && !d.mapStops.more && !d.mapStops.warning && (
         <p class="muted small">{d.maxMinutes ? 'No stops within that limit. Clear Max to see all times.' : 'No stops found here. Move the map and search again.'}</p>
       )}
       {d.whole && d.mapStops.warning && (
@@ -617,7 +626,7 @@ export function DetourList({ d, views, selectedShop, focusPlace, onShop, onPlace
           <button type="button" class="link" onClick={d.retryArea}>Retry</button>
         </div>
       )}
-      {!d.whole && d.state === 'done' && !d.newsLoading && !d.stops.length && <p class="muted small">Nothing within {d.limit} minutes of the route{d.area ? ' in this stretch' : ''}. Try a longer detour{d.area ? ' or a bigger map view' : ''}.</p>}
+      {!d.quick && !d.whole && d.state === 'done' && !d.newsLoading && !d.stops.length && <p class="muted small">Nothing within {d.limit} minutes of the route{d.area ? ' in this stretch' : ''}. Try a longer detour{d.area ? ' or a bigger map view' : ''}.</p>}
       {d.state === 'done' && !d.newsLoading && d.newsFailed && (
         <div class="detour-warn" role="alert" data-testid="detour-news-failed">
           <strong>New spots didn't load.</strong>{' '}
@@ -636,8 +645,8 @@ export function DetourList({ d, views, selectedShop, focusPlace, onShop, onPlace
               <li key={s.id} class={`detour-stop${on ? ' detour-stop-on' : ''}${s.openState?.open === false ? ' detour-stop-closed' : ''}`} data-testid="detour-stop">
                 {d.sort === 'route' && <span class={`detour-dot detour-dot-${s.kind}`} aria-hidden="true" />}
                 <button type="button" class="detour-pick" onClick={() => (s.shop ? onShop(s.shop.shop_id) : onPlace(s.id))}>
-                  {d.sort === 'detour'
-                    ? <span class="detour-plus"><b>+{s.minutes}</b><small>min</small></span>
+                  {d.sort !== 'route'
+                    ? <span class="detour-plus"><b>+{s.minutes}</b><small>min detour</small></span>
                     : <span class="detour-mile muted">mi {Math.max(0, Math.round(s.alongKm * KM_TO_MI))}</span>}
                   <span class="detour-name">
                     <b>{s.name}</b>
@@ -646,6 +655,7 @@ export function DetourList({ d, views, selectedShop, focusPlace, onShop, onPlace
                       {where}
                     </span>
                     {d.whole && <span class="muted small">{s.minutes - STOP_MINUTES} min driving + {STOP_MINUTES} min stop</span>}
+                    <Pickup place={s.place} minutes={s.minutes} />
                     <OpenTag o={s.openState} />
                   </span>
                 </button>

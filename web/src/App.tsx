@@ -1,3 +1,5 @@
+import { Pickup } from './ui/Pickup';
+import { quickPickup } from './domain/pickup';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { API_URL, loadDataset, MEMBER_API, memberCacheKey, parseDataset, type Cached } from './data/api';
 import { lastRole, useAuth } from './data/auth';
@@ -75,7 +77,8 @@ export function App() {
   /** A place he typed in New mode: the map flies there, and the label names it in the list's status. */
   const [goTo, setGoTo] = useState<{ name: string; box: Bbox } | null>(null);
   /** Shops he looked up by name in New mode. */
-  const [named, setNamed] = useState<{ q: string; places: NewPlace[] } | null>(null);
+  const [quickNear, setQuickNear] = useState(false);
+  const [rawNamed, setNamed] = useState<{ q: string; places: NewPlace[] } | null>(null);
   const [miles, setMiles] = useState<RadiusMi>(1);
   const [focusPlace, setFocusPlace] = useState<string | null>(null);
   const auth = useAuth();
@@ -275,7 +278,12 @@ export function App() {
       onPick={(s) => { place(asking.id, asking.order, s, asking.from, asking.to); setAsking(null); }} />
   );
   const groups = useMemo(() => groupViews(sorted, groupBy), [sorted, groupBy]);
-  const discover = useDiscover(discoverOn || (mode === 'area' && !!searchBox), me, miles, data?.data.shops ?? [], searchBox);
+  const rawDiscover = useDiscover(discoverOn || (mode === 'area' && !!searchBox), me, miles, data?.data.shops ?? [], searchBox);
+  const nearbyQuick = discoverOn && quickNear;
+  const named = useMemo(() => nearbyQuick && rawNamed
+    ? { ...rawNamed, places: rawNamed.places.filter(quickPickup) } : rawNamed, [rawNamed, nearbyQuick]);
+  const discover = { ...rawDiscover, places: useMemo(() => nearbyQuick
+    ? rawDiscover.places.filter(quickPickup) : rawDiscover.places, [nearbyQuick, rawDiscover.places]) };
   const discoverPlaces = discover.places;
   const discoverBusy = discover.load !== 'done' && discover.load !== 'error';
   // Areas mode: one area at a time, with its visits, want-to-trys and new local spots.
@@ -293,6 +301,7 @@ export function App() {
   // A new trip starts with the whole route, not a stretch picked on the last one.
   useEffect(() => { setViewBox(null); setZoomIn(false); }, [detour.route]);
   const selectedStop = mode === 'detour' && selectedShop ? stopById(detour, selectedShop) : undefined;
+  useEffect(() => { if (detour.quick) { setSelectedShop(null); setFocusPlace(null); } }, [detour.quick]);
   const detourNew = useMemo<NewPlace[]>(() => (detourStops ?? []).flatMap((st) => (st.place ? [st.place] : [])), [detourStops]);
   const area = mode === 'area' ? (areas.find((a) => a.name === pickedArea) ?? areas[0])?.name ?? null : null;
   const areaLook = useArea(area ?? '', data?.data.shops ?? []);
@@ -309,8 +318,8 @@ export function App() {
 
   const areaState = areaInView ? (discover.load === 'error' ? 'error' as const : discoverBusy ? 'loading' as const : 'done' as const)
     : !areaLook.boundary || areaLook.places.state === 'loading' ? 'loading' as const : areaLook.places.state;
-  const nearbyWish = useMemo(() => (!discoverOn || !data ? [] : searchBox ? wishlistInBox(data.data.shops, searchBox, me)
-    : me ? wishlistNear(data.data.shops, me, miles) : []), [discoverOn, me, miles, data, searchBox]);
+  const nearbyWish = useMemo(() => (!discoverOn || nearbyQuick || !data ? [] : searchBox ? wishlistInBox(data.data.shops, searchBox, me)
+    : me ? wishlistNear(data.data.shops, me, miles) : []), [discoverOn, nearbyQuick, me, miles, data, searchBox]);
   const pins = useMemo(() => {
     if (!data) return [];
     // "Want to try" shows only those shops; "Find something new" only the ones inside its circle (new places draw separately).
@@ -336,6 +345,7 @@ export function App() {
     setSearchBox(null);
     setGoTo(null);
     setNamed(null);
+    setQuickNear(false);
     setMapMode(m);
   }, [me, locateOnMap]);
   const closeDiscover = useCallback(() => changeMode('all'), [changeMode]);
@@ -343,7 +353,7 @@ export function App() {
     const at = me ?? (viewBox ? boxCenter(viewBox) : searchBox ? boxCenter(searchBox) : { lat: 41.88, lng: -87.65 });
     const places = namedPlaces(await findShopsByName(q, at), at, data?.data.shops ?? []);
     setNamed({ q, places });
-    setFocusPlace(places[0]?.id ?? null);
+    setFocusPlace((nearbyQuick ? places.find(quickPickup) : places[0])?.id ?? null);
     if (places.length) {
       const near = places.slice(0, 5);
       const pad = 0.004;
@@ -353,7 +363,7 @@ export function App() {
       } });
     }
     return places.length;
-  }, [me, viewBox, searchBox, data]);
+  }, [me, viewBox, searchBox, data, nearbyQuick]);
   const goToPlace = useCallback(async (q: string) => {
     const found = await findPlace(q);
     if (!found) return false;
@@ -538,12 +548,12 @@ export function App() {
           <div class="home-list">
             {/* Phones: the card sits at the top of the list, so the list scrolls up under it. Wide screens: it floats over the map. */}
             {selected && <ShopCard shop={selected.shop} views={selected.views} all={views} onClose={clearShop} class="shop-card-home" ranks={overallRank}
-              extra={selectedStop ? <DetourCardInfo d={detour} stop={selectedStop} /> : undefined} />}
+              extra={selectedStop ? <DetourCardInfo d={detour} stop={selectedStop} /> : discoverOn ? <Pickup /> : undefined} />}
             {discoverOn && (
-              <DiscoverPanel me={me} locating={locating} onLocate={locateOnMap} miles={miles} inView={!!searchBox}
+              <DiscoverPanel quick={nearbyQuick} toggleQuick={() => { setFocusPlace(null); clearShop(); setQuickNear(!quickNear); }} me={me} locating={locating} onLocate={locateOnMap} miles={miles} inView={!!searchBox}
                 inViewLabel={goTo && searchBox === goTo.box ? goTo.name : 'this map view'} onGoTo={goToPlace}
                 onFindShop={findByName} named={named} onClearNamed={() => setNamed(null)}
-                myShops={data.data.shops}
+                myShops={nearbyQuick ? [] : data.data.shops}
                 setMiles={(m) => { setMiles(m); setSearchBox(null); setViewBox(null); setGoTo(null); }}
                 load={discover.load} error={discover.error} retry={discover.retry} places={discover.places} saved={nearbyWish} onShop={onSelect} views={views}
                 focusId={focusPlace} setFocus={setFocusPlace} canEdit={canSave} onSave={saveNewPlace} onClose={closeDiscover} {...chainProps} />
