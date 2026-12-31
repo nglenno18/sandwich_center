@@ -1,3 +1,4 @@
+import { pickupNode } from './Pickup';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
@@ -356,6 +357,7 @@ export function MapView({ pins, selectedShop, onSelect, onClear, me, onLocate, l
 /** Extra popup content for a new place: lines under its details, and an "Add stop" link for the bottom tabs. */
 export interface PlaceInfo {
   el: HTMLElement;
+  minutes?: number;
   addStop?: string;
   /** Flag links under the details ("Chain?", "No sandwiches here?"): each flags the place and gives back a note. */
   flags?: { label: string; testid: string; run: () => Promise<string> }[];
@@ -368,6 +370,7 @@ export interface PlaceInfo {
 function newPlacePopup(o: NewPlace, save?: (o: NewPlace) => Promise<void>, info: PlaceInfo | null = null): HTMLElement {
   const box = document.createElement('div');
   box.innerHTML = otherPopup(o);
+  box.append(pickupNode(o, info?.minutes));
   if (info) box.append(info.el);
   if (info?.flags?.length) {
     const row = document.createElement('div');

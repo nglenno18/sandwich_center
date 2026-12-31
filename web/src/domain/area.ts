@@ -1,3 +1,4 @@
+import { longerWait } from './pickup';
 import { distanceKm } from './logic';
 import type { LatLng, Shop } from './types';
 import type { GooglePlace } from './api-types';
@@ -18,6 +19,7 @@ export interface AreaBoundary {
 export interface Bbox { south: number; west: number; north: number; east: number }
 
 export interface OtherShop {
+  venue?: string; // Primary venue type, separate from cuisine.
   id: string; // e.g. node/123
   name: string;
   lat: number;
@@ -215,7 +217,7 @@ export function parseOverpass(json: { elements?: OverpassElement[] }, opts: { an
     if (!chain && !opts.anyFood && !isSandwichPlace(tags)) continue;
     const street = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
     out.push({
-      id: `${e.type}/${e.id}`, name: tags.name, lat, lng, kind: describe(tags),
+      id: `${e.type}/${e.id}`, name: tags.name, lat, lng, venue: tags.amenity === 'fast_food' && tags.cuisine === 'sandwich' ? 'sandwich_shop' : tags.amenity || tags.shop, kind: describe(tags),
       address: street, website: tags.website ?? tags['contact:website'] ?? '',
       ...(chain ? { chain: true } : {}),
       ...(tags.opening_hours ? { hours: tags.opening_hours } : {}),
@@ -262,7 +264,7 @@ export function fromGoogle(places: GooglePlace[], opts: { anyFood?: boolean } = 
     if (!opts.anyFood && !chain && (NOT_A_SHOP.test(p.type) ? !NAME_WORDS.test(p.name) : !isSandwichPlace(tags))) continue;
     const { address, city } = splitAddress(p.address ?? '');
     out.push({
-      id: `google/${p.id}`, name: p.name, lat: p.lat, lng: p.lng, kind: p.label || describe(tags), address, website: '',
+      id: `google/${p.id}`, name: p.name, lat: p.lat, lng: p.lng, venue: p.type, kind: p.label || describe(tags), address, website: '',
       ...(city ? { city } : {}), ...(chain ? { chain: true } : {}), ...(tags.cuisine ? { cuisine: tags.cuisine } : {}), source: 'google' as const,
     });
   }
@@ -281,7 +283,11 @@ export function mergeFound(osm: OtherShop[], google: OtherShop[]): OtherShop[] {
   for (const g of google) {
     const name = normalizeName(g.name);
     const twin = candidates.find((c) => sameName(c.name, name) && distanceKm(c.shop, g) < 0.15)?.shop;
-    if (twin) { if (!twin.city && g.city) twin.city = g.city; continue; }
+    if (twin) {
+      if (!twin.city && g.city) twin.city = g.city;
+      if (g.venue && (!twin.venue || longerWait(g))) twin.venue = g.venue;
+      continue;
+    }
     if (ids.has(g.id)) continue;
     ids.add(g.id);
     if (g.source !== 'google') candidates.push({ shop: g, name });

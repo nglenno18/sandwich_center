@@ -1,3 +1,5 @@
+import { Pickup, QuickFilter } from './Pickup';
+import { pickupEnd } from '../domain/pickup';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { fetchSandwichPlaces } from '../data/osm';
 import type { GeocodeResult, ShopInput } from '../domain/api-types';
@@ -85,6 +87,8 @@ export async function wishlistShop(o: NewPlace, geocode?: (q: string) => Promise
 }
 
 interface Props {
+  quick?: boolean;
+  toggleQuick?: () => void;
   me: LatLng | null;
   locating: boolean;
   onLocate: () => void;
@@ -153,7 +157,7 @@ export function FlagChainButton({ name, onFlag, onNote, kind = 'chain' }: {
   );
 }
 
-export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, views, focusId, setFocus, canEdit, onSave, onClose, inView = false, inViewLabel = 'this map view', onGoTo, onFindShop, named = null, onClearNamed, myShops = [], onFlagChain, chainReview }: Props) {
+export function DiscoverPanel({ quick = false, toggleQuick, me, locating, onLocate, miles, setMiles, load, error, retry, places, saved, onShop, views, focusId, setFocus, canEdit, onSave, onClose, inView = false, inViewLabel = 'this map view', onGoTo, onFindShop, named = null, onClearNamed, myShops = [], onFlagChain, chainReview }: Props) {
   const [chainMsg, setChainMsg] = useState('');
   // Typing narrows the list by name, kind, cuisine or address; "Go to" moves the map to a place and searches there.
   const [query, setQuery] = useState('');
@@ -216,14 +220,15 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
   const items = useMemo<Item[]>(() => [
     ...places.filter((o) => !justSaved.some((j) => j.id === o.id) && !namedIdsRef.has(o.id)).map((o) => ({ id: o.id, name: o.name, km: o.km, place: o })),
     ...saved.map((w) => ({ id: `shop:${w.shop.shop_id}`, name: w.shop.name, km: w.km, wish: w })),
-    ...justSaved.filter((o) => !saved.some((w) => w.shop.name === o.name))
+    ...justSaved.filter((o) => !quick && !saved.some((w) => w.shop.name === o.name))
       .map((o) => ({ id: o.id, name: o.name, km: o.km, wish: { shop: placeAsShop(o), km: o.km } })),
-  ], [places, saved, justSaved, namedIdsRef]);
+  ], [places, saved, justSaved, namedIdsRef, quick]);
   const scoreOf = (it: Item) => (it.place ? guesses.get(it.id)?.score : savedGuesses.get(it.wish!.shop.shop_id)?.score) ?? null;
   const needle = query.trim().toLowerCase();
   const matches = (it: Item) => !needle || [it.name, it.place?.kind, it.place?.cuisine, it.place?.address, it.wish?.shop.address, it.wish?.shop.wishlist_note]
     .some((t) => (t ?? '').toLowerCase().replace(/_/g, ' ').includes(needle));
   const sorted = sortNewPlaces(items.filter(matches), sort, scoreOf);
+  if (sort === 'pickup') sorted.sort((a, b) => pickupEnd(a.place) - pickupEnd(b.place));
   const mine = needle.length >= 2 ? myShops.filter((sh) => sh.name.toLowerCase().includes(needle) && !items.some((it) => it.wish?.shop.shop_id === sh.shop_id)).slice(0, 5) : [];
   const toggle = (id: string) => setFocus(id === focusId ? null : id);
 
@@ -237,6 +242,7 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
       <GuessBadge p={guesses.get(o.id) ?? null} name={o.name} />
       <div class="shop-row-body">
         <strong><a class="place-name" href={googleSearchUrl(o)} target="_blank" rel="noopener noreferrer" data-testid="place-google">{o.name}</a></strong>
+        <Pickup place={o} />
         <div class="muted small">{[o.kind, formatKm(o.km), o.address].filter(Boolean).join(' · ')}</div>
       </div>
       <div class="discover-actions">
@@ -278,6 +284,7 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
       <GuessBadge p={savedGuesses.get(shop.shop_id) ?? null} name={shop.name} />
       <div class="shop-row-body">
         <strong>{shop.name}</strong>
+        <Pickup />
         <div class="muted small">{[formatKm(km), shop.address].filter(Boolean).join(' · ')}</div>
       </div>
       <div class="discover-actions">
@@ -333,6 +340,8 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
           {me && load === 'done' && !places.length && !saved.length && miles < RADII_MI[RADII_MI.length - 1] && ' Try a wider circle, or move the map and tap "Search this area".'}
         </>}
       </p>
+      {toggleQuick && <QuickFilter active={quick} toggle={toggleQuick} />}
+      {quick && named && !named.places.length && <p class="small">No quick pickup matches for “{named.q}”. Clear Quick pickup to see all matches.</p>}
       <form class="discover-search" role="search" onSubmit={(e) => { e.preventDefault(); if (needle && !sorted.length && !mine.length) void enter(); }}>
         <input type="search" class="search" placeholder="Search spots, or type a neighborhood or town" aria-label="Search new spots"
           value={query} onInput={(e) => { setQuery((e.target as HTMLInputElement).value); setGoError(''); }} data-testid="discover-search" />
@@ -374,7 +383,7 @@ export function DiscoverPanel({ me, locating, onLocate, miles, setMiles, load, e
         </section>
       )}
       {saveError && <p class="error" role="alert">{saveError}</p>}
-      {items.length > 1 && <div class="new-sort-row"><NewSortSelect sort={sort} setSort={setSort} hasMe={!!me} /></div>}
+      {items.length > 1 && <div class="new-sort-row"><NewSortSelect sort={sort} setSort={setSort} hasMe={!!me} pickupSort /></div>}
       {items.length > 0 && (
         <ul class="discover-list">
           {sorted.map((it) => {
@@ -459,7 +468,7 @@ export function AreaMapStatus({ area, state, newCount, retry }: {
   );
 }
 
-export type NewSort = 'distance' | 'rating';
+export type NewSort = 'distance' | 'rating' | 'pickup';
 
 /** New spots nearest first, or by Claude's projected rating (unrated last); ties by name. */
 export function sortNewPlaces<T extends { km: number; name: string }>(list: T[], sort: NewSort, guessOf: (o: T) => number | null): T[] {
@@ -467,12 +476,13 @@ export function sortNewPlaces<T extends { km: number; name: string }>(list: T[],
   return [...list].sort((a, b) => (sort === 'rating' ? rated(b) - rated(a) : a.km - b.km) || a.name.localeCompare(b.name));
 }
 
-export function NewSortSelect({ sort, setSort, hasMe }: { sort: NewSort; setSort: (s: NewSort) => void; hasMe: boolean }) {
+export function NewSortSelect({ sort, setSort, hasMe, pickupSort }: { pickupSort?: boolean; sort: NewSort; setSort: (s: NewSort) => void; hasMe: boolean }) {
   return (
     <label class="option new-sort">Sort
       <select value={sort} data-testid="new-sort" onChange={(e) => setSort((e.target as HTMLSelectElement).value as NewSort)}>
         <option value="distance" disabled={!hasMe}>Distance</option>
         <option value="rating">Projected rating</option>
+        {pickupSort && <option value="pickup">Pickup time</option>}
       </select>
     </label>
   );
